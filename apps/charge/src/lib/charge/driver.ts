@@ -343,6 +343,13 @@ export interface Profile {
 }
 
 export async function driverProfile(token: string): Promise<Profile | null> {
+  return (await readProfile(token)).profile;
+}
+
+/** The profile, or why it could not be read (signedOut only when the sign-in itself is no longer valid). */
+export async function readProfile(token: string): Promise<{ profile: Profile | null; message: string; signedOut: boolean }> {
   const { data, error } = await driverDb().rpc("charge_profile", { p_token: token });
-  return error || !data ? null : (data as unknown as Profile);
+  if (!error && data) return { profile: data as unknown as Profile, message: "", signedOut: false };
+  if (error) console.error("charge_profile", error.code, error.message);
+  return { profile: null, ...dbMessage(error, "Your profile could not be read right now.") };
 }

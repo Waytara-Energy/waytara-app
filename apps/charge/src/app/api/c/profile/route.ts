@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Json } from "@waytara/supabase/types";
-import { dbMessage, driverDb, driverProfile, driverToken, forgetDriver } from "@/lib/charge/driver";
+import { dbMessage, driverDb, driverToken, forgetDriver, readProfile } from "@/lib/charge/driver";
 
 // The driver's profile: GET settings, their own limits with what is used, the pay-as-you-go mandate and the wallet; POST changes any of
 // name, email, after_limit, postpaid_on, postpaid_limit, my_daily_kwh / my_weekly_kwh / my_monthly_kwh / my_total_kwh (null clears one),
@@ -22,12 +22,13 @@ const KEYS: Record<string, "text" | "bool" | "num"> = {
 export async function GET() {
   const token = await driverToken();
   if (!token) return NextResponse.json({ error: "Sign in with your phone number.", signedOut: true }, { status: 401 });
-  const p = await driverProfile(token);
-  if (!p) {
-    await forgetDriver();
-    return NextResponse.json({ error: "Sign in again with your phone number.", signedOut: true }, { status: 401 });
+  const r = await readProfile(token);
+  if (!r.profile) {
+    // only an expired or revoked sign-in signs the driver out; any other failure is just reported
+    if (r.signedOut) await forgetDriver();
+    return NextResponse.json({ error: r.message, signedOut: r.signedOut }, { status: r.signedOut ? 401 : 502 });
   }
-  return NextResponse.json(p, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(r.profile, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(req: NextRequest) {
