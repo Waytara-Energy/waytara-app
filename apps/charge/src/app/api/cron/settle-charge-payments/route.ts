@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/cron-auth";
+import { sendNotices } from "@/lib/charge/push";
 import { settleDuePayments, settleWallets } from "@/lib/charge/settle";
 
 // Paid charges that ended (or never started): the site's share is split to its account and the rest refunded. Wallet charges that ended are
@@ -10,7 +11,9 @@ export async function GET(req: NextRequest) {
   try {
     const paid = await settleDuePayments();
     const wallets = await settleWallets();
-    return NextResponse.json({ ...paid, wallets });
+    // notifications queued by the database (a charge finished, a wallet running low)
+    const notices = await sendNotices().catch(() => ({ sent: 0, failed: 0 }));
+    return NextResponse.json({ ...paid, wallets, notices });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "failed" }, { status: 500 });
   }

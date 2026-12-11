@@ -7,21 +7,22 @@ import type { ChargeHistory } from "./driver";
 import { phoneText } from "./phone";
 import { billText, chargeBill, dateTimeText, methodText, paymentOf, paymentState, SOURCE_TEXT, type HistCharge } from "@/components/charge/app/history-model";
 
-// One charge as a PDF (the "Download PDF" on a charge): the charge, what it cost and the payment record with its references and refund.
+// One charge as a PDF, in the receipt's green (phase 8) (the "Download PDF" on a charge): the charge, what it cost and the payment record with its references and refund.
 // "Rs." and not the rupee sign: the PDF's base Helvetica font has no glyph for it.
 
 const styles = StyleSheet.create({
-  page: { padding: 40, paddingBottom: 70, fontSize: 10, fontFamily: "Helvetica", color: "#18181B" },
+  page: { padding: 40, paddingTop: 52, paddingBottom: 70, fontSize: 10, fontFamily: "Helvetica", color: "#18181B" },
+  band: { position: "absolute", top: 0, left: 0, right: 0, height: 12, backgroundColor: "#059669" },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 },
   logo: { width: 110, height: 23 },
   meta: { textAlign: "right", color: "#52525B", lineHeight: 1.5 },
   title: { fontSize: 18, fontWeight: 700, marginBottom: 2 },
   hero: { flexDirection: "row", gap: 10, marginBottom: 18 },
-  tile: { flex: 1, backgroundColor: "#F4F4F5", borderRadius: 6, padding: 10 },
-  tileValue: { fontSize: 16, fontWeight: 700 },
+  tile: { flex: 1, backgroundColor: "#ECFDF5", borderRadius: 6, padding: 10 },
+  tileValue: { fontSize: 16, fontWeight: 700, color: "#065F46" },
   tileLabel: { fontSize: 8, color: "#71717A", marginTop: 2 },
-  box: { marginTop: 12, borderRadius: 6, border: "1 solid #E4E4E7", padding: 12 },
-  boxTitle: { fontSize: 8, fontWeight: 700, color: "#71717A", marginBottom: 6, letterSpacing: 1 },
+  box: { marginTop: 12, borderRadius: 6, border: "1 dashed #A7F3D0", padding: 12 },
+  boxTitle: { fontSize: 8, fontWeight: 700, color: "#047857", marginBottom: 6, letterSpacing: 1 },
   row: { flexDirection: "row", paddingVertical: 2.5 },
   label: { color: "#71717A", width: 130 },
   value: { flex: 1 },
@@ -55,6 +56,7 @@ export async function chargePdf(c: HistCharge, h: ChargeHistory): Promise<Buffer
   const doc = (
     <Document title={`WayTara Charge ${c.id.slice(0, 8)}`} author="WayTara Energy">
       <Page size="A4" style={styles.page}>
+        <View style={styles.band} fixed />
         <View style={styles.header}>
           <View>
             {/* eslint-disable-next-line jsx-a11y/alt-text -- a react-pdf Image, not an <img> */}

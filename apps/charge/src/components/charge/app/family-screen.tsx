@@ -1,279 +1,347 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { Pencil, Trash2, UserPlus, Users, Wallet } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { useRouter } from "next/navigation";
+import { Clock3, LogOut, Plus, Trash2, UserPlus, Users, Wallet, X } from "lucide-react";
 import { kwhText } from "@/lib/ev";
+import { rupeeText } from "@waytara/charge/money";
+import type { FamilyList, FamilyMember } from "@/lib/charge/driver";
 import { phoneText } from "@/lib/charge/phone";
-import type { FamilyList } from "@/lib/charge/driver";
+import { cn } from "@/lib/utils";
 import { call } from "./api";
-import { Banner, Card, Heading, LimitBar, Pill, Screen, TopBar } from "./kit";
+import { Banner, Card, Heading, Pill, RoundButton, Screen, TopBar } from "./kit";
+import { PctBar } from "./limits-screen";
+import { UpiSheet } from "./upi-sheet";
 
-// Family and friends (docs/CHARGE_APP_V5.md; the full page with every limit and analytics is phase 7): up to 3 numbers who charge with your
-// registered allowance and your wallet, each with no limit or a daily kWh limit here. They sign in with their own number; a member sees whose
-// family they are in, can add money to its wallet and can leave.
+// Family and friends (docs/CHARGE_APP_V5.md phase 7): up to 3 numbers who charge on this driver's account (their registered allowance and
+// their wallet). Each member has a name, limits for the day / week / month / overall, optional charging hours, carry-forward of an unused
+// daily limit within the week, and extra kWh the owner adds. The owner sees what each one charged (a 14-day chart, kWh this week and month,
+// rupees from the wallet this month) and the family's totals. A member sees whose family they are in and their limits, can add money to
+// the family wallet, and can leave.
 
-type Member = FamilyList["members"][number];
-type Form = { id: string | null; phone: string; name: string; limited: boolean; daily: string };
-const EMPTY: Form = { id: null, phone: "", name: "", limited: false, daily: "10" };
+type Form = { id: string | null; phone: string; name: string; daily: string; weekly: string; monthly: string; total: string; from: string; to: string; carry: boolean };
+const blank: Form = { id: null, phone: "", name: "", daily: "", weekly: "", monthly: "", total: "", from: "", to: "", carry: false };
+const formOf = (m: FamilyMember): Form => ({
+  id: m.id,
+  phone: m.phone,
+  name: m.name ?? "",
+  daily: m.daily_kwh?.toString() ?? "",
+  weekly: m.weekly_kwh?.toString() ?? "",
+  monthly: m.monthly_kwh?.toString() ?? "",
+  total: m.total_kwh?.toString() ?? "",
+  from: m.hours_from?.slice(0, 5) ?? "",
+  to: m.hours_to?.slice(0, 5) ?? "",
+  carry: m.carry_forward,
+});
+
+/** The family's totals: kWh this month and overall, and rupees from the wallet this month. */
+export function familyTotals(members: FamilyMember[]) {
+  return members.reduce((t, m) => ({ month: t.month + m.use.used_month, total: t.total + m.use.used_total, spent: t.spent + m.spent_month }), { month: 0, total: 0, spent: 0 });
+}
 
 export function FamilyScreen({ initial }: { initial: FamilyList }) {
+  const router = useRouter();
   const [f, setF] = React.useState(initial);
   const [form, setForm] = React.useState<Form | null>(null);
-  const [busy, setBusy] = React.useState<string | null>(null);
+  const [extra, setExtra] = React.useState<{ id: string; kwh: string } | null>(null);
+  const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [confirm, setConfirm] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const [topup, setTopup] = React.useState<string>("");
+  const [upi, setUpi] = React.useState<{ session: string; mode: "sandbox" | "production"; amount: number; order: string } | null>(null);
 
-  async function post(body: Record<string, unknown>, key: string): Promise<boolean> {
-    setBusy(key);
+  async function post(body: Record<string, unknown>, ok: string) {
+    setBusy(true);
     setError(null);
     const r = await call<FamilyList>("/api/c/family", body);
-    setBusy(null);
+    setBusy(false);
     if (!r.ok) {
-      setError(r.data.error ?? "Could not save that. Try again.");
+      setError(r.data.error ?? "Could not save that.");
       return false;
     }
-    if (r.data.phone) setF(r.data);
+    setF(r.data);
+    setNotice(ok);
     return true;
   }
 
-  async function save() {
+  async function saveForm() {
     if (!form) return;
-    const daily = form.limited ? Number(form.daily) : null;
-    if (form.limited && !(daily !== null && daily >= 1 && daily <= 200)) return setError("Choose a daily limit between 1 and 200 kWh.");
-    if (await post({ phone: form.phone, name: form.name, daily_kwh: daily }, "save")) setForm(null);
-  }
-
-  // in someone's family: what they share with you, and leaving
-  if (f.member_of) {
-    const m = f.member_of;
-    return (
-      <Screen>
-        <TopBar back="/" />
-        <Heading className="mt-4" title="Your family" sub={`You charge on ${phoneText(m.owner_phone)}'s account.`} />
-        {error ? (
-          <div className="mt-3">
-            <Banner tone="error">{error}</Banner>
-          </div>
-        ) : null}
-        <Card className="mt-4">
-          <div className="flex items-center gap-3">
-            <Avatar name={m.name} phone={m.owner_phone} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-medium">{phoneText(m.owner_phone)}</p>
-              <p className="truncate text-xs text-zinc-500">Added you{m.name ? ` as ${m.name}` : ""}</p>
-            </div>
-          </div>
-          <div className="mt-4">
-            {m.daily_kwh !== null ? (
-              <LimitBar label="Your limit today" used={m.use.used_today} total={m.use.today_allowance ?? m.daily_kwh} />
-            ) : (
-              <p className="text-sm text-zinc-500">No daily limit. Charged today: {kwhText(m.use.used_today)}.</p>
-            )}
-          </div>
-        </Card>
-        <Card className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          At a charger, pick <b className="font-medium text-zinc-900 dark:text-zinc-100">Family</b> or <b className="font-medium text-zinc-900 dark:text-zinc-100">Family wallet</b>. You can also add money to the
-          family wallet from Wallet and limits.
-        </Card>
-        <div className="mt-auto space-y-2 pt-6">
-          <Link
-            href="/limits"
-            className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-zinc-900 text-[15px] font-medium text-white dark:bg-white dark:text-zinc-900"
-          >
-            <Wallet className="size-4" /> Add money to the family wallet
-          </Link>
-          {confirm === "leave" ? (
-            <Pill tone="danger" onClick={() => void post({ leave: true }, "leave")} busy={busy === "leave"}>
-              Yes, leave this family
-            </Pill>
-          ) : (
-            <Pill tone="light" onClick={() => setConfirm("leave")}>
-              Leave family
-            </Pill>
-          )}
-        </div>
-      </Screen>
+    const n = (v: string) => (v.trim() === "" ? null : Number(v));
+    const ok = await post(
+      { phone: form.phone, name: form.name, daily_kwh: n(form.daily), weekly_kwh: n(form.weekly), monthly_kwh: n(form.monthly), total_kwh: n(form.total), hours_from: form.from || null, hours_to: form.to || null, carry_forward: form.carry },
+      form.id ? "Saved." : "Added. They sign in with their own number to charge on your account.",
     );
+    if (ok) setForm(null);
   }
 
-  // adding or changing someone
-  if (form) {
-    return (
-      <Screen>
-        <TopBar back={() => (busy ? undefined : setForm(null))} />
-        <Heading className="mt-4" title={form.id ? "Change limit" : "Add someone"} sub="They sign in with this number and charge on your account." />
-        {error ? (
-          <div className="mt-3">
-            <Banner tone="error">{error}</Banner>
-          </div>
-        ) : null}
-        <Card className="mt-4 space-y-4">
-          <label className="block">
-            <span className="text-xs text-zinc-500">Phone number</span>
-            <div className="mt-1.5 flex h-12 items-center gap-2 rounded-full bg-zinc-100 px-4 dark:bg-zinc-800">
-              <span className="text-sm text-zinc-500">+91</span>
-              <input
-                inputMode="tel"
-                autoComplete="off"
-                disabled={form.id !== null}
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d +]/g, "").slice(0, 16) })}
-                placeholder="98765 43210"
-                className="min-w-0 flex-1 bg-transparent text-[15px] outline-none disabled:text-zinc-500"
-              />
-            </div>
-          </label>
-          <label className="block">
-            <span className="text-xs text-zinc-500">Name (optional)</span>
-            <input
-              value={form.name}
-              maxLength={40}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Priya"
-              className="mt-1.5 h-12 w-full rounded-full bg-zinc-100 px-4 text-[15px] outline-none dark:bg-zinc-800"
-            />
-          </label>
-          <div>
-            <span className="text-xs text-zinc-500">Limit</span>
-            <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-full bg-zinc-100 p-1 dark:bg-zinc-800" role="radiogroup">
-              {[
-                [false, "No limit"],
-                [true, "Daily limit"],
-              ].map(([v, t]) => (
-                <button
-                  key={String(v)}
-                  type="button"
-                  role="radio"
-                  aria-checked={form.limited === v}
-                  onClick={() => setForm({ ...form, limited: v as boolean })}
-                  className={cn("h-10 rounded-full text-sm font-medium transition", form.limited === v ? "bg-white shadow-sm dark:bg-zinc-950" : "text-zinc-500")}
-                >
-                  {t as string}
+  async function signOut() {
+    await call("/api/c/sign-out", {});
+    router.replace("/");
+    router.refresh();
+  }
+
+  async function addToFamilyWallet() {
+    const amount = Number(topup);
+    if (!(amount >= 10)) return setError("Add at least ₹10.");
+    setBusy(true);
+    setError(null);
+    const r = await call<{ test?: boolean; payment_session_id: string; mode: "sandbox" | "production"; amount: number; order_id: string }>("/api/c/topup", { amount, for_owner: true, back: "/family" });
+    setBusy(false);
+    if (!r.ok) return setError(r.data.error ?? "Could not add money.");
+    if (r.data.test) {
+      setTopup("");
+      return setNotice(`${rupeeText(r.data.amount)} test money added to the family wallet.`);
+    }
+    setUpi({ session: r.data.payment_session_id, mode: r.data.mode, amount: Number(r.data.amount), order: r.data.order_id });
+  }
+
+  const totals = familyTotals(f.members);
+  const mine = f.member_of;
+
+  return (
+    <Screen>
+      <TopBar
+        back="/"
+        right={
+          <RoundButton label="Sign out" onClick={() => void signOut()} className="size-10">
+            <LogOut className="size-[18px]" />
+          </RoundButton>
+        }
+      />
+      <Heading title="Family and friends" sub={mine ? "You charge on someone else's account." : `Up to ${f.max} numbers can charge on your account.`} />
+
+      <div className="mt-3 space-y-2">
+        {error ? <Banner tone="error">{error}</Banner> : null}
+        {notice ? <Banner tone="good">{notice}</Banner> : null}
+      </div>
+
+      {mine ? (
+        <>
+          <Card className="mt-3">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <Users className="size-4 text-emerald-500" /> {mine.owner_name ?? phoneText(mine.owner_phone)}&apos;s family
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-500">{phoneText(mine.owner_phone)}</p>
+            <MemberLimits m={mine} />
+          </Card>
+          <Card className="mt-3">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <Wallet className="size-4 text-emerald-500" /> Add money to the family wallet
+            </p>
+            <div className="mt-3 flex gap-2">
+              {[100, 200, 500].map((c) => (
+                <button key={c} type="button" onClick={() => setTopup(String(c))} className={cn("flex-1 rounded-full py-2 text-sm font-medium ring-1", topup === String(c) ? "bg-zinc-900 text-white ring-zinc-900 dark:bg-white dark:text-zinc-900" : "ring-zinc-200 dark:ring-zinc-800")}>
+                  {rupeeText(c)}
                 </button>
               ))}
             </div>
-            {form.limited ? (
-              <div className="mt-3 flex items-center gap-2">
-                <input
-                  inputMode="decimal"
-                  value={form.daily}
-                  onChange={(e) => setForm({ ...form, daily: e.target.value.replace(/[^\d.]/g, "").slice(0, 5) })}
-                  className="h-12 w-24 rounded-full bg-zinc-100 px-4 text-center text-[15px] tabular-nums outline-none dark:bg-zinc-800"
-                  aria-label="kWh a day"
-                />
-                <span className="text-sm text-zinc-500">kWh a day</span>
-              </div>
-            ) : (
-              <p className="mt-2 text-xs text-zinc-500">They can use all of your allowance and wallet.</p>
-            )}
-          </div>
-        </Card>
-        <div className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] mt-auto pt-6">
-          <Pill onClick={() => void save()} disabled={form.phone.replace(/\D/g, "").length < 10} busy={busy === "save"}>
-            {form.id ? "Save" : "Add"}
-          </Pill>
-        </div>
-      </Screen>
-    );
-  }
-
-  const full = f.members.length >= f.max;
-  return (
-    <Screen>
-      <TopBar back="/" />
-      <Heading className="mt-4" title="Family and friends" sub={`Up to ${f.max} people can charge with your allowance and wallet.`} />
-      {error ? (
-        <div className="mt-3">
-          <Banner tone="error">{error}</Banner>
-        </div>
-      ) : null}
-
-      {f.members.length === 0 ? (
-        <Card className="mt-4 text-center">
-          <Users className="mx-auto size-7 text-zinc-400" />
-          <p className="mt-2 font-semibold">No one yet</p>
-          <p className="mt-1 text-sm text-zinc-500">Add a phone number. They sign in with it and pick Family at the charger.</p>
-        </Card>
+            <Pill className="mt-3" busy={busy} disabled={!topup} onClick={() => void addToFamilyWallet()}>
+              {topup ? `Add ${rupeeText(Number(topup))}` : "Choose an amount"}
+            </Pill>
+          </Card>
+          <button type="button" disabled={busy} onClick={() => void post({ leave: true }, "You left the family.").then((ok) => ok && router.refresh())} className="mt-5 w-full text-center text-sm font-medium text-red-600">
+            Leave this family
+          </button>
+        </>
       ) : (
-        <ul className="mt-4 space-y-2">
-          {f.members.map((m) => (
-            <MemberRow
-              key={m.id}
-              m={m}
-              confirming={confirm === m.id}
-              busy={busy === `remove:${m.id}`}
-              onEdit={() => {
-                setError(null);
-                setForm({ id: m.id, phone: m.phone.replace(/^\+91/, ""), name: m.name ?? "", limited: m.daily_kwh !== null, daily: String(m.daily_kwh ?? 10) });
-              }}
-              onRemove={() => (confirm === m.id ? void post({ remove: m.id }, `remove:${m.id}`).then(() => setConfirm(null)) : setConfirm(m.id))}
-            />
-          ))}
-        </ul>
+        <>
+          {/* the family's totals */}
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {[
+              ["This month", kwhText(totals.month)],
+              ["Overall", kwhText(totals.total)],
+              ["Spent this month", rupeeText(totals.spent)],
+            ].map(([label, value]) => (
+              <Card key={label} className="p-3.5">
+                <p className="truncate text-lg font-semibold tabular-nums">{value}</p>
+                <p className="text-[11px] text-zinc-500">{label}</p>
+              </Card>
+            ))}
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {f.members.map((m) => (
+              <Card key={m.id}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold">{m.name ?? phoneText(m.phone)}</p>
+                    <p className="text-xs text-zinc-500">
+                      {phoneText(m.phone)}
+                      {m.signed_up ? "" : " · not signed in yet"}
+                    </p>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => setForm(formOf(m))} className="rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-zinc-200 dark:ring-zinc-800">
+                      Edit
+                    </button>
+                    <button type="button" aria-label={`Remove ${m.name ?? m.phone}`} disabled={busy} onClick={() => void post({ remove: m.id }, "Removed.")} className="inline-flex size-8 items-center justify-center rounded-full text-red-600 ring-1 ring-zinc-200 dark:ring-zinc-800">
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <Days m={m} />
+                <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <Stat label="This week" value={kwhText(m.use.used_week)} />
+                  <Stat label="This month" value={kwhText(m.use.used_month)} />
+                  <Stat label="Spent (month)" value={rupeeText(m.spent_month)} />
+                </div>
+                <MemberLimits m={m} />
+                {extra?.id === m.id ? (
+                  <div className="mt-3 flex items-center gap-2">
+                    <input autoFocus inputMode="decimal" value={extra.kwh} onChange={(e) => setExtra({ id: m.id, kwh: e.target.value.replace(/[^\d.]/g, "") })} placeholder="kWh" className="h-10 min-w-0 flex-1 rounded-xl bg-zinc-100 px-3 text-[15px] outline-none dark:bg-zinc-800" />
+                    <button type="button" disabled={busy || !(Number(extra.kwh) > 0)} onClick={() => void post({ extra: m.id, kwh: Number(extra.kwh) }, `${kwhText(Number(extra.kwh))} extra added.`).then((ok) => ok && setExtra(null))} className="h-10 rounded-xl bg-zinc-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+                      Add
+                    </button>
+                    <button type="button" aria-label="Close" onClick={() => setExtra(null)} className="inline-flex size-10 items-center justify-center">
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setExtra({ id: m.id, kwh: "" })} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-emerald-600">
+                    <Plus className="size-3.5" /> Extra kWh
+                  </button>
+                )}
+              </Card>
+            ))}
+          </div>
+
+          {f.members.length < f.max ? (
+            <Pill tone="light" className="mt-4" onClick={() => setForm({ ...blank })}>
+              <UserPlus className="size-4" /> Add someone
+            </Pill>
+          ) : null}
+          <p className="mt-3 px-1 text-xs text-zinc-500">They charge with your registered allowance and your wallet, within the limits you set here.</p>
+        </>
       )}
 
-      <p className="mt-4 px-1 text-xs text-zinc-500">
-        {f.members.length} of {f.max} added. Removing someone stops their charging on your account at once.
-      </p>
-
-      <div className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] mt-auto pt-6">
-        <Pill
-          onClick={() => {
-            setError(null);
-            setForm(EMPTY);
+      {form ? <MemberForm form={form} setForm={setForm} busy={busy} onSave={() => void saveForm()} /> : null}
+      {upi ? (
+        <UpiSheet
+          session={upi.session}
+          mode={upi.mode}
+          amount={upi.amount}
+          onOpened={() => setNotice("Once the payment is in, it shows in the family wallet.")}
+          onClose={() => {
+            setUpi(null);
+            router.refresh();
           }}
-          disabled={full}
-        >
-          <UserPlus className="size-4" /> {full ? `${f.max} people added` : "Add someone"}
-        </Pill>
-      </div>
+        />
+      ) : null}
     </Screen>
   );
 }
 
-function MemberRow({ m, confirming, busy, onEdit, onRemove }: { m: Member; confirming: boolean; busy: boolean; onEdit: () => void; onRemove: () => void }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <Card as="li" className="p-3 pr-3.5">
-      <div className="flex items-center gap-3">
-        <Avatar name={m.name} phone={m.phone} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium">{m.name ?? phoneText(m.phone)}</p>
-          <p className="truncate text-xs text-zinc-500">
-            {[m.name ? phoneText(m.phone) : null, m.daily_kwh !== null ? `${kwhText(m.daily_kwh)} a day` : "No limit", m.signed_up ? null : "Not signed in yet"].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-        <button type="button" onClick={onEdit} aria-label={`Change ${m.name ?? m.phone}`} className="flex size-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-          <Pencil className="size-4" />
-        </button>
-        <button
-          type="button"
-          onClick={onRemove}
-          disabled={busy}
-          aria-label={confirming ? "Confirm remove" : `Remove ${m.name ?? m.phone}`}
-          className={cn(
-            "flex h-9 items-center justify-center rounded-full text-sm transition",
-            confirming ? "bg-red-600 px-3 font-medium text-white" : "size-9 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800",
-          )}
-        >
-          {confirming ? "Remove" : <Trash2 className="size-4" />}
-        </button>
-      </div>
-      {m.daily_kwh !== null ? (
-        <div className="mt-3 px-1">
-          <LimitBar label="Today" used={m.use.used_today} total={m.use.today_allowance ?? m.daily_kwh} />
-        </div>
-      ) : null}
-    </Card>
+    <div className="rounded-2xl bg-zinc-50 p-2 dark:bg-zinc-800/60">
+      <p className="truncate text-sm font-semibold tabular-nums">{value}</p>
+      <p className="text-[10px] text-zinc-500">{label}</p>
+    </div>
   );
 }
 
-function Avatar({ name, phone }: { name: string | null; phone: string }) {
-  const t = name?.trim() ? name.trim()[0]!.toUpperCase() : phone.slice(-2);
+/** kWh per day over the last 14 days, as small bars (the tallest day is full height). */
+function Days({ m }: { m: FamilyMember }) {
+  const max = Math.max(0.1, ...m.days.map((d) => d.kwh));
+  if (m.days.every((d) => d.kwh === 0)) return <p className="mt-3 text-xs text-zinc-500">No charging in the last 14 days.</p>;
   return (
-    <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-base font-semibold text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
-      {t}
-    </span>
+    <div className="mt-3">
+      <div className="flex h-14 items-end gap-[3px]" role="img" aria-label={`kWh per day, last 14 days: ${m.days.map((d) => `${d.day} ${d.kwh}`).join(", ")}`}>
+        {m.days.map((d) => (
+          <div
+            key={d.day}
+            title={`${new Date(d.day).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: ${kwhText(d.kwh)}`}
+            className="flex-1 rounded-t-[4px] bg-emerald-500"
+            style={{ height: `${d.kwh > 0 ? Math.max(6, (d.kwh / max) * 100) : 2}%`, opacity: d.kwh > 0 ? 1 : 0.25 }}
+          />
+        ))}
+      </div>
+      <p className="mt-1 flex justify-between text-[10px] text-zinc-400">
+        <span>14 days ago</span>
+        <span>Today</span>
+      </p>
+    </div>
+  );
+}
+
+function MemberLimits({ m }: { m: FamilyMember }) {
+  const none = m.daily_kwh === null && m.weekly_kwh === null && m.monthly_kwh === null && m.total_kwh === null;
+  return (
+    <div className="mt-3 space-y-3">
+      {m.daily_kwh !== null ? <PctBar label={m.carry_forward ? "Today (with carry-forward)" : "Today"} used={m.use.used_today} total={m.use.today_allowance ?? m.daily_kwh} /> : null}
+      {m.weekly_kwh !== null ? <PctBar label="This week" used={m.use.used_week} total={m.weekly_kwh} /> : null}
+      {m.monthly_kwh !== null ? <PctBar label="This month" used={m.use.used_month} total={m.monthly_kwh} /> : null}
+      {m.total_kwh !== null ? <PctBar label="Overall" used={m.use.used_total} total={m.total_kwh} /> : null}
+      {m.extra_kwh > 0 ? <PctBar label="Extra kWh" used={m.use.extra_used} total={m.extra_kwh} /> : null}
+      {none ? <p className="text-sm text-zinc-500">No limit.</p> : null}
+      {m.hours_from && m.hours_to ? (
+        <p className="flex items-center gap-1.5 text-xs text-zinc-500">
+          <Clock3 className="size-3.5" /> Charges {m.hours_from.slice(0, 5)} to {m.hours_to.slice(0, 5)}
+          {m.use.in_hours ? "" : " · outside these hours now"}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function MemberForm({ form, setForm, busy, onSave }: { form: Form; setForm: (f: Form | null) => void; busy: boolean; onSave: () => void }) {
+  const field = (k: "daily" | "weekly" | "monthly" | "total", label: string) => (
+    <label className="flex items-center justify-between gap-3">
+      <span className="text-sm">{label}</span>
+      <span className="flex items-center gap-2">
+        <input
+          inputMode="decimal"
+          value={form[k]}
+          onChange={(e) => setForm({ ...form, [k]: e.target.value.replace(/[^\d.]/g, "") })}
+          placeholder="No limit"
+          className="h-10 w-24 rounded-xl bg-zinc-100 px-3 text-right text-[15px] tabular-nums outline-none focus:ring-2 focus:ring-emerald-500 dark:bg-zinc-800"
+        />
+        <span className="w-8 text-xs text-zinc-500">kWh</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40" onClick={() => setForm(null)}>
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] dark:bg-zinc-900" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <p className="text-lg font-semibold">{form.id ? "Edit" : "Add someone"}</p>
+          <button type="button" onClick={() => setForm(null)} aria-label="Close" className="inline-flex size-9 items-center justify-center rounded-full bg-zinc-100 dark:bg-zinc-800">
+            <X className="size-4" />
+          </button>
+        </div>
+        <div className="mt-4 space-y-3">
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" maxLength={40} className="h-12 w-full rounded-2xl bg-zinc-100 px-4 text-[15px] outline-none focus:ring-2 focus:ring-emerald-500 dark:bg-zinc-800" />
+          <input
+            value={form.phone}
+            onChange={(e) => setForm({ ...form, phone: e.target.value })}
+            disabled={form.id !== null}
+            inputMode="tel"
+            placeholder="Phone number"
+            className="h-12 w-full rounded-2xl bg-zinc-100 px-4 text-[15px] outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60 dark:bg-zinc-800"
+          />
+          <p className="pt-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Limits</p>
+          {field("daily", "A day")}
+          {field("weekly", "A week")}
+          {field("monthly", "A month")}
+          {field("total", "Overall")}
+          <label className="flex items-center justify-between gap-3">
+            <span>
+              <span className="block text-sm">Carry forward</span>
+              <span className="block text-[11px] text-zinc-500">Unused daily kWh can be used later in the week</span>
+            </span>
+            <input type="checkbox" checked={form.carry} onChange={(e) => setForm({ ...form, carry: e.target.checked })} className="size-5 accent-emerald-500" />
+          </label>
+          <p className="pt-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Charging hours (optional)</p>
+          <div className="flex items-center gap-2">
+            <input type="time" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} className="h-11 flex-1 rounded-xl bg-zinc-100 px-3 dark:bg-zinc-800" aria-label="From" />
+            <span className="text-sm text-zinc-500">to</span>
+            <input type="time" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} className="h-11 flex-1 rounded-xl bg-zinc-100 px-3 dark:bg-zinc-800" aria-label="To" />
+          </div>
+          <Pill busy={busy} disabled={form.phone.trim().length < 8} onClick={onSave}>
+            {form.id ? "Save" : "Add"}
+          </Pill>
+        </div>
+      </div>
+    </div>
   );
 }

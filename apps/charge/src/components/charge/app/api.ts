@@ -4,11 +4,16 @@
 export async function call<T = Record<string, unknown>>(
   path: string,
   body?: unknown,
+  method?: "POST" | "DELETE",
 ): Promise<{ ok: boolean; status: number; data: T & { error?: string; signedOut?: boolean } }> {
   try {
     const res = await fetch(
       path,
-      body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" },
+      method === "DELETE"
+        ? { method: "DELETE", cache: "no-store" }
+        : body === undefined
+          ? { cache: "no-store" }
+          : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" },
     );
     const data = (await res.json().catch(() => ({}))) as T & { error?: string; signedOut?: boolean };
     return { ok: res.ok, status: res.status, data };

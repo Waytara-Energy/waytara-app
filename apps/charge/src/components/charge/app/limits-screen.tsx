@@ -3,285 +3,245 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDownToLine, ChevronRight, LogOut, Phone, Plus, Users, Wallet } from "lucide-react";
+import { Pencil, Users, Zap } from "lucide-react";
 import { kwhText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
+import type { ChargeAccount, Profile } from "@/lib/charge/driver";
 import { phoneText } from "@/lib/charge/phone";
-import type { ChargeAccount, Wallet as WalletT } from "@/lib/charge/driver";
+import { cn } from "@/lib/utils";
 import { call } from "./api";
-import { loadCashfree } from "./cashfree-checkout";
-import { Banner, Card, Heading, LimitBar, Pill, Screen, TopBar } from "./kit";
-import { InstallHint } from "./install-hint";
+import { Banner, Card, Heading, Pill, Screen, TopBar } from "./kit";
 
-// Wallet and limits (docs/CHARGE_APP_V5.md). An interim screen on the v5 model until the wallet page (phase 5) and the limits page (phase 6) are
-// built: the rupee wallet with Add money / Take out, registered allowances as bars, and the family one is in with the member's own limits.
-// Cashfree comes back here with ?order=... and the page waits for the payment.
+// Limits (docs/CHARGE_APP_V5.md phase 6): the driver's own limits on charging from their wallet (today, this week, this month and, when
+// switched on, overall) as bars with the share used and when each resets; what happens when a limit ends (stop, carry on from the wallet,
+// or pay as you go); then the allowances a site registered for them and the family limits they charge within.
 
-const CHIPS = [100, 200, 500, 1000];
+export type After = "stop" | "wallet" | "postpaid";
 
-export function LimitsScreen({ account, order }: { account: ChargeAccount; order: string | null }) {
-  const router = useRouter();
-  const [panel, setPanel] = React.useState<"add" | "add_owner" | "withdraw" | null>(null);
-  const [value, setValue] = React.useState("");
-  const [busy, setBusy] = React.useState<string | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<string | null>(null);
-  const [paying, setPaying] = React.useState<string | null>(order);
+/** What happens when a limit ends, from the two settings behind it. */
+export const afterOf = (p: Profile): After => (p.driver.after_limit === "stop" ? "stop" : p.driver.postpaid_on && p.mandate?.status === "active" ? "postpaid" : "wallet");
 
-  // back from the payment page: wait for the payment, then show the new balance
-  React.useEffect(() => {
-    if (!paying) return;
-    let stop = false;
-    let tries = 0;
-    async function check() {
-      const r = await call<{ status: string }>(`/api/c/pay/status?order=${encodeURIComponent(paying!)}`);
-      if (stop) return;
-      tries++;
-      const done = r.ok && r.data.status === "paid";
-      const failed = (r.ok && (r.data.status === "failed" || r.data.status === "expired")) || tries > 40;
-      if (done || failed) {
-        setPaying(null);
-        window.history.replaceState(null, "", window.location.pathname);
-        if (done) {
-          setNotice("Money added to your wallet.");
-          router.refresh();
-        } else
-          setError(
-            tries > 40
-              ? "The payment has not come in yet. If money was taken, it comes back to you automatically."
-              : "The payment did not go through. Nothing was taken.",
-          );
-      } else setTimeout(check, 3_000);
-    }
-    void check();
-    return () => {
-      stop = true;
-    };
-  }, [paying, router]);
+/** The share of a limit used, 0-100 (a limit of 0 counts as used up). */
+export const usedPct = (used: number, total: number) => (total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 100);
 
-  const w = account.wallet;
-  const amount = Math.round(Number(value) * 100) / 100;
-  const free = Math.max(0, w.balance - w.held);
-  const adding = panel === "add" || panel === "add_owner";
-  const valid = adding ? amount >= 10 && amount <= 10000 : amount >= 1 && amount <= free;
+const resetText = (iso: string) => new Date(iso).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
-  async function submit() {
-    if (!valid || !panel) return;
-    setBusy(panel);
-    setError(null);
-    if (panel === "withdraw") {
-      const r = await call<{ test: boolean }>("/api/c/wallet", {
-        withdraw: amount,
-      });
-      setBusy(null);
-      if (!r.ok) return setError(r.data.error ?? "Could not take the money out.");
-      setPanel(null);
-      setValue("");
-      setNotice(
-        r.data.test
-          ? `${rupeeText(amount)} taken out (test money, nothing goes to a bank).`
-          : `${rupeeText(amount)} goes back to the account you paid from within a few minutes. Banks take up to 5–7 days to show it.`,
-      );
-      return router.refresh();
-    }
-    const r = await call<{
-      payment_session_id: string;
-      mode: "sandbox" | "production";
-      test?: boolean;
-    }>("/api/c/topup", { amount, for_owner: panel === "add_owner" });
-    if (!r.ok) {
-      setBusy(null);
-      return setError(r.data.error ?? "Could not start the payment.");
-    }
-    if (r.data.test) {
-      setBusy(null);
-      setPanel(null);
-      setValue("");
-      setNotice(`${rupeeText(amount)} added${panel === "add_owner" ? " to the family wallet" : ""} (test money, nothing collected).`);
-      return router.refresh();
-    }
-    try {
-      const Cashfree = await loadCashfree();
-      await Cashfree({ mode: r.data.mode }).checkout({
-        paymentSessionId: r.data.payment_session_id,
-        redirectTarget: "_self",
-      });
-    } catch {
-      setBusy(null);
-      setError("The payment page could not be opened. Try again.");
-    }
-  }
-
-  async function signOut() {
-    setBusy("signout");
-    await call("/api/c/sign-out", {});
-    window.location.href = "/";
-  }
-
-  const entry = (
-    <div className="mt-3 rounded-2xl bg-zinc-50 p-3 dark:bg-zinc-800/60">
-      <label className="flex items-center gap-2 rounded-2xl bg-white px-3 py-2 text-2xl font-semibold dark:bg-zinc-900">
-        <span className="text-zinc-400">₹</span>
-        <input
-          inputMode="decimal"
-          autoFocus
-          value={value}
-          onChange={(e) => setValue(e.target.value.replace(/[^0-9.]/g, "").slice(0, 8))}
-          placeholder="0"
-          className="w-full bg-transparent outline-none"
-          aria-label={adding ? "Amount to add" : "Amount to take out"}
-        />
-      </label>
-      {adding ? (
-        <div className="mt-2 flex gap-2">
-          {CHIPS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setValue(String(c))}
-              className="flex-1 rounded-full bg-white py-1.5 text-sm font-medium dark:bg-zinc-900"
-            >
-              {rupeeText(c)}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="mt-2 text-xs text-zinc-500">Up to {rupeeText(free)} now. It goes back to the account you paid from.</p>
-      )}
-      <Pill className="mt-3 h-11 text-sm" onClick={() => void submit()} disabled={!valid} busy={busy === panel}>
-        {adding
-          ? valid
-            ? w.live
-              ? `Pay ${rupeeText(amount)}`
-              : `Add ${rupeeText(amount)}`
-            : "Add ₹10 or more"
-          : valid
-            ? `Take out ${rupeeText(amount)}`
-            : "Enter how much"}
-      </Pill>
-    </div>
-  );
-
-  const fam = account.family;
+export function PctBar({ label, used, total, reset }: { label: string; used: number; total: number; reset?: string | null }) {
+  const pct = usedPct(used, total);
   return (
-    <Screen>
-      <TopBar back="/" />
-      <Heading className="mt-4" title="Wallet and limits" sub="Your money for charging, and what you may charge." />
-
-      <div className="mt-3 space-y-2">
-        {notice ? <Banner tone="good">{notice}</Banner> : null}
-        {error ? <Banner tone="error">{error}</Banner> : null}
-        {paying ? <Banner tone="plain">Waiting for your payment… this takes a few seconds after you pay.</Banner> : null}
+    <div>
+      <div className="flex items-baseline justify-between text-sm">
+        <span className="font-medium">{label}</span>
+        <span className="tabular-nums text-zinc-500">
+          <b className={cn("font-semibold", pct >= 90 ? "text-amber-600" : "text-zinc-900 dark:text-zinc-100")}>{pct}%</b> · {kwhText(used)} of {kwhText(total)}
+        </span>
       </div>
-
-      <Card className="mt-4">
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <Wallet className="size-4 text-emerald-500" /> Wallet
-        </div>
-        <WalletLine w={w} />
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <Pill className="h-11 text-sm" onClick={() => setPanel(panel === "add" ? null : "add")}>
-            <Plus className="size-4" /> Add money
-          </Pill>
-          <Pill className="h-11 text-sm" tone="light" onClick={() => setPanel(panel === "withdraw" ? null : "withdraw")} disabled={free < 1}>
-            <ArrowDownToLine className="size-4" /> Take out
-          </Pill>
-        </div>
-        {panel === "add" || panel === "withdraw" ? entry : null}
-        {!w.live ? <p className="mt-3 text-xs text-zinc-500">Test money for now: nothing is collected.</p> : null}
-      </Card>
-
-      {fam ? (
-        <Card className="mt-4">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <Users className="size-4 text-emerald-500" /> In {phoneText(fam.owner_phone)}&apos;s family
-          </div>
-          <div className="mt-3 space-y-3">
-            {fam.daily_kwh !== null ? <LimitBar label="Today" used={fam.use.used_today} total={fam.use.today_allowance ?? fam.daily_kwh} /> : null}
-            {fam.weekly_kwh !== null ? <LimitBar label="This week" used={fam.use.used_week} total={fam.weekly_kwh} /> : null}
-            {fam.monthly_kwh !== null ? <LimitBar label="This month" used={fam.use.used_month} total={fam.monthly_kwh} /> : null}
-            {fam.total_kwh !== null ? <LimitBar label="Overall" used={fam.use.used_total} total={fam.total_kwh} /> : null}
-            {fam.daily_kwh === null && fam.weekly_kwh === null && fam.monthly_kwh === null && fam.total_kwh === null ? (
-              <p className="text-sm text-zinc-500">No limit on the family account. Charged today: {kwhText(fam.use.used_today)}.</p>
-            ) : null}
-            {fam.use.extra_left > 0.01 ? (
-              <p className="text-xs text-zinc-500">{kwhText(fam.use.extra_left)} extra to use once a limit is reached.</p>
-            ) : null}
-            {fam.hours_from && fam.hours_to ? (
-              <p className="text-xs text-zinc-500">
-                Allowed from {fam.hours_from} to {fam.hours_to}.
-              </p>
-            ) : null}
-            <p className="text-xs text-zinc-500">Family wallet: {rupeeText(fam.owner_wallet.available)} you can use.</p>
-          </div>
-          <Pill className="mt-3 h-11 text-sm" tone="light" onClick={() => setPanel(panel === "add_owner" ? null : "add_owner")}>
-            <Plus className="size-4" /> Add money to the family wallet
-          </Pill>
-          {panel === "add_owner" ? entry : null}
-        </Card>
-      ) : null}
-
-      {account.access.map((a) => (
-        <Card key={a.site_id} className="mt-4">
-          <p className="text-[17px] font-semibold">{a.site_name}</p>
-          <p className="mt-0.5 text-xs text-zinc-500">{a.status === "active" ? "Registered allowance" : "Registered allowance · paused"}</p>
-          <div className="mt-3 space-y-3">
-            {a.daily_kwh !== null ? <LimitBar label="Today" used={a.use?.used_today ?? 0} total={a.daily_kwh} /> : null}
-            {a.monthly_kwh !== null ? <LimitBar label="This month" used={a.use?.used_month ?? 0} total={a.monthly_kwh} /> : null}
-            {a.daily_kwh === null && a.monthly_kwh === null ? <p className="text-sm text-zinc-500">No limit.</p> : null}
-            {a.billing === "statement" && a.price_per_kwh !== null ? (
-              <p className="text-xs text-zinc-500">Billed by the site at {rupeeText(a.price_per_kwh)}/kWh.</p>
-            ) : null}
-          </div>
-        </Card>
-      ))}
-
-      <p className="mt-6 px-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">Account</p>
-      <Card className="mt-2 divide-y divide-zinc-100 p-0 dark:divide-zinc-800">
-        <div className="flex items-center gap-3 px-4 py-3.5">
-          <Phone className="size-4 text-zinc-400" />
-          <span className="flex-1 text-sm">
-            {account.driver.name ? `${account.driver.name} · ` : ""}
-            {phoneText(account.driver.phone)}
-          </span>
-        </div>
-        <Link href="/family" className="flex items-center gap-3 px-4 py-3.5">
-          <Users className="size-4 text-zinc-400" />
-          <span className="flex-1 text-sm">
-            {fam ? "Your family" : account.members > 0 ? `Family and friends · ${account.members}` : "Family and friends"}
-          </span>
-          <ChevronRight className="size-4 text-zinc-400" />
-        </Link>
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          disabled={busy === "signout"}
-          className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-red-600"
-        >
-          <LogOut className="size-4" />
-          <span className="flex-1 text-sm">Sign out</span>
-        </button>
-      </Card>
-      <div className="mt-4">
-        <InstallHint />
+      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+        <div className={cn("h-full rounded-full transition-all", pct >= 90 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${Math.max(2, pct)}%` }} />
       </div>
-    </Screen>
+      {reset ? <p className="mt-1 text-[11px] text-zinc-500">Resets {resetText(reset)}</p> : null}
+    </div>
   );
 }
 
-function WalletLine({ w }: { w: WalletT }) {
+type Draft = { daily: string; weekly: string; monthly: string; total: string };
+
+export function LimitsScreen({ account, profile }: { account: ChargeAccount; profile: Profile }) {
+  const router = useRouter();
+  const l = profile.limits;
+  const u = profile.used;
+  const [editing, setEditing] = React.useState(false);
+  const [draft, setDraft] = React.useState<Draft>({
+    daily: l.daily_kwh?.toString() ?? "",
+    weekly: l.weekly_kwh?.toString() ?? "",
+    monthly: l.monthly_kwh?.toString() ?? "",
+    total: l.total_kwh?.toString() ?? "",
+  });
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+
+  async function save(patch: Record<string, unknown>, ok: string) {
+    setBusy(true);
+    setError(null);
+    const r = await call("/api/c/profile", patch);
+    setBusy(false);
+    if (!r.ok) return setError(r.data.error ?? "Could not save.");
+    setNotice(ok);
+    setEditing(false);
+    router.refresh();
+  }
+  const num = (v: string) => (v.trim() === "" ? null : Number(v));
+  const saveDraft = () => {
+    const vals = [draft.daily, draft.weekly, draft.monthly, draft.total].map(num);
+    if (vals.some((v) => v !== null && (!Number.isFinite(v) || v <= 0))) return setError("A limit must be a number of kWh above 0, or left empty.");
+    void save({ my_daily_kwh: vals[0], my_weekly_kwh: vals[1], my_monthly_kwh: vals[2], my_total_kwh: vals[3] }, "Limits saved.");
+  };
+
+  const after = afterOf(profile);
+  const setAfter = (a: After) => {
+    if (a === "postpaid" && profile.mandate?.status !== "active") return router.push("/wallet");
+    void save(a === "stop" ? { after_limit: "stop" } : { after_limit: "wallet", postpaid_on: a === "postpaid" }, "Saved.");
+  };
+  const none = l.daily_kwh === null && l.weekly_kwh === null && l.monthly_kwh === null && (l.total_kwh === null || !l.use_overall);
+  const fam = account.family;
+
   return (
-    <div className="mt-2">
-      <p className="text-3xl font-semibold tracking-tight tabular-nums">{rupeeText(w.balance)}</p>
-      <p className="mt-0.5 text-xs text-zinc-500">
-        {[
-          w.held > 0.009 ? `${rupeeText(w.held)} held for a charge` : null,
-          w.postpaid_room > 0 ? `${rupeeText(w.postpaid_room)} pay as you go` : null,
-          `${rupeeText(w.available)} to spend`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-    </div>
+    <Screen>
+      <TopBar back="/" />
+      <Heading title="Limits" sub="Your own budget on charging from your wallet, and the limits others set for you." />
+
+      <div className="mt-3 space-y-2">
+        {error ? <Banner tone="error">{error}</Banner> : null}
+        {notice ? <Banner tone="good">{notice}</Banner> : null}
+      </div>
+
+      <Card className="mt-3">
+        <div className="flex items-center justify-between">
+          <p className="text-[15px] font-semibold">Your limits</p>
+          <button type="button" onClick={() => setEditing(!editing)} className="inline-flex items-center gap-1 text-sm font-medium text-emerald-600">
+            <Pencil className="size-3.5" /> {editing ? "Close" : "Edit"}
+          </button>
+        </div>
+        {editing ? (
+          <div className="mt-3 space-y-3">
+            {(
+              [
+                ["daily", "A day"],
+                ["weekly", "A week"],
+                ["monthly", "A month"],
+                ["total", "Overall"],
+              ] as [keyof Draft, string][]
+            ).map(([k, label]) => (
+              <label key={k} className="flex items-center justify-between gap-3">
+                <span className="text-sm">{label}</span>
+                <span className="flex items-center gap-2">
+                  <input
+                    inputMode="decimal"
+                    value={draft[k]}
+                    onChange={(e) => setDraft({ ...draft, [k]: e.target.value.replace(/[^\d.]/g, "") })}
+                    placeholder="No limit"
+                    className="h-10 w-28 rounded-xl bg-zinc-100 px-3 text-right text-[15px] tabular-nums outline-none focus:ring-2 focus:ring-emerald-500 dark:bg-zinc-800"
+                  />
+                  <span className="w-8 text-xs text-zinc-500">kWh</span>
+                </span>
+              </label>
+            ))}
+            <Pill busy={busy} onClick={saveDraft}>
+              Save limits
+            </Pill>
+          </div>
+        ) : none ? (
+          <p className="mt-2 text-sm text-zinc-500">No limits set. Charges from your wallet go on until the car is full or the wallet runs out.</p>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {l.daily_kwh !== null ? <PctBar label="Today" used={u.today} total={l.daily_kwh} reset={profile.resets.day} /> : null}
+            {l.weekly_kwh !== null ? <PctBar label="This week" used={u.week} total={l.weekly_kwh} reset={profile.resets.week} /> : null}
+            {l.monthly_kwh !== null ? <PctBar label="This month" used={u.month} total={l.monthly_kwh} reset={profile.resets.month} /> : null}
+            {l.total_kwh !== null && l.use_overall ? <PctBar label={`Overall since ${new Date(l.total_from).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`} used={u.total} total={l.total_kwh} /> : null}
+          </div>
+        )}
+        <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3 dark:border-zinc-800">
+          <span>
+            <span className="block text-sm font-medium">Use overall limit</span>
+            <span className="block text-[11px] text-zinc-500">{l.total_kwh !== null ? `${kwhText(l.total_kwh)} in all` : "Set an overall limit with Edit"}</span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={l.use_overall}
+            aria-label="Use overall limit"
+            disabled={busy || l.total_kwh === null}
+            onClick={() => void save({ use_overall: !l.use_overall, reset_total: !l.use_overall }, l.use_overall ? "Overall limit is off." : "Overall limit is on, counted from today.")}
+            className={cn("relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-40", l.use_overall ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700")}
+          >
+            <span className={cn("absolute top-0.5 size-6 rounded-full bg-white shadow transition", l.use_overall ? "left-[22px]" : "left-0.5")} />
+          </button>
+        </div>
+      </Card>
+
+      <Card className="mt-3">
+        <p className="text-[15px] font-semibold">When a limit ends</p>
+        <p className="mt-0.5 text-xs text-zinc-500">For a site&apos;s registered allowance and your own limits.</p>
+        <div className="mt-3 grid gap-2" role="radiogroup">
+          {(
+            [
+              ["stop", "Stop charging", "The charger stops at the limit."],
+              ["wallet", "Charge from my wallet", `Carries on from your wallet (${rupeeText(profile.wallet.balance)}).`],
+              ["postpaid", "Pay as you go", profile.mandate?.status === "active" ? "Carries on even when the wallet is empty; collected the next day." : "Needs UPI AutoPay: set it up in Wallet."],
+            ] as [After, string, string][]
+          ).map(([k, t, d]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={after === k}
+              disabled={busy}
+              onClick={() => setAfter(k)}
+              className={cn("flex items-start gap-3 rounded-2xl p-3 text-left ring-1 transition", after === k ? "bg-emerald-50 ring-emerald-500 dark:bg-emerald-950/40" : "ring-zinc-200 dark:ring-zinc-800")}
+            >
+              <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full ring-2", after === k ? "ring-emerald-500" : "ring-zinc-300")}>
+                {after === k ? <span className="size-2.5 rounded-full bg-emerald-500" /> : null}
+              </span>
+              <span>
+                <span className="block text-sm font-medium">{t}</span>
+                <span className="block text-xs text-zinc-500">{d}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {account.access.length > 0 ? (
+        <section className="mt-5">
+          <h2 className="px-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Registered at sites</h2>
+          <div className="mt-2 space-y-2">
+            {account.access.map((a) => (
+              <Card key={a.site_id}>
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <Zap className="size-4 text-emerald-500" /> {a.site_name}
+                  {a.status !== "active" ? <span className="rounded-full bg-zinc-100 px-2 text-[11px] text-zinc-500 dark:bg-zinc-800">Paused</span> : null}
+                </p>
+                <div className="mt-3 space-y-3">
+                  {a.daily_kwh !== null ? <PctBar label="Today" used={a.use?.used_today ?? 0} total={a.daily_kwh} /> : null}
+                  {a.monthly_kwh !== null ? <PctBar label="This month" used={a.use?.used_month ?? 0} total={a.monthly_kwh} /> : null}
+                  {a.daily_kwh === null && a.monthly_kwh === null ? <p className="text-sm text-zinc-500">No limit.</p> : null}
+                </div>
+                {a.billing === "statement" && a.price_per_kwh !== null ? <p className="mt-2 text-xs text-zinc-500">Billed by the site at {rupeeText(a.price_per_kwh)}/kWh.</p> : null}
+              </Card>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {fam ? (
+        <section className="mt-5">
+          <h2 className="px-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Family limits</h2>
+          <Card className="mt-2">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <Users className="size-4 text-emerald-500" /> On {fam.owner_phone ? phoneText(fam.owner_phone) : "the owner"}&apos;s account
+            </p>
+            <div className="mt-3 space-y-3">
+              {fam.daily_kwh !== null ? <PctBar label="Today" used={fam.use.used_today} total={fam.use.today_allowance ?? fam.daily_kwh} /> : null}
+              {fam.weekly_kwh !== null ? <PctBar label="This week" used={fam.use.used_week} total={fam.weekly_kwh} /> : null}
+              {fam.monthly_kwh !== null ? <PctBar label="This month" used={fam.use.used_month} total={fam.monthly_kwh} /> : null}
+              {fam.total_kwh !== null ? <PctBar label="Overall" used={fam.use.used_total} total={fam.total_kwh} /> : null}
+              {fam.extra_kwh > 0 ? <PctBar label="Extra from the owner" used={fam.use.extra_used} total={fam.extra_kwh} /> : null}
+              {fam.daily_kwh === null && fam.weekly_kwh === null && fam.monthly_kwh === null && fam.total_kwh === null ? <p className="text-sm text-zinc-500">No limit.</p> : null}
+            </div>
+            {fam.hours_from && fam.hours_to ? (
+              <p className="mt-2 text-xs text-zinc-500">
+                Charging hours {fam.hours_from.slice(0, 5)} to {fam.hours_to.slice(0, 5)}
+                {fam.use.in_hours ? "" : " (outside them now)"}
+              </p>
+            ) : null}
+          </Card>
+        </section>
+      ) : null}
+
+      <Link href="/wallet" className="mt-5 block text-center text-sm font-medium text-emerald-600">
+        Wallet and pay as you go
+      </Link>
+    </Screen>
   );
 }
