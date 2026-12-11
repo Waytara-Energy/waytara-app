@@ -330,3 +330,19 @@ export async function findChargers(lat: number | null, lng: number | null, q: st
   const { data, error } = await driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: limit });
   return error ? null : ((data ?? []) as unknown as FoundCharger[]);
 }
+
+/** The driver's settings, their own limits (a budget on charges from their wallet) with what is used, pay as you go and the wallet. */
+export interface Profile {
+  driver: { id: string; phone: string; name: string | null; email: string | null; since: string; after_limit: "stop" | "wallet"; postpaid_on: boolean; postpaid_limit: number };
+  limits: { daily_kwh: number | null; weekly_kwh: number | null; monthly_kwh: number | null; total_kwh: number | null; total_from: string; use_overall: boolean };
+  used: { today: number; week: number; month: number; total: number };
+  resets: { day: string; week: string; month: string };
+  mandate: { status: "pending" | "active" | "paused" | "cancelled" | "failed"; max_amount: number; created_at: string; subscription_id: string | null } | null;
+  collections: { payment_id: string; amount: number; status: string; created_at: string }[];
+  wallet: Wallet;
+}
+
+export async function driverProfile(token: string): Promise<Profile | null> {
+  const { data, error } = await driverDb().rpc("charge_profile", { p_token: token });
+  return error || !data ? null : (data as unknown as Profile);
+}

@@ -3,17 +3,23 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@waytara/supabase/service-role", () => ({ createServiceRoleClient: () => ({}) }));
 
-import { adjustmentIdOf } from "./settle";
+const { collectWindow, payoutBatches } = await import("./settle");
 
-describe("adjustmentIdOf", () => {
-  it("gives the same safe whole number for the same wallet charge", () => {
-    const id = "f3a9c2d1-7b4e-4c1a-9e2f-0123456789ab";
-    expect(adjustmentIdOf(id)).toBe(adjustmentIdOf(id));
-    expect(Number.isSafeInteger(adjustmentIdOf(id))).toBe(true);
-    expect(adjustmentIdOf("ffffffff-ffff-4fff-bfff-ffffffffffff")).toBeLessThan(2 ** 53);
+describe("payoutBatches", () => {
+  it("adds up each site's shares and keeps back totals under ₹10", () => {
+    const b = payoutBatches([
+      { pass_id: "b", vendor_id: "v1", amount: 6.4, attempts: 0 },
+      { pass_id: "a", vendor_id: "v1", amount: 3.6, attempts: 0 },
+      { pass_id: "c", vendor_id: "v2", amount: 9.99, attempts: 0 },
+    ]);
+    expect(b).toEqual([{ vendorId: "v1", amount: 10, passes: ["a", "b"] }]);
   });
+});
 
-  it("differs between charges", () => {
-    expect(adjustmentIdOf("00000000-0000-4000-8000-000000000001")).not.toBe(adjustmentIdOf("10000000-0000-4000-8000-000000000001"));
+describe("collectWindow", () => {
+  it("raises AutoPay debits for tomorrow until 20:59 IST only", () => {
+    expect(collectWindow(new Date("2026-12-11T15:29:00Z"))).toEqual({ date: "2026-12-12", open: true }); // 20:59 IST
+    expect(collectWindow(new Date("2026-12-11T15:30:00Z"))).toEqual({ date: "2026-12-12", open: false }); // 21:00 IST
+    expect(collectWindow(new Date("2026-12-11T19:00:00Z"))).toEqual({ date: "2026-12-13", open: true }); // 00:30 IST next day
   });
 });

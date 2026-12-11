@@ -3,28 +3,31 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CircleSlash, Gift, PlugZap, Users, Wallet, Zap } from "lucide-react";
+import { Check, CircleSlash, Clock3, Gift, PlugZap, Users, Wallet, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { kwhText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
-import type { ChargeView } from "@/lib/charge/driver";
+import type { ChargeHistory, ChargeView } from "@/lib/charge/driver";
 import { kwText } from "@/lib/charge/board-types";
 import { phoneText } from "@/lib/charge/phone";
 import { call, rememberSite } from "./api";
-import { AmountEntry, amountTotals, type Amount } from "./amount-entry";
+import { AmountEntry, Keypad, amountTotals, type Amount } from "./amount-entry";
+import { chargeCost } from "./history-model";
+import { SwipeButton } from "./swipe-button";
+import { UpiSheet } from "./upi-sheet";
 import { LiveSession } from "./live-session";
-import { Banner, Card, LimitBar, Pill, Screen, Spinner, TopBar } from "./kit";
-import { loadCashfree } from "./cashfree-checkout";
+import { Banner, Card, LimitBar, Screen, Spinner, TopBar } from "./kit";
 
-// One charger for the signed-in driver (docs/CHARGE_APP_V4.md). Before a charge: how they will charge here (their registered limit, the
-// free kWh, or paying — the amount asked like a payment app does) and one button that only wakes up once the car is plugged in. Paying opens
-// Cashfree and comes back here (?order=...); once the payment is in, the charge starts by itself. During a charge: the live screen.
+// One charger for the signed-in driver (docs/CHARGE_APP_V5.md phase 4). Before a charge: how they will charge here (their registered limit,
+// the family's, the free kWh, or an amount: ₹ or kWh on the app's keypad, from the wallet when it covers it, otherwise by UPI) and a floating
+// swipe button that wakes up once the car is plugged in. UPI opens the chosen app (or Cashfree's checkout) and the page waits for the
+// payment; once it is in, the charge starts by itself. During a charge: the live screen.
 
 type Loaded = { state: "loading" } | { state: "signed_out" } | { state: "error"; message: string } | { state: "ok"; view: ChargeView };
-type Mode = "ready" | "access" | "family" | "wallet" | "family_wallet" | "free" | "pay";
+type Mode = "ready" | "access" | "family" | "family_wallet" | "free" | "pay";
 type Source = "access" | "free" | "paid" | "wallet" | "family";
 
-const MODE_TEXT: Record<Mode, string> = { ready: "Paid", access: "My limit", family: "Family", wallet: "Wallet", family_wallet: "Family wallet", free: "Free", pay: "Pay" };
+const MODE_TEXT: Record<Mode, string> = { ready: "Paid", access: "My limit", family: "Family", family_wallet: "Family wallet", free: "Free", pay: "Amount" };
 
 /** set just before paying: once that payment is in and the car is plugged in, the charge starts without another tap */
 const AUTOSTART = "wt-charge-autostart";
@@ -54,6 +57,15 @@ export function ChargeScreen({
   const [amount, setAmount] = React.useState<Amount>({ by: "amount", value: "" });
   const [finished, setFinished] = React.useState<{ kwh: number; cost: number | null } | null>(null);
   const lastOpen = React.useRef<{ kwh: number; price: number | null } | null>(null);
+  const [upi, setUpi] = React.useState<{ session: string; mode: "sandbox" | "production"; amount: number; order: string } | null>(null);
+  const [past, setPast] = React.useState<{ charges: ChargeHistory["charges"]; payments: ChargeHistory["payments"] } | null>(null);
+
+  // the driver's last charges at this charger, under the amount
+  React.useEffect(() => {
+    void call<ChargeHistory>("/api/c/history").then((r) => {
+      if (r.ok) setPast({ charges: r.data.charges.filter((c) => c.equipment_id === equipment).slice(0, 3), payments: r.data.payments });
+    });
+  }, [equipment]);
 
   const load = React.useCallback(async () => {
     const r = await call<ChargeView>(`/api/c/view?equipment=${equipment}`);
@@ -112,10 +124,14 @@ export function ChargeScreen({
       tries++;
       if (r.ok && r.data.status === "paid") {
         setPaying(null);
+        setUpi(null);
+        setBusy(null);
         window.history.replaceState(null, "", window.location.pathname);
         void load();
       } else if ((r.ok && (r.data.status === "failed" || r.data.status === "expired")) || tries > 40) {
         setPaying(null);
+        setUpi(null);
+        setBusy(null);
         sessionStorage.removeItem(AUTOSTART);
         setError(tries > 40 ? "The payment has not come in yet. If money was taken, it comes back to you automatically." : "The payment did not go through. Nothing was taken.");
         window.history.replaceState(null, "", window.location.pathname);
@@ -128,12 +144,12 @@ export function ChargeScreen({
   }, [paying, loaded.state, load]);
 
   const start = React.useCallback(
-    async (source: Source, payment?: string, fromOwner?: boolean) => {
+    async (source: Source, payment?: string, fromOwner?: boolean, kwh?: number) => {
       setBusy("start");
       setError(null);
       setNotice(null);
       setFinished(null);
-      const r = await call<{ queued?: boolean }>("/api/c/start", { equipment, source, payment, from_owner: fromOwner === true });
+      const r = await call<{ queued?: boolean }>("/api/c/start", { equipment, source, payment, from_owner: fromOwner === true, kwh });
       setBusy(null);
       if (!r.ok) return setError(r.data.error ?? "Could not start.");
       setNotice(r.data.queued ? "The charger is out of contact; it starts as soon as it is back." : "Starting… the charger begins in a few seconds.");
@@ -168,7 +184,7 @@ export function ChargeScreen({
     setError(null);
     setFinished(null);
     sessionStorage.setItem(AUTOSTART, equipment);
-    const r = await call<{ payment_session_id: string; mode: "sandbox" | "production"; order_id: string; test?: boolean }>("/api/c/pay", { equipment, ...q });
+    const r = await call<{ payment_session_id: string; mode: "sandbox" | "production"; order_id: string; amount: number; test?: boolean }>("/api/c/pay", { equipment, ...q });
     if (!r.ok) {
       setBusy(null);
       sessionStorage.removeItem(AUTOSTART);
@@ -178,15 +194,17 @@ export function ChargeScreen({
       setBusy(null);
       return void load();
     }
-    try {
-      const Cashfree = await loadCashfree();
-      await Cashfree({ mode: r.data.mode }).checkout({ paymentSessionId: r.data.payment_session_id, redirectTarget: "_self" });
-    } catch {
-      setBusy(null);
-      sessionStorage.removeItem(AUTOSTART);
-      setError("The payment page could not be opened. Try again.");
-    }
+    setUpi({ session: r.data.payment_session_id, mode: r.data.mode, amount: Number(r.data.amount), order: r.data.order_id });
   }
+
+  const upiOrder = upi?.order ?? null;
+  const upiOpened = React.useCallback(() => {
+    if (upiOrder) setPaying(upiOrder);
+  }, [upiOrder]);
+  const upiClosed = React.useCallback(() => {
+    setUpi(null);
+    setBusy(null);
+  }, []);
 
   const backTo = `/s/${siteId}`;
   if (loaded.state !== "ok")
@@ -233,10 +251,9 @@ export function ChargeScreen({
         [
           [accessUsable, "access"],
           [familyUsable, "family"],
-          [walletUsable, "wallet"],
           [familyWalletUsable, "family_wallet"],
           [freeUsable, "free"],
-          [canPay, "pay"],
+          [canPay || walletUsable, "pay"],
         ] as [boolean, Mode][]
       )
         .filter(([ok]) => ok)
@@ -253,9 +270,10 @@ export function ChargeScreen({
       <div className="min-w-0 flex-1">
         <p className="truncate text-[17px] font-semibold">{label}</p>
         <p className="truncate text-xs text-zinc-500">
-          {[v.charger.site_name, ratedKw !== null ? kwText(ratedKw) : null, price !== null && (canPay || v.unused_payment) ? `${rupeeText(price)}/kWh` : null].filter(Boolean).join(" · ")}
+          {[v.charger.site_name, ratedKw !== null ? kwText(ratedKw) : null, price !== null && (canPay || walletUsable || v.unused_payment) ? `${rupeeText(price)}/kWh` : null].filter(Boolean).join(" · ")}
         </p>
       </div>
+      {v.test_mode ? <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">Test</span> : null}
     </Card>
   );
 
@@ -293,14 +311,19 @@ export function ChargeScreen({
   else if (mode === "access") button = { text: "Start charging", disabled: !plugged, run: () => void start("access") };
   else if (mode === "free") button = { text: "Start free charging", disabled: !plugged, run: () => void start("free") };
   else if (mode === "family") button = { text: "Start charging", disabled: !plugged, run: () => void start("family") };
-  else if (mode === "wallet") button = { text: "Start from wallet", disabled: !plugged, run: () => void start("wallet") };
-  else if (mode === "family_wallet") button = { text: "Start from family wallet", disabled: !plugged, run: () => void start("wallet", undefined, true) };
-  else if (mode === "pay" && totals)
-    button = {
-      text: !totals.valid ? "Enter how much to charge" : v.test_mode ? `Continue with ${kwhText(totals.kwh)}` : `Pay ${rupeeText(totals.amount)} & start charging`,
-      disabled: !plugged || !totals.valid,
-      run: () => void pay(amount.by === "kwh" ? { kwh: Number(amount.value) } : { amount: Number(amount.value) }),
-    };
+  else if (mode === "family_wallet") button = { text: "Swipe to charge", disabled: !plugged, run: () => void start("wallet", undefined, true) };
+  else if (mode === "pay" && totals && totals.valid) {
+    // the wallet pays when it covers the amount; otherwise UPI (when paying is open here)
+    const fromWallet = walletUsable && v.wallet !== null && v.wallet.available + 1e-9 >= totals.amount;
+    if (fromWallet) button = { text: `Swipe to charge ${rupeeText(totals.amount)}`, disabled: !plugged, run: () => void start("wallet", undefined, false, totals.kwh) };
+    else if (canPay)
+      button = {
+        text: v.test_mode ? `Swipe to charge ${kwhText(totals.kwh)}` : `Swipe to pay ${rupeeText(totals.amount)} by UPI`,
+        disabled: !plugged,
+        run: () => void pay(amount.by === "kwh" ? { kwh: Number(amount.value) } : { amount: Number(amount.value) }),
+      };
+  }
+  if (button && mode !== "pay" && mode !== "ready") button.text = button.text.startsWith("Swipe") ? button.text : "Swipe to start charging";
 
   return (
     <Screen>
@@ -378,17 +401,6 @@ export function ChargeScreen({
               ) : null}
             </div>
           </Card>
-        ) : mode === "wallet" && v.wallet && walletKwh !== null ? (
-          <Card className="text-center">
-            <Wallet className="mx-auto size-7 text-emerald-500" />
-            <p className="mt-2 text-lg font-semibold">{rupeeText(v.wallet.available)} in your wallet</p>
-            <p className="mt-1 text-sm text-zinc-500">
-              Up to {kwhText(walletKwh)} at {rupeeText(v.price_per_kwh ?? 0)}/kWh. It stops by itself when the wallet runs out; only the kWh you charge are taken.
-            </p>
-            <Link href="/limits" className="mt-3 inline-block text-sm font-medium underline underline-offset-2">
-              Add money
-            </Link>
-          </Card>
         ) : mode === "family_wallet" && fam?.wallet && famWalletKwh !== null ? (
           <Card className="text-center">
             <Users className="mx-auto size-7 text-emerald-500" />
@@ -404,7 +416,38 @@ export function ChargeScreen({
             <p className="mt-1 text-sm text-zinc-500">{kwhText(v.free.kwh_day)} free a day at this charger.</p>
           </Card>
         ) : mode === "pay" && price !== null ? (
-          <AmountEntry price={price} value={amount} onChange={setAmount} />
+          <div>
+            <AmountEntry price={price} value={amount} onChange={setAmount} maxKwh={!canPay && walletKwh !== null ? walletKwh : undefined} />
+            {v.wallet && walletUsable ? (
+              <Link href="/wallet" className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <Wallet className="size-3.5" /> {rupeeText(v.wallet.available)} in your wallet · up to {kwhText(walletKwh)}
+              </Link>
+            ) : null}
+            <div className="mt-4">
+              <Keypad value={amount} onChange={setAmount} />
+            </div>
+            {past && past.charges.length > 0 ? (
+              <div className="mt-5">
+                <p className="px-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Your last charges here</p>
+                <div className="mt-2 space-y-1.5">
+                  {past.charges.map((c) => {
+                    const cost = chargeCost(c, past.payments);
+                    return (
+                      <Link key={c.id} href={`/history/${c.id}`} className="flex items-center justify-between rounded-2xl bg-white px-3.5 py-2.5 text-sm dark:bg-zinc-900">
+                        <span className="flex items-center gap-2 text-zinc-600 dark:text-zinc-300">
+                          <Clock3 className="size-3.5" />
+                          {new Date(c.started_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
+                        </span>
+                        <span className="tabular-nums">
+                          {kwhText(c.kwh)} · {cost !== null ? rupeeText(cost) : "Free"}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
         ) : (
           <Card className="text-center">
             <CircleSlash className="mx-auto size-7 text-zinc-400" />
@@ -412,17 +455,19 @@ export function ChargeScreen({
             <p className="mt-1 text-sm text-zinc-500">{a ? `Ask ${v.charger.site_name} if you need more.` : `Ask ${v.charger.site_name} to register ${v.driver.phone}.`}</p>
           </Card>
         )}
-        {mode === "pay" && v.test_mode ? <p className="mt-4 text-center text-xs text-zinc-500">Test mode: nothing is collected. Charging stops at the kWh you chose.</p> : null}
-        {mode === "pay" && !v.test_mode ? <p className="mt-4 text-center text-xs text-zinc-500">UPI, card or net banking. Anything you do not use comes back to you right after the charge.</p> : null}
       </div>
 
       {button ? (
-        <div className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] mt-auto">
-          <Pill onClick={button.run} disabled={button.disabled || busy !== null || paying !== null || busyOther} busy={busy === "start" || busy === "pay"}>
-            {busyOther ? "Someone is charging here" : !plugged && v.availability !== "offline" ? "Plug in your car to continue" : v.availability === "offline" ? "The charger is offline" : button.text}
-          </Pill>
+        <div className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] mt-auto pt-2">
+          <SwipeButton
+            ready={!button.disabled && busy === null && paying === null && !busyOther && v.availability !== "offline"}
+            busy={busy === "start" || busy === "pay"}
+            onDone={button.run}
+            text={busyOther ? "Someone is charging here" : v.availability === "offline" ? "The charger is offline" : !plugged ? "Plug in your car" : button.text}
+          />
         </div>
       ) : null}
+      {upi ? <UpiSheet session={upi.session} mode={upi.mode} amount={upi.amount} onOpened={upiOpened} onClose={upiClosed} /> : null}
     </Screen>
   );
 }

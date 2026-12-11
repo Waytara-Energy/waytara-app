@@ -12,9 +12,17 @@ export async function POST(req: NextRequest) {
   const b = (await req.json().catch(() => ({}))) as { equipment?: unknown; source?: unknown; payment?: unknown; kwh?: unknown; from_owner?: unknown };
   if (!isUuid(b.equipment)) return NextResponse.json({ error: "Pick a charger." }, { status: 400 });
   if (typeof b.source !== "string" || !SOURCES.includes(b.source)) return NextResponse.json({ error: "Choose how to charge." }, { status: 400 });
-  const kwh = typeof b.kwh === "number" && Number.isFinite(b.kwh) && b.kwh > 0 ? b.kwh : null;
+  let kwh = typeof b.kwh === "number" && Number.isFinite(b.kwh) && b.kwh > 0 ? b.kwh : null;
   const token = await driverToken();
   if (!token) return NextResponse.json({ error: "Sign in with your phone number.", signedOut: true }, { status: 401 });
+  // the driver's own limits (Limits page) cap a charge from their own wallet
+  if (b.source === "wallet" && b.from_owner !== true) {
+    const { data: left } = await driverDb().rpc("charge_my_limit_left", { p_token: token });
+    if (typeof left === "number") {
+      if (left < 0.5) return NextResponse.json({ error: "Your own limit is used up. Change it on the Limits page to charge more." }, { status: 409 });
+      kwh = Math.min(kwh ?? left, left);
+    }
+  }
   const { data, error } = await driverDb().rpc("charge_begin", {
     p_token: token,
     p_equipment: b.equipment,

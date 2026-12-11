@@ -1,0 +1,133 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Clock3, Gift, Navigation, PlugZap, Tag } from "lucide-react";
+import { kwhText } from "@/lib/ev";
+import { rupeeText } from "@waytara/charge/money";
+import { kwText } from "@/lib/charge/board-types";
+import type { ChargeHistory, FoundCharger } from "@/lib/charge/driver";
+import { distanceText, durationText, googleMapsUrl, type Route } from "@/lib/charge/route";
+import { chargeCost } from "./history-model";
+import { priceLine } from "./found-row";
+import { Card, Pill } from "./kit";
+import { MapView, useMyPosition } from "./map-view";
+
+export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger; past: ChargeHistory["charges"]; payments: ChargeHistory["payments"]; signedIn: boolean }) {
+  const router = useRouter();
+  const { me } = useMyPosition();
+  const [route, setRoute] = React.useState<Route | null>(null);
+  const at = c.latitude !== null && c.longitude !== null ? { lat: c.latitude, lng: c.longitude } : null;
+
+  React.useEffect(() => {
+    if (!me || !at) return;
+    void fetch(`/api/c/route?from_lat=${me.lat}&from_lng=${me.lng}&to_lat=${at.lat}&to_lng=${at.lng}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((r: Route | null) => setRoute(r))
+      .catch(() => {});
+    // the charger does not move
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
+
+  const discounted = (c.discount_pct ?? 0) > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
+
+  return (
+    <div className="min-h-dvh bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
+      <div className="relative mx-auto h-[42dvh] max-w-md overflow-hidden">
+        {at ? (
+          <MapView pins={[{ id: c.id, lat: at.lat, lng: at.lng, tone: c.busy ? "busy" : "free", label: c.label }]} me={me} center={route ? null : at} route={route?.line ?? null} selected={c.id} />
+        ) : (
+          <div className="flex h-full items-center justify-center text-sm text-zinc-500">No location for this charger yet</div>
+        )}
+        <button type="button" onClick={() => router.back()} aria-label="Back" className="absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10 inline-flex size-11 items-center justify-center rounded-full bg-white shadow-md dark:bg-zinc-900">
+          <ArrowLeft className="size-5" />
+        </button>
+      </div>
+
+      <div className="relative z-10 mx-auto -mt-6 max-w-md rounded-t-[28px] bg-zinc-100 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 dark:bg-zinc-950">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-[24px] font-semibold leading-tight tracking-tight">{c.label}</h1>
+            <p className="mt-0.5 truncate text-sm text-zinc-500">{[c.site_name, c.address].filter(Boolean).join(" · ")}</p>
+          </div>
+          <span className={c.busy ? "shrink-0 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700" : "shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700"}>
+            {c.busy ? "In use" : "Free now"}
+          </span>
+        </div>
+
+        {route?.meters ? (
+          <p className="mt-3 flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-300">
+            <Navigation className="size-4 text-emerald-500" />
+            {distanceText(route.meters)}
+            {route.seconds ? ` · about ${durationText(route.seconds)} by car` : route.road ? "" : " away"}
+          </p>
+        ) : null}
+
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <Card className="p-3.5">
+            <p className="text-lg font-semibold">{c.rated_kw !== null ? kwText(c.rated_kw) : "Not listed"}</p>
+            <p className="text-[11px] text-zinc-500">Power</p>
+          </Card>
+          <Card className="col-span-2 p-3.5">
+            <p className="text-lg font-semibold">
+              {discounted ? <s className="mr-1.5 text-sm font-normal text-zinc-400">{rupeeText(c.price_per_kwh!)}</s> : null}
+              {priceLine(c)}
+            </p>
+            <p className="text-[11px] text-zinc-500">{discounted ? `${c.discount_pct}% off` : "Price"}</p>
+          </Card>
+        </div>
+
+        {c.offer || (c.free_kwh_day ?? 0) > 0 ? (
+          <Card className="mt-2 space-y-2">
+            {c.offer ? (
+              <p className="flex items-center gap-2 text-sm">
+                <Tag className="size-4 text-emerald-500" /> {c.offer}
+              </p>
+            ) : null}
+            {(c.free_kwh_day ?? 0) > 0 ? (
+              <p className="flex items-center gap-2 text-sm">
+                <Gift className="size-4 text-emerald-500" /> {kwhText(c.free_kwh_day)} free every day for signed-in drivers
+              </p>
+            ) : null}
+          </Card>
+        ) : null}
+
+        {past.length > 0 ? (
+          <section className="mt-5">
+            <h2 className="px-1 text-xs font-medium uppercase tracking-wider text-zinc-500">Your charges here</h2>
+            <div className="mt-2 space-y-2">
+              {past.map((p) => {
+                const cost = chargeCost(p, payments);
+                return (
+                  <Link key={p.id} href={`/history/${p.id}`} className="flex items-center justify-between rounded-3xl bg-white p-3.5 dark:bg-zinc-900">
+                    <span className="flex items-center gap-2 text-sm">
+                      <Clock3 className="size-4 text-zinc-400" />
+                      {new Date(p.started_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}
+                    </span>
+                    <span className="text-sm tabular-nums">
+                      {kwhText(p.kwh)} · {cost !== null ? rupeeText(cost) : "Free"}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        <div className="mt-6 grid grid-cols-[auto_1fr] gap-2">
+          {at ? (
+            <a href={googleMapsUrl(at.lat, at.lng)} target="_blank" rel="noopener" className="inline-flex h-14 items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-medium ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
+              <Navigation className="size-4" /> Directions
+            </a>
+          ) : null}
+          <Link href={`/c/${c.id}`} className={at ? "" : "col-span-2"}>
+            <Pill>
+              <PlugZap className="size-4" /> {signedIn ? "Charge here" : "Sign in and charge"}
+            </Pill>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,13 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { ArrowDownUp } from "lucide-react";
+import { ArrowLeftRight, Delete } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { kwhText } from "@/lib/ev";
 import { amountFor, kwhFor, rupeeText } from "@waytara/charge/money";
 
-// Choosing how much to charge, the way a payment app asks for an amount: one big number in the middle (rupees, or kWh after the swap),
-// what it comes to underneath, and quick picks.
+// Choosing how much to charge (docs/CHARGE_APP_V5.md phase 4): one big amount, ₹ by default; tapping the ₹ (with its ⇄ badge) swaps to kWh.
+// A hint pulses the first two times only. The app's own keypad (no phone keyboard), and quick picks.
 
 export type Amount = { by: "amount" | "kwh"; value: string };
 export const KWH_MIN = 0.5;
@@ -22,60 +22,89 @@ export function amountTotals(a: Amount, price: number): { kwh: number; amount: n
   return { kwh, amount, valid: kwh >= KWH_MIN && kwh <= KWH_MAX && amount >= RUPEE_MIN };
 }
 
+/** One key on the keypad applied to the amount typed so far: up to 5 digits, and 2 decimals for rupees or 1 for kWh. */
+export function pressKey(value: string, key: string, by: Amount["by"]): string {
+  if (key === "back") return value.slice(0, -1);
+  if (key === ".") return value.includes(".") ? value : (value || "0") + ".";
+  const next = value + key;
+  const [w, f] = next.split(".");
+  if (f === undefined) {
+    const whole = w.replace(/^0+(?=\d)/, "");
+    return whole.length > 5 ? value : whole;
+  }
+  return f.length > (by === "kwh" ? 1 : 2) ? value : next;
+}
+
 const KWH_PICKS = [5, 10, 20, 30];
 const RUPEE_PICKS = [100, 200, 500, 1000];
+const HINT = "wt-swap-hint";
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
 
 export function AmountEntry({ price, value, onChange, maxKwh }: { price: number; value: Amount; onChange: (a: Amount) => void; maxKwh?: number }) {
   const t = amountTotals(value, price);
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const width = Math.max(1, value.value.length || 1);
   const tooMuch = maxKwh !== undefined && t.kwh > maxKwh + 1e-9;
+  const [hint, setHint] = React.useState(false);
+
+  // the swap hint: shown the first two times this screen is opened, then never again
+  React.useEffect(() => {
+    const n = Number(localStorage.getItem(HINT) ?? "0");
+    if (n >= 2) return;
+    localStorage.setItem(HINT, String(n + 1));
+    const t1 = setTimeout(() => setHint(true), 0);
+    const t2 = setTimeout(() => setHint(false), 6000);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
 
   function swap() {
-    if (value.by === "amount") onChange({ by: "kwh", value: t.valid || t.kwh > 0 ? String(Math.round(t.kwh * 10) / 10) : "" });
+    setHint(false);
+    localStorage.setItem(HINT, "2");
+    if (value.by === "amount") onChange({ by: "kwh", value: t.kwh > 0 ? String(Math.round(t.kwh * 10) / 10) : "" });
     else onChange({ by: "amount", value: t.amount > 0 ? String(Math.round(t.amount)) : "" });
-    inputRef.current?.focus();
   }
 
+  const unit = value.by === "amount" ? "₹" : "kWh";
   return (
     <div className="flex flex-col items-center">
-      <label className="flex items-baseline justify-center gap-1" onClick={() => inputRef.current?.focus()}>
-        {value.by === "amount" ? <span className="text-4xl font-semibold text-zinc-400">₹</span> : null}
-        <input
-          ref={inputRef}
-          inputMode="decimal"
-          aria-label={value.by === "amount" ? "Amount in rupees" : "Units in kWh"}
-          placeholder="0"
-          value={value.value}
-          onChange={(e) => {
-            const v = e.target.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
-            const [w, f] = v.split(".");
-            onChange({ ...value, value: f === undefined ? w.slice(0, 5) : `${w.slice(0, 5)}.${f.slice(0, value.by === "kwh" ? 1 : 2)}` });
-          }}
-          style={{ width: `${width + 0.3}ch` }}
-          className="bg-transparent text-center text-[64px] font-semibold leading-none tracking-tight tabular-nums outline-none placeholder:text-zinc-300 dark:placeholder:text-zinc-700"
-        />
-        {value.by === "kwh" ? <span className="text-2xl font-semibold text-zinc-400">kWh</span> : null}
-      </label>
-
-      <button
-        type="button"
-        onClick={swap}
-        className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800"
-      >
-        <ArrowDownUp className="size-3.5 text-zinc-400" />
-        {t.kwh > 0 ? (value.by === "amount" ? `${kwhText(t.kwh)} at ${rupeeText(price)}/kWh` : `${rupeeText(t.amount)} at ${rupeeText(price)}/kWh`) : value.by === "amount" ? "Enter kWh instead" : "Enter rupees instead"}
-      </button>
-
-      <p className={cn("mt-2 h-4 text-xs", tooMuch || (value.value && !t.valid) ? "text-red-600" : "text-zinc-500")}>
-        {tooMuch
-          ? `You have ${kwhText(maxKwh!)} to use here.`
-          : value.value && !t.valid
-            ? `Choose between ${KWH_MIN} and ${KWH_MAX} kWh, at least ${rupeeText(RUPEE_MIN)}.`
-            : ""}
+      <div className="flex items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={swap}
+          aria-label={value.by === "amount" ? "Enter kWh instead of rupees" : "Enter rupees instead of kWh"}
+          className={cn(
+            "relative inline-flex h-14 items-center justify-center rounded-2xl px-3 text-3xl font-semibold text-zinc-400 ring-1 ring-zinc-200 dark:ring-zinc-800",
+            value.by === "kwh" && "text-xl",
+            hint && "animate-pulse ring-2 ring-emerald-500",
+          )}
+        >
+          {unit}
+          <span className="absolute -bottom-1.5 -right-1.5 inline-flex size-5 items-center justify-center rounded-full bg-emerald-500 text-white ring-2 ring-zinc-100 dark:ring-zinc-950">
+            <ArrowLeftRight className="size-3" />
+          </span>
+        </button>
+        <span aria-live="polite" className={cn("text-[64px] font-semibold leading-none tracking-tight tabular-nums", !value.value && "text-zinc-300 dark:text-zinc-700")}>
+          {value.value || "0"}
+        </span>
+      </div>
+      <p className={cn("mt-2 h-4 text-xs", hint ? "font-medium text-emerald-600" : tooMuch || (value.value && !t.valid) ? "text-red-600" : "text-zinc-500")}>
+        {hint
+          ? value.by === "amount"
+            ? "Tap ₹ to enter kWh"
+            : "Tap kWh to enter rupees"
+          : tooMuch
+            ? `You have ${kwhText(maxKwh!)} to use here.`
+            : value.value && !t.valid
+              ? `Choose between ${KWH_MIN} and ${KWH_MAX} kWh, at least ${rupeeText(RUPEE_MIN)}.`
+              : t.kwh > 0
+                ? value.by === "amount"
+                  ? `≈ ${kwhText(t.kwh)} at ${rupeeText(price)}/kWh`
+                  : `${rupeeText(t.amount)} at ${rupeeText(price)}/kWh`
+                : `${rupeeText(price)}/kWh`}
       </p>
 
-      <div className="mt-3 flex flex-wrap justify-center gap-2">
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
         {(value.by === "kwh" ? KWH_PICKS : RUPEE_PICKS).map((p) => {
           const on = value.value === String(p);
           return (
@@ -93,6 +122,25 @@ export function AmountEntry({ price, value, onChange, maxKwh }: { price: number;
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** The app's number keypad. */
+export function Keypad({ value, onChange }: { value: Amount; onChange: (a: Amount) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Keypad">
+      {KEYS.map((k) => (
+        <button
+          key={k}
+          type="button"
+          onClick={() => onChange({ ...value, value: pressKey(value.value, k, value.by) })}
+          aria-label={k === "back" ? "Delete" : k}
+          className="flex h-12 items-center justify-center rounded-2xl bg-white text-xl font-medium transition active:scale-95 active:bg-zinc-200 dark:bg-zinc-900 dark:active:bg-zinc-800"
+        >
+          {k === "back" ? <Delete className="size-5" /> : k}
+        </button>
+      ))}
     </div>
   );
 }
