@@ -15,7 +15,7 @@ export interface BoardCharger {
   /** a charge running there: only what the time left needs, and whether it is this driver's */
   running: { startedAt: string; targetKwh: number | null; kwh: number; kw: number | null; mine: boolean; minutesLeft: number | null } | null;
   /** signed in: what this driver may use here (registered allowance, free kWh, paying) and their price */
-  mine: { access: boolean; free: boolean; pay: boolean; price: number | null } | null;
+  mine: { access: boolean; free: boolean; pay: boolean; price: number | null; balance: number | null; family: boolean } | null;
 }
 
 export interface SiteBoard {

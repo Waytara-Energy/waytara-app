@@ -6,6 +6,7 @@ import { rupeeText } from "@waytara/charge/money";
 import type { ChargeHistory } from "@/lib/charge/driver";
 import { Card, Screen, TopBar } from "./kit";
 import { Rows, paymentRows } from "./history-screen";
+import { phoneText } from "@/lib/charge/phone";
 import { chargeBill, dateTimeText, paymentOf, SOURCE_TEXT, type HistCharge } from "./history-model";
 
 // One charge in full: kWh, charger and site, when and how long, how it was paid for and what it cost, the payment record (references,
@@ -29,6 +30,7 @@ export function ChargeDetail({ c, h }: { c: HistCharge; h: ChargeHistory }) {
     ["Ended", c.ended_at ? dateTimeText(c.ended_at) : "Charging now"],
     ["Time", c.ended_at ? durationText(Date.parse(c.ended_at) - Date.parse(c.started_at)) : null],
     ["How", SOURCE_TEXT[c.source] ?? c.source],
+    ["Account", c.on_account_of ? phoneText(c.on_account_of) : null],
     ["Why it stopped", c.stop_reason ? (STOP[c.stop_reason] ?? c.stop_reason) : null],
     ["Phone", h.phone],
   ];
@@ -47,7 +49,13 @@ export function ChargeDetail({ c, h }: { c: HistCharge; h: ChargeHistory }) {
               ? `${rupeeText(bill.amount!)} on the site's statement`
               : bill.kind === "test"
                 ? "Test charge · nothing collected"
-                : "Free"}
+                : bill.kind === "balance"
+                  ? c.on_account_of
+                    ? `From ${phoneText(c.on_account_of)}'s balance`
+                    : "From your balance"
+                  : bill.kind === "family"
+                    ? `On ${c.on_account_of ? phoneText(c.on_account_of) : "your family"}'s account`
+                    : "Free"}
         </p>
       </Card>
       <Card className="mt-2">

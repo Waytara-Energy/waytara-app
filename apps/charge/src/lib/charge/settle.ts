@@ -10,6 +10,7 @@ import { settlePaidCharge } from "@waytara/charge/money";
 interface Due {
   id: string;
   order_id: string;
+  kind: "charge" | "topup";
   amount: number;
   price_per_kwh: number;
   kwh_bought: number;
@@ -75,7 +76,10 @@ async function settleOne(p: Due): Promise<boolean> {
   }
 
   const s = settlePaidCharge({ amount: Number(p.amount), pricePerKwh: Number(p.price_per_kwh), kwhDelivered: Number(p.kwh), feePct: Number(p.fee_pct) });
-  const endReason = p.session_id ? (p.stop_reason ?? "ended") : "not_started";
+  // a top-up lot: stop_reason says why it closes (asked_back / used_up / expired); kwh is the part of it that was charged
+  const topup = p.kind === "topup";
+  const endReason = topup ? (p.stop_reason ?? "used_up") : p.session_id ? (p.stop_reason ?? "ended") : "not_started";
+  const refundNote = topup ? "Unused balance" : p.session_id ? "Unused part of the charge" : "Charge did not start";
 
   // a test-mode charge: the figures are recorded, no money moves
   if (p.is_test) {
@@ -107,7 +111,7 @@ async function settleOne(p: Due): Promise<boolean> {
   if (s.refund > 0 && !p.refund_id) {
     const refundId = `R${p.order_id}`.slice(0, 40);
     try {
-      const r = await createRefund({ orderId: p.order_id, refundId, amount: s.refund, note: p.session_id ? "Unused part of the charge" : "Charge did not start", vendorId: p.vendor_id, speed: REFUND_SPEED });
+      const r = await createRefund({ orderId: p.order_id, refundId, amount: s.refund, note: refundNote, vendorId: p.vendor_id, speed: REFUND_SPEED });
       refund = { id: refundId, cf: String(r.cf_refund_id), status: r.refund_status, speed: r.refund_speed?.accepted ?? r.refund_speed?.requested ?? REFUND_SPEED, arn: r.refund_arn ?? null };
     } catch (e) {
       // a refund with this id already exists (a retry after a lost answer): keep its id, the webhook brings its state

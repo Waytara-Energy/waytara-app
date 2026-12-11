@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { kwhText } from "@/lib/ev";
 
 // The driver app's building blocks (docs/CHARGE_APP_V4.md): a full-height screen in light grey (near-black in dark mode), the top bar with
 // "WayTara Charge" in the middle, round icon buttons, white rounded cards and the black pill button.
@@ -160,6 +161,24 @@ export function Heading({ title, sub, className }: { title: string; sub?: React.
     <div className={cn("mt-5", className)}>
       <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{title}</h1>
       {sub ? <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">{sub}</p> : null}
+    </div>
+  );
+}
+
+/** A limit as a bar: what is left of it, amber once 90 % is used (like a usage meter). */
+export function LimitBar({ label, used, total }: { label: string; used: number; total: number }) {
+  const share = total > 0 ? Math.min(1, used / total) : 1;
+  return (
+    <div>
+      <div className="flex justify-between text-xs">
+        <span className="text-zinc-500">{label}</span>
+        <span className="tabular-nums">
+          {kwhText(Math.max(0, total - used))} left of {kwhText(total)}
+        </span>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+        <div className={cn("h-full rounded-full", share >= 0.9 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${Math.max(2, share * 100)}%` }} />
+      </div>
     </div>
   );
 }

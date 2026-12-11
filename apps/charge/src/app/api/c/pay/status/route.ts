@@ -5,7 +5,7 @@ import { driverDb, driverToken } from "@/lib/charge/driver";
 // After the payment page: whether the driver's order is paid. When the webhook has not come in yet, Cashfree is asked directly.
 export async function GET(req: NextRequest) {
   const orderId = req.nextUrl.searchParams.get("order") ?? "";
-  if (!/^WTC[0-9A-Z]{10,40}$/.test(orderId)) return NextResponse.json({ error: "Unknown payment." }, { status: 400 });
+  if (!/^WT[CB][0-9A-Z]{10,40}$/.test(orderId)) return NextResponse.json({ error: "Unknown payment." }, { status: 400 });
   const token = await driverToken();
   if (!token) return NextResponse.json({ error: "Sign in with your phone number.", signedOut: true }, { status: 401 });
   const db = driverDb();

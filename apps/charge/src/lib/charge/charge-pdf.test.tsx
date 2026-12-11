@@ -20,6 +20,7 @@ const charge: ChargeHistory["charges"][number] = {
   amount_used: 126,
   billing: null,
   statement_price: null,
+  on_account_of: null,
 };
 
 const history: ChargeHistory = {
@@ -29,6 +30,7 @@ const history: ChargeHistory = {
     {
       id: "p1",
       order_id: "WTC261211ABCDEF123456",
+      kind: "charge",
       site: "Waytara Office",
       charger: "ZEV Point",
       created_at: "2026-12-11T09:58:00Z",
@@ -50,6 +52,7 @@ const history: ChargeHistory = {
       refund_id: "R1",
       refund_at: "2026-12-11T11:06:00Z",
       refund_done_at: "2026-12-11T11:20:00Z",
+      for_phone: null,
     },
   ],
 };

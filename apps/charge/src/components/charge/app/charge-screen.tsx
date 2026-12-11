@@ -3,41 +3,28 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CircleSlash, Gift, PlugZap, Zap } from "lucide-react";
+import { Check, CircleSlash, Gift, PlugZap, Users, Wallet, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { kwhText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
 import type { ChargeView } from "@/lib/charge/driver";
 import { kwText } from "@/lib/charge/board-types";
+import { phoneText } from "@/lib/charge/phone";
 import { call, rememberSite } from "./api";
 import { AmountEntry, amountTotals, type Amount } from "./amount-entry";
 import { LiveSession } from "./live-session";
-import { Banner, Card, Pill, Screen, Spinner, TopBar } from "./kit";
+import { Banner, Card, LimitBar, Pill, Screen, Spinner, TopBar } from "./kit";
+import { loadCashfree } from "./cashfree-checkout";
 
 // One charger for the signed-in driver (docs/CHARGE_APP_V4.md). Before a charge: how they will charge here (their registered limit, the
 // free kWh, or paying — the amount asked like a payment app does) and one button that only wakes up once the car is plugged in. Paying opens
 // Cashfree and comes back here (?order=...); once the payment is in, the charge starts by itself. During a charge: the live screen.
 
 type Loaded = { state: "loading" } | { state: "signed_out" } | { state: "error"; message: string } | { state: "ok"; view: ChargeView };
-type Mode = "ready" | "access" | "free" | "pay";
+type Mode = "ready" | "access" | "family" | "balance" | "family_balance" | "free" | "pay";
+type Source = "access" | "free" | "paid" | "balance" | "family";
 
-declare global {
-  interface Window {
-    Cashfree?: (o: { mode: "sandbox" | "production" }) => { checkout: (o: { paymentSessionId: string; redirectTarget?: string }) => Promise<unknown> };
-  }
-}
-
-function loadCashfree(): Promise<NonNullable<Window["Cashfree"]>> {
-  if (window.Cashfree) return Promise.resolve(window.Cashfree);
-  return new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
-    s.async = true;
-    s.onload = () => (window.Cashfree ? resolve(window.Cashfree) : reject(new Error("no Cashfree")));
-    s.onerror = () => reject(new Error("Cashfree did not load"));
-    document.head.appendChild(s);
-  });
-}
+const MODE_TEXT: Record<Mode, string> = { ready: "Paid", access: "My limit", family: "Family", balance: "Balance", family_balance: "Family balance", free: "Free", pay: "Pay" };
 
 /** set just before paying: once that payment is in and the car is plugged in, the charge starts without another tap */
 const AUTOSTART = "wt-charge-autostart";
@@ -141,12 +128,12 @@ export function ChargeScreen({
   }, [paying, loaded.state, load]);
 
   const start = React.useCallback(
-    async (source: "access" | "free" | "paid", payment?: string) => {
+    async (source: Source, payment?: string, fromOwner?: boolean) => {
       setBusy("start");
       setError(null);
       setNotice(null);
       setFinished(null);
-      const r = await call<{ queued?: boolean }>("/api/c/start", { equipment, source, payment });
+      const r = await call<{ queued?: boolean }>("/api/c/start", { equipment, source, payment, from_owner: fromOwner === true });
       setBusy(null);
       if (!r.ok) return setError(r.data.error ?? "Could not start.");
       setNotice(r.data.queued ? "The charger is out of contact; it starts as soon as it is back." : "Starting… the charger begins in a few seconds.");
@@ -225,7 +212,30 @@ export function ChargeScreen({
   const freeUsable = v.free !== null && v.free.left_today > 0.05;
   const canPay = v.payments_on && v.price_per_kwh !== null && (v.charger.public ? !(a && a.status !== "active") : a !== null && a.status === "active" && a.after_limit === "pay");
 
-  const modes: Mode[] = v.unused_payment ? ["ready"] : [...(accessUsable ? (["access"] as const) : []), ...(freeUsable ? (["free"] as const) : []), ...(canPay ? (["pay"] as const) : [])];
+  // in a family: the owner's registered allowance and the owner's balance, both within the member's own daily limit (null = no limit)
+  const fam = v.family ?? null;
+  const memberLeft = fam?.left_today ?? null;
+  const memberOk = memberLeft === null || memberLeft > 0.05;
+  const famAccessLeft = fam?.access?.use ? minLeft(fam.access.use.left_today, fam.access.use.left_month) : null;
+  const familyUsable = fam !== null && fam.access !== null && fam.access.status === "active" && memberOk && (famAccessLeft === null || famAccessLeft > 0.05);
+  const famBalance = fam?.balance != null ? minLeft(fam.balance, memberLeft) : null;
+  const familyBalanceUsable = famBalance !== null && famBalance >= 0.5;
+  const balanceUsable = v.balance != null && v.balance >= 0.5;
+
+  const modes: Mode[] = v.unused_payment
+    ? ["ready"]
+    : (
+        [
+          [accessUsable, "access"],
+          [familyUsable, "family"],
+          [balanceUsable, "balance"],
+          [familyBalanceUsable, "family_balance"],
+          [freeUsable, "free"],
+          [canPay, "pay"],
+        ] as [boolean, Mode][]
+      )
+        .filter(([ok]) => ok)
+        .map(([, m]) => m);
   const mode: Mode | null = pick && modes.includes(pick) ? pick : (modes[0] ?? null);
   const price = v.price_per_kwh;
   const totals = price !== null ? amountTotals(amount, price) : null;
@@ -277,6 +287,9 @@ export function ChargeScreen({
   if (mode === "ready") button = { text: "Start charging", disabled: !plugged, run: () => void start("paid", v.unused_payment!.id) };
   else if (mode === "access") button = { text: "Start charging", disabled: !plugged, run: () => void start("access") };
   else if (mode === "free") button = { text: "Start free charging", disabled: !plugged, run: () => void start("free") };
+  else if (mode === "family") button = { text: "Start charging", disabled: !plugged, run: () => void start("family") };
+  else if (mode === "balance") button = { text: "Start from balance", disabled: !plugged, run: () => void start("balance") };
+  else if (mode === "family_balance") button = { text: "Start from family balance", disabled: !plugged, run: () => void start("balance", undefined, true) };
   else if (mode === "pay" && totals)
     button = {
       text: !totals.valid ? "Enter how much to charge" : v.test_mode ? `Continue with ${kwhText(totals.kwh)}` : `Pay ${rupeeText(totals.amount)} & start charging`,
@@ -291,7 +304,7 @@ export function ChargeScreen({
       <PlugLine availability={v.availability} />
 
       {modes.length > 1 ? (
-        <div className="mt-4 grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-white p-1 dark:bg-zinc-900" role="tablist">
+        <div className="mt-4 flex gap-1 overflow-x-auto rounded-full bg-white p-1 [scrollbar-width:none] dark:bg-zinc-900" role="tablist">
           {modes.map((m) => (
             <button
               key={m}
@@ -299,9 +312,12 @@ export function ChargeScreen({
               role="tab"
               aria-selected={mode === m}
               onClick={() => setPick(m)}
-              className={cn("h-10 rounded-full text-sm font-medium transition", mode === m ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-500")}
+              className={cn(
+                "h-10 flex-1 shrink-0 whitespace-nowrap rounded-full px-4 text-sm font-medium transition",
+                mode === m ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" : "text-zinc-500",
+              )}
             >
-              {m === "access" ? "My limit" : m === "free" ? "Free" : "Pay"}
+              {MODE_TEXT[m]}
             </button>
           ))}
         </div>
@@ -337,11 +353,42 @@ export function ChargeScreen({
               <Zap className="size-4 text-emerald-500" /> {a.name ? `Registered: ${a.name}` : "Your number is registered here"}
             </div>
             <div className="mt-3 space-y-3">
-              {a.daily_kwh !== null ? <Bar label="Today" used={a.use?.used_today ?? 0} total={a.daily_kwh} /> : null}
-              {a.monthly_kwh !== null ? <Bar label="This month" used={a.use?.used_month ?? 0} total={a.monthly_kwh} /> : null}
+              {a.daily_kwh !== null ? <LimitBar label="Today" used={a.use?.used_today ?? 0} total={a.daily_kwh} /> : null}
+              {a.monthly_kwh !== null ? <LimitBar label="This month" used={a.use?.used_month ?? 0} total={a.monthly_kwh} /> : null}
               {a.daily_kwh === null && a.monthly_kwh === null ? <p className="text-sm text-zinc-500">No limit. It charges until the car is full.</p> : null}
             </div>
             {a.billing === "statement" && a.price_per_kwh !== null ? <p className="mt-3 text-xs text-zinc-500">Billed by the site at {rupeeText(a.price_per_kwh)}/kWh.</p> : null}
+          </Card>
+        ) : mode === "family" && fam?.access ? (
+          <Card>
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Users className="size-4 text-emerald-500" /> On {phoneText(fam.owner_phone)}&apos;s account
+            </div>
+            <div className="mt-3 space-y-3">
+              {fam.daily_kwh !== null ? <LimitBar label="Your limit today" used={fam.daily_kwh - (memberLeft ?? 0)} total={fam.daily_kwh} /> : null}
+              {fam.access.daily_kwh !== null ? <LimitBar label="Shared today" used={fam.access.use?.used_today ?? 0} total={fam.access.daily_kwh} /> : null}
+              {fam.access.monthly_kwh !== null ? <LimitBar label="Shared this month" used={fam.access.use?.used_month ?? 0} total={fam.access.monthly_kwh} /> : null}
+              {fam.daily_kwh === null && fam.access.daily_kwh === null && fam.access.monthly_kwh === null ? (
+                <p className="text-sm text-zinc-500">No limit. It charges until the car is full.</p>
+              ) : null}
+            </div>
+          </Card>
+        ) : mode === "balance" && v.balance != null ? (
+          <Card className="text-center">
+            <Wallet className="mx-auto size-7 text-emerald-500" />
+            <p className="mt-2 text-lg font-semibold">{kwhText(v.balance)} in your balance</p>
+            <p className="mt-1 text-sm text-zinc-500">Charges until the car is full or the balance runs out. Only the kWh you charge are taken.</p>
+            <Link href="/limits" className="mt-3 inline-block text-sm font-medium underline underline-offset-2">
+              Add balance
+            </Link>
+          </Card>
+        ) : mode === "family_balance" && fam && famBalance !== null ? (
+          <Card className="text-center">
+            <Users className="mx-auto size-7 text-emerald-500" />
+            <p className="mt-2 text-lg font-semibold">{kwhText(famBalance)} you can use</p>
+            <p className="mt-1 text-sm text-zinc-500">
+              From {phoneText(fam.owner_phone)}&apos;s balance{fam.daily_kwh !== null ? `, within your ${kwhText(fam.daily_kwh)} a day` : ""}. Only the kWh you charge are taken.
+            </p>
           </Card>
         ) : mode === "free" && v.free ? (
           <Card className="text-center">
@@ -384,21 +431,3 @@ function PlugLine({ availability }: { availability: ChargeView["availability"] }
           : { icon: <CircleSlash className="size-4" />, text: "The charger is offline right now.", cls: "text-zinc-500" };
   return <p className={cn("mt-3 flex items-center gap-2 px-1 text-sm", t.cls)}>{t.icon}{t.text}</p>;
 }
-
-function Bar({ label, used, total }: { label: string; used: number; total: number }) {
-  const share = total > 0 ? Math.min(1, used / total) : 1;
-  return (
-    <div>
-      <div className="flex justify-between text-xs">
-        <span className="text-zinc-500">{label}</span>
-        <span className="tabular-nums">
-          {kwhText(Math.max(0, total - used))} left of {kwhText(total)}
-        </span>
-      </div>
-      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-        <div className={cn("h-full rounded-full", share >= 0.9 ? "bg-amber-500" : "bg-emerald-500")} style={{ width: `${Math.max(2, share * 100)}%` }} />
-      </div>
-    </div>
-  );
-}
-

@@ -67,6 +67,16 @@ export interface ChargeView {
   price_per_kwh: number | null;
   open: { session_id: string; started_at: string; target_kwh: number | null; kwh: number | null; source: string; payment_id: string | null } | null;
   unused_payment: { id: string; kwh_bought: number; amount: number; paid_at: string } | null;
+  /** kWh the driver can charge from their own balance at this site (null = the balance cannot be used at this charger) */
+  balance: number | null;
+  /** the driver is in someone's family: the owner's allowance at this charger and the owner's balance, within the member's daily limit */
+  family: {
+    owner_phone: string;
+    daily_kwh: number | null;
+    left_today: number | null;
+    access: { status: "active" | "stopped"; daily_kwh: number | null; monthly_kwh: number | null; use: ChargeUse | null } | null;
+    balance: number | null;
+  } | null;
   availability: ChargerAvailability;
   kw: number | null;
   /** kWh so far of the driver's running charge */
@@ -98,15 +108,19 @@ export interface ChargeHistory {
     status: string;
     stop_reason: string | null;
     kwh: number | null;
-    source: "access" | "free" | "paid";
+    source: "access" | "free" | "paid" | "family" | "balance";
     payment_id: string | null;
     amount_used: number | null;
     billing: "free" | "statement" | null;
     statement_price: number | null;
+    /** a family charge, or one from someone else's balance: whose account it was on */
+    on_account_of: string | null;
   }[];
   payments: {
     id: string;
     order_id: string;
+    /** charge: paid before one charge; topup: kWh bought for a site's balance */
+    kind: "charge" | "topup";
     site: string;
     charger: string | null;
     created_at: string;
@@ -128,6 +142,8 @@ export interface ChargeHistory {
     refund_id: string | null;
     refund_at: string | null;
     refund_done_at: string | null;
+    /** a top-up for someone else's balance (the family owner) */
+    for_phone: string | null;
   }[];
 }
 
@@ -135,4 +151,52 @@ export interface ChargeHistory {
 export async function driverHistory(token: string): Promise<ChargeHistory | null> {
   const { data, error } = await driverDb().rpc("charge_history", { p_token: token });
   return error || !data ? null : (data as unknown as ChargeHistory);
+}
+
+export interface Balance {
+  bought: number;
+  used: number;
+  reserved: number;
+  /** the unused part of lots being given back */
+  returning: number;
+  available: number;
+  lots: { id: string; order_id: string; paid_at: string; status: "paid" | "done"; is_test: boolean; kwh_bought: number; price_per_kwh: number; amount: number; close_requested: boolean; used: number }[];
+}
+
+export interface AccountSite {
+  site_id: string;
+  site_name: string;
+  can_buy: boolean;
+  test_mode: boolean;
+  unit_price: number | null;
+  access: { name: string | null; status: "active" | "stopped"; daily_kwh: number | null; monthly_kwh: number | null; billing: "free" | "statement"; price_per_kwh: number | null; use: ChargeUse | null } | null;
+  balance: Balance;
+  owner_unit_price: number | null;
+  owner_access: { status: "active" | "stopped"; daily_kwh: number | null; monthly_kwh: number | null; use: ChargeUse | null } | null;
+  owner_balance: Balance | null;
+}
+
+export interface ChargeAccount {
+  phone: string;
+  family: { owner_phone: string; daily_kwh: number | null; used_today: number } | null;
+  members: number;
+  sites: AccountSite[];
+}
+
+/** The Limits screen: allowances and balances at the sites the driver uses (p_sites: sites opened lately, from the cookie). */
+export async function driverAccount(token: string, sites: string[]): Promise<ChargeAccount | null> {
+  const { data, error } = await driverDb().rpc("charge_account", { p_token: token, p_sites: sites });
+  return error || !data ? null : (data as unknown as ChargeAccount);
+}
+
+export interface FamilyList {
+  phone: string;
+  max: number;
+  members: { id: string; phone: string; name: string | null; daily_kwh: number | null; used_today: number; signed_up: boolean; added_at: string }[];
+  member_of: { id: string; owner_phone: string; name: string | null; daily_kwh: number | null; used_today: number } | null;
+}
+
+export async function driverFamily(token: string): Promise<FamilyList | null> {
+  const { data, error } = await driverDb().rpc("charge_family_list", { p_token: token });
+  return error || !data ? null : (data as unknown as FamilyList);
 }

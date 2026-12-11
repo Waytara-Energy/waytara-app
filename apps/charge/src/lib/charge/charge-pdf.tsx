@@ -5,7 +5,7 @@ import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@
 import { durationText } from "@/lib/ev";
 import type { ChargeHistory } from "./driver";
 import { phoneText } from "./phone";
-import { chargeBill, dateTimeText, methodText, paymentOf, paymentState, SOURCE_TEXT, type HistCharge } from "@/components/charge/app/history-model";
+import { billText, chargeBill, dateTimeText, methodText, paymentOf, paymentState, SOURCE_TEXT, type HistCharge } from "@/components/charge/app/history-model";
 
 // One charge as a PDF (the "Download PDF" on a charge): the charge, what it cost and the payment record with its references and refund.
 // "Rs." and not the rupee sign: the PDF's base Helvetica font has no glyph for it.
@@ -51,7 +51,7 @@ export async function chargePdf(c: HistCharge, h: ChargeHistory): Promise<Buffer
   const p = paymentOf(c, h.payments);
   const bill = chargeBill(c, h.payments);
   const cost =
-    bill.kind === "paid" && bill.amount !== null ? rs(bill.amount) : bill.kind === "statement" ? `${rs(bill.amount!)} (site statement)` : bill.kind === "test" ? "Test, nothing collected" : "Free";
+    bill.kind === "statement" ? `${rs(bill.amount ?? 0)} (site statement)` : bill.kind === "test" ? "Test, nothing collected" : billText(bill, c, rs);
   const doc = (
     <Document title={`WayTara Charge ${c.id.slice(0, 8)}`} author="WayTara Energy">
       <Page size="A4" style={styles.page}>

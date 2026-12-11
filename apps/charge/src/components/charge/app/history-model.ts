@@ -20,8 +20,13 @@ export function paymentOf(c: HistCharge, payments: HistPayment[]): HistPayment |
   return c.payment_id ? (payments.find((p) => p.id === c.payment_id) ?? null) : null;
 }
 
-/** What a charge cost the driver: paid (what was used of the payment), billed by the site on its statement, a test, or free. */
-export function chargeBill(c: HistCharge, payments: HistPayment[]): { kind: "paid" | "statement" | "test" | "free"; amount: number | null } {
+export type Bill = { kind: "paid" | "statement" | "test" | "free" | "balance" | "family"; amount: number | null };
+
+/** What a charge cost the driver: paid (what was used of the payment), billed by the site on its statement, taken from a balance (paid when
+ *  the kWh were bought), on a family account, a test, or free. */
+export function chargeBill(c: HistCharge, payments: HistPayment[]): Bill {
+  if (c.source === "balance") return { kind: "balance", amount: null };
+  if (c.source === "family") return { kind: "family", amount: null };
   const p = paymentOf(c, payments);
   if (p) {
     if (p.is_test) return { kind: "test", amount: 0 };
@@ -38,7 +43,33 @@ export function chargeCost(c: HistCharge, payments: HistPayment[]): number | nul
   return b.kind === "paid" ? b.amount : null;
 }
 
+/** The bill in a few words; `money` formats rupees (the screens use ₹, the PDF "Rs."). */
+export function billText(b: Bill, c: HistCharge, money: (n: number) => string): string {
+  switch (b.kind) {
+    case "paid":
+      return b.amount !== null ? money(b.amount) : "Paid";
+    case "statement":
+      return `${money(b.amount ?? 0)} billed`;
+    case "test":
+      return "Test";
+    case "balance":
+      return c.on_account_of ? "Family balance" : "From balance";
+    case "family":
+      return "Family";
+    default:
+      return "Free";
+  }
+}
+
 export function paymentState(p: HistPayment): string {
+  if (p.kind === "topup") {
+    if (p.is_test) return p.status === "done" ? "Test balance · closed" : "Test balance";
+    if (p.status === "failed" || p.status === "expired") return "Not paid";
+    if (p.status === "created") return "Waiting for payment";
+    if (p.status === "paid") return "Balance · in use";
+    if (p.refund_amount && p.refund_amount > 0) return REFUND_TEXT[p.refund_status ?? ""] ?? "Refund on the way";
+    return "Balance used up";
+  }
   if (p.is_test) return p.kwh_delivered === null ? "Test · ready" : "Test · nothing collected";
   if (p.status === "failed" || p.status === "expired") return "Not paid";
   if (p.status === "created") return "Waiting for payment";

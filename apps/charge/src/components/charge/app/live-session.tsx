@@ -28,7 +28,7 @@ export function LiveSession({ f, now, onStop, stopping }: { f: LiveFigures; now:
   const left = minutesLeft({ targetKwh: f.targetKwh, kwh: f.kwh, kw: f.kw, ratedKw: f.ratedKw });
   const cost = f.price !== null ? f.kwh * f.price : null;
   const back = f.paid !== null && cost !== null ? Math.max(0, f.paid - cost) : null;
-  const what = f.source === "paid" ? (f.test ? "Test charge" : "Paid charge") : f.source === "free" ? "Free allowance" : f.source === "balance" ? "From your balance" : "Your limit";
+  const what = f.source === "paid" ? (f.test ? "Test charge" : "Paid charge") : f.source === "free" ? "Free allowance" : f.source === "balance" ? "From balance" : f.source === "family" ? "Family account" : "Your limit";
 
   return (
     <div className="flex flex-col">

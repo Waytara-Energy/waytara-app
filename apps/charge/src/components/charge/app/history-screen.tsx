@@ -8,7 +8,7 @@ import { durationText, kwhText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
 import type { ChargeHistory } from "@/lib/charge/driver";
 import { Card, Heading, Screen, TopBar } from "./kit";
-import { chargeBill, dateTimeText, dayText, methodText, paymentState, SOURCE_TEXT, timeText, type HistCharge, type HistPayment } from "./history-model";
+import { billText, chargeBill, dateTimeText, dayText, methodText, paymentState, SOURCE_TEXT, timeText, type HistCharge, type HistPayment } from "./history-model";
 
 // Every charge (newest first, by day) with what it cost; tapping one opens its full record and PDF. Payments that never became a charge
 // (ready to use, not paid, a test) are listed under them.
@@ -75,7 +75,7 @@ function ChargeRow({ c, payments }: { c: HistCharge; payments: HistPayment[] }) 
       <span className="text-right">
         <span className="block text-sm font-semibold tabular-nums">{kwhText(c.kwh)}</span>
         <span className="block text-xs text-zinc-500">
-          {bill.kind === "paid" && bill.amount !== null ? rupeeText(bill.amount) : bill.kind === "statement" ? `${rupeeText(bill.amount!)} billed` : bill.kind === "test" ? "Test" : "Free"}
+          {billText(bill, c, rupeeText)}
         </span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-zinc-300 dark:text-zinc-600" />
@@ -86,12 +86,13 @@ function ChargeRow({ c, payments }: { c: HistCharge; payments: HistPayment[] }) 
 export function paymentRows(p: HistPayment): [string, string | null][] {
   return [
     ["Order", p.order_id],
+    ["For", p.kind === "topup" ? (p.for_phone ? `Balance of ${p.for_phone}` : "Your balance") : null],
     ["Paid", p.paid_at ? `${rupeeText(p.amount)} on ${dateTimeText(p.paid_at)}` : null],
     ["Method", methodText(p)],
     ["Payment ref.", p.cf_payment_id],
     ["Bank ref.", p.bank_reference],
     ["Bought", `${kwhText(p.kwh_bought)} at ${rupeeText(p.price_per_kwh)}/kWh`],
-    ["Charged", p.kwh_delivered !== null && p.amount_used !== null ? `${kwhText(p.kwh_delivered)} = ${rupeeText(p.amount_used)}` : null],
+    [p.kind === "topup" ? "Used" : "Charged", p.kwh_delivered !== null && p.amount_used !== null ? `${kwhText(p.kwh_delivered)} = ${rupeeText(p.amount_used)}` : null],
     ["Refund", p.refund_amount !== null && p.refund_amount > 0 ? `${rupeeText(p.refund_amount)}${p.refund_at ? ` on ${dateTimeText(p.refund_at)}` : ""}` : null],
     ["Refund state", p.refund_amount !== null && p.refund_amount > 0 ? paymentState(p) : null],
     ["Refund ref.", p.refund_arn ?? p.refund_id],
@@ -124,7 +125,7 @@ function PaymentCard({ p }: { p: HistPayment }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-medium">
-            {rupeeText(p.amount)} · {p.charger ?? p.site}
+            {rupeeText(p.amount)} · {p.kind === "topup" ? `Balance · ${p.site}` : (p.charger ?? p.site)}
           </span>
           <span className="block truncate text-xs text-zinc-500">
             {dateTimeText(p.created_at)} · {paymentState(p)}
