@@ -1,0 +1,60 @@
+import type { ChargeHistory } from "@/lib/charge/driver";
+
+// Reading the driver's history (charge_history): a charge's payment, what it cost and how, and the words for its states. Used by the screens
+// and by the PDF on the server, so nothing here is client-only.
+
+export type HistCharge = ChargeHistory["charges"][number];
+export type HistPayment = ChargeHistory["payments"][number];
+
+export const SOURCE_TEXT: Record<string, string> = { access: "Registered number", free: "Free allowance", paid: "Paid", balance: "Balance", family: "Family" };
+export const REFUND_TEXT: Record<string, string> = {
+  SUCCESS: "Refunded",
+  PENDING: "Refund on the way",
+  ONHOLD: "Refund on hold",
+  CANCELLED: "Refund cancelled",
+  FAILED: "Refund failed",
+  TEST: "Test, nothing collected",
+};
+
+export function paymentOf(c: HistCharge, payments: HistPayment[]): HistPayment | null {
+  return c.payment_id ? (payments.find((p) => p.id === c.payment_id) ?? null) : null;
+}
+
+/** What a charge cost the driver: paid (what was used of the payment), billed by the site on its statement, a test, or free. */
+export function chargeBill(c: HistCharge, payments: HistPayment[]): { kind: "paid" | "statement" | "test" | "free"; amount: number | null } {
+  const p = paymentOf(c, payments);
+  if (p) {
+    if (p.is_test) return { kind: "test", amount: 0 };
+    const used = p.amount_used ?? (c.kwh !== null ? Math.round(c.kwh * p.price_per_kwh * 100) / 100 : null);
+    return { kind: "paid", amount: used };
+  }
+  if (c.billing === "statement" && c.statement_price !== null && c.kwh !== null) return { kind: "statement", amount: Math.round(c.kwh * c.statement_price * 100) / 100 };
+  return { kind: "free", amount: null };
+}
+
+/** Money the driver paid for this charge (0 for tests, statements and free charging). */
+export function chargeCost(c: HistCharge, payments: HistPayment[]): number | null {
+  const b = chargeBill(c, payments);
+  return b.kind === "paid" ? b.amount : null;
+}
+
+export function paymentState(p: HistPayment): string {
+  if (p.is_test) return p.kwh_delivered === null ? "Test · ready" : "Test · nothing collected";
+  if (p.status === "failed" || p.status === "expired") return "Not paid";
+  if (p.status === "created") return "Waiting for payment";
+  if (p.status === "paid") return p.kwh_delivered === null ? "Paid · ready to charge" : "Paid · settling";
+  if (p.refund_amount && p.refund_amount > 0) return REFUND_TEXT[p.refund_status ?? ""] ?? "Refund on the way";
+  return "Settled";
+}
+
+export function methodText(p: HistPayment): string | null {
+  if (!p.payment_method) return null;
+  const extra = Object.values(p.method_detail ?? {}).filter((x): x is string => typeof x === "string").slice(0, 2);
+  return [p.payment_method.toUpperCase(), ...extra].join(" · ");
+}
+
+const IST = "Asia/Kolkata";
+export const dateTimeText = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("en-IN", { timeZone: IST, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "–";
+export const dayText = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { timeZone: IST, weekday: "short", day: "numeric", month: "short" });
+export const timeText = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { timeZone: IST, hour: "numeric", minute: "2-digit" });

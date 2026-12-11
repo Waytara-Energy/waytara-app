@@ -130,3 +130,9 @@ export interface ChargeHistory {
     refund_done_at: string | null;
   }[];
 }
+
+/** The signed-in driver's charges and payments, or null when the token no longer signs anyone in. */
+export async function driverHistory(token: string): Promise<ChargeHistory | null> {
+  const { data, error } = await driverDb().rpc("charge_history", { p_token: token });
+  return error || !data ? null : (data as unknown as ChargeHistory);
+}
