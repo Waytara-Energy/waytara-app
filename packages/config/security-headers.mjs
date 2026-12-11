@@ -14,6 +14,8 @@
  * @param {string[]} [options.connectSrc]  extra fetch/XHR/WebSocket origins
  * @param {string[]} [options.imgSrc]      extra image origins
  * @param {string[]} [options.workerSrc]   extra worker sources (a map library starts its worker from a blob: URL)
+ * @param {string[]} [options.frameSrc]    origins that may be framed (the phone sign-in's reCAPTCHA)
+ * @param {string[]} [options.formAction]  extra origins a form may post to (the payment page)
  * @returns {{ key: string, value: string }[]}
  */
 export function securityHeaders(options = {}) {
@@ -38,9 +40,10 @@ export function securityHeaders(options = {}) {
     "media-src 'self'",
     "font-src 'self' data:",
     `connect-src 'self' ${supabaseHttp} ${supabaseWs} ${sentryOrigin} ${gatewayOrigin} ${(options.connectSrc ?? []).join(" ")}`.replace(/\s+/g, " ").trim(),
+    ...(options.frameSrc?.length ? [`frame-src 'self' ${options.frameSrc.join(" ")}`] : []),
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    `form-action 'self' ${(options.formAction ?? []).join(" ")}`.trim(),
     "object-src 'none'",
     ...(isDev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
