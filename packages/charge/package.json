@@ -1,0 +1,19 @@
+{
+  "name": "@waytara/charge",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./money": "./src/money.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@waytara/config": "workspace:*",
+    "typescript": "^5",
+    "vitest": "^3.2.7"
+  }
+}
