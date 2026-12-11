@@ -49,10 +49,10 @@ export function ChargeDetail({ c, h }: { c: HistCharge; h: ChargeHistory }) {
               ? `${rupeeText(bill.amount!)} on the site's statement`
               : bill.kind === "test"
                 ? "Test charge · nothing collected"
-                : bill.kind === "balance"
+                : bill.kind === "wallet"
                   ? c.on_account_of
-                    ? `From ${phoneText(c.on_account_of)}'s balance`
-                    : "From your balance"
+                    ? `From ${phoneText(c.on_account_of)}'s wallet`
+                    : "From your wallet"
                   : bill.kind === "family"
                     ? `On ${c.on_account_of ? phoneText(c.on_account_of) : "your family"}'s account`
                     : "Free"}

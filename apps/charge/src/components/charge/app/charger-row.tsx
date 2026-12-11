@@ -4,19 +4,18 @@ import Link from "next/link";
 import { ChevronRight, PlugZap, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { rupeeText } from "@waytara/charge/money";
-import { kwhText } from "@/lib/ev";
 import { kwText, minutesChip, type BoardCharger } from "@/lib/charge/board-types";
 
 // One charger in a list: name, rated power and price (or "Registered numbers"), and its state on the right (Available, In use with the time
 // left in a round chip, Offline). Signed in, a charger this driver cannot use is dimmed.
 
 export function usable(c: BoardCharger): boolean {
-  return c.mine !== null && (c.mine.access || c.mine.free || c.mine.pay || c.mine.family || (c.mine.balance ?? 0) >= 0.5);
+  return c.mine !== null && (c.mine.access || c.mine.free || c.mine.pay || c.mine.family || (c.mine.wallet !== null && c.mine.price !== null && c.mine.wallet >= c.mine.price * 0.5));
 }
 
 function tariff(c: BoardCharger): string {
   if (c.mine?.access) return c.mine.pay && c.mine.price !== null ? `Your limit · then ${rupeeText(c.mine.price)}/kWh` : "Your limit";
-  if (c.mine?.balance && c.mine.balance >= 0.5) return `${kwhText(c.mine.balance)} in your balance`;
+  if (c.mine?.wallet && c.mine.price && c.mine.wallet >= c.mine.price * 0.5) return `${rupeeText(c.mine.wallet)} in your wallet`;
   if (c.mine?.family) return "Family account";
   if (c.mine?.free && c.freeKwhDay !== null) return `${c.freeKwhDay} kWh free a day`;
   if (c.mine?.pay && c.mine.price !== null) return `${rupeeText(c.mine.price)}/kWh`;

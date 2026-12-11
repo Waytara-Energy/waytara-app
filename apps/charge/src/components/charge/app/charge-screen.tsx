@@ -21,10 +21,10 @@ import { loadCashfree } from "./cashfree-checkout";
 // Cashfree and comes back here (?order=...); once the payment is in, the charge starts by itself. During a charge: the live screen.
 
 type Loaded = { state: "loading" } | { state: "signed_out" } | { state: "error"; message: string } | { state: "ok"; view: ChargeView };
-type Mode = "ready" | "access" | "family" | "balance" | "family_balance" | "free" | "pay";
-type Source = "access" | "free" | "paid" | "balance" | "family";
+type Mode = "ready" | "access" | "family" | "wallet" | "family_wallet" | "free" | "pay";
+type Source = "access" | "free" | "paid" | "wallet" | "family";
 
-const MODE_TEXT: Record<Mode, string> = { ready: "Paid", access: "My limit", family: "Family", balance: "Balance", family_balance: "Family balance", free: "Free", pay: "Pay" };
+const MODE_TEXT: Record<Mode, string> = { ready: "Paid", access: "My limit", family: "Family", wallet: "Wallet", family_wallet: "Family wallet", free: "Free", pay: "Pay" };
 
 /** set just before paying: once that payment is in and the car is plugged in, the charge starts without another tap */
 const AUTOSTART = "wt-charge-autostart";
@@ -212,15 +212,20 @@ export function ChargeScreen({
   const freeUsable = v.free !== null && v.free.left_today > 0.05;
   const canPay = v.payments_on && v.price_per_kwh !== null && (v.charger.public ? !(a && a.status !== "active") : a !== null && a.status === "active" && a.after_limit === "pay");
 
-  // in a family: the owner's registered allowance and the owner's balance, both within the member's own daily limit (null = no limit)
+  // in a family: the owner's registered allowance and the owner's wallet, both within the member's own limits (null = no limit), then the
+  // extra kWh the owner added; only in the member's hours
   const fam = v.family ?? null;
-  const memberLeft = fam?.left_today ?? null;
-  const memberOk = memberLeft === null || memberLeft > 0.05;
+  const memberLimit = fam ? fam.use.left : null;
+  const memberLeft = memberLimit !== null && memberLimit <= 0.05 && fam ? fam.use.extra_left : memberLimit;
+  const memberOk = fam !== null && fam.use.in_hours && (memberLeft === null || memberLeft > 0.05);
   const famAccessLeft = fam?.access?.use ? minLeft(fam.access.use.left_today, fam.access.use.left_month) : null;
   const familyUsable = fam !== null && fam.access !== null && fam.access.status === "active" && memberOk && (famAccessLeft === null || famAccessLeft > 0.05);
-  const famBalance = fam?.balance != null ? minLeft(fam.balance, memberLeft) : null;
-  const familyBalanceUsable = famBalance !== null && famBalance >= 0.5;
-  const balanceUsable = v.balance != null && v.balance >= 0.5;
+  // kWh a wallet covers at the price here (a family member pays the owner's price)
+  const covers = (w: { available: number } | null, p: number | null) => (w && p ? Math.floor((w.available / p) * 1000) / 1000 : null);
+  const walletKwh = covers(v.wallet, v.price_per_kwh);
+  const famWalletKwh = fam && memberOk ? minLeft(covers(fam.wallet, fam.price_per_kwh), memberLeft) : null;
+  const familyWalletUsable = famWalletKwh !== null && famWalletKwh >= 0.5;
+  const walletUsable = walletKwh !== null && walletKwh >= 0.5;
 
   const modes: Mode[] = v.unused_payment
     ? ["ready"]
@@ -228,8 +233,8 @@ export function ChargeScreen({
         [
           [accessUsable, "access"],
           [familyUsable, "family"],
-          [balanceUsable, "balance"],
-          [familyBalanceUsable, "family_balance"],
+          [walletUsable, "wallet"],
+          [familyWalletUsable, "family_wallet"],
           [freeUsable, "free"],
           [canPay, "pay"],
         ] as [boolean, Mode][]
@@ -288,8 +293,8 @@ export function ChargeScreen({
   else if (mode === "access") button = { text: "Start charging", disabled: !plugged, run: () => void start("access") };
   else if (mode === "free") button = { text: "Start free charging", disabled: !plugged, run: () => void start("free") };
   else if (mode === "family") button = { text: "Start charging", disabled: !plugged, run: () => void start("family") };
-  else if (mode === "balance") button = { text: "Start from balance", disabled: !plugged, run: () => void start("balance") };
-  else if (mode === "family_balance") button = { text: "Start from family balance", disabled: !plugged, run: () => void start("balance", undefined, true) };
+  else if (mode === "wallet") button = { text: "Start from wallet", disabled: !plugged, run: () => void start("wallet") };
+  else if (mode === "family_wallet") button = { text: "Start from family wallet", disabled: !plugged, run: () => void start("wallet", undefined, true) };
   else if (mode === "pay" && totals)
     button = {
       text: !totals.valid ? "Enter how much to charge" : v.test_mode ? `Continue with ${kwhText(totals.kwh)}` : `Pay ${rupeeText(totals.amount)} & start charging`,
@@ -365,29 +370,31 @@ export function ChargeScreen({
               <Users className="size-4 text-emerald-500" /> On {phoneText(fam.owner_phone)}&apos;s account
             </div>
             <div className="mt-3 space-y-3">
-              {fam.daily_kwh !== null ? <LimitBar label="Your limit today" used={fam.daily_kwh - (memberLeft ?? 0)} total={fam.daily_kwh} /> : null}
+              {fam.limits.daily_kwh !== null ? <LimitBar label="Your limit today" used={fam.use.used_today} total={fam.use.today_allowance ?? fam.limits.daily_kwh} /> : null}
               {fam.access.daily_kwh !== null ? <LimitBar label="Shared today" used={fam.access.use?.used_today ?? 0} total={fam.access.daily_kwh} /> : null}
               {fam.access.monthly_kwh !== null ? <LimitBar label="Shared this month" used={fam.access.use?.used_month ?? 0} total={fam.access.monthly_kwh} /> : null}
-              {fam.daily_kwh === null && fam.access.daily_kwh === null && fam.access.monthly_kwh === null ? (
+              {fam.limits.daily_kwh === null && fam.access.daily_kwh === null && fam.access.monthly_kwh === null ? (
                 <p className="text-sm text-zinc-500">No limit. It charges until the car is full.</p>
               ) : null}
             </div>
           </Card>
-        ) : mode === "balance" && v.balance != null ? (
+        ) : mode === "wallet" && v.wallet && walletKwh !== null ? (
           <Card className="text-center">
             <Wallet className="mx-auto size-7 text-emerald-500" />
-            <p className="mt-2 text-lg font-semibold">{kwhText(v.balance)} in your balance</p>
-            <p className="mt-1 text-sm text-zinc-500">Charges until the car is full or the balance runs out. Only the kWh you charge are taken.</p>
+            <p className="mt-2 text-lg font-semibold">{rupeeText(v.wallet.available)} in your wallet</p>
+            <p className="mt-1 text-sm text-zinc-500">
+              Up to {kwhText(walletKwh)} at {rupeeText(v.price_per_kwh ?? 0)}/kWh. It stops by itself when the wallet runs out; only the kWh you charge are taken.
+            </p>
             <Link href="/limits" className="mt-3 inline-block text-sm font-medium underline underline-offset-2">
-              Add balance
+              Add money
             </Link>
           </Card>
-        ) : mode === "family_balance" && fam && famBalance !== null ? (
+        ) : mode === "family_wallet" && fam?.wallet && famWalletKwh !== null ? (
           <Card className="text-center">
             <Users className="mx-auto size-7 text-emerald-500" />
-            <p className="mt-2 text-lg font-semibold">{kwhText(famBalance)} you can use</p>
+            <p className="mt-2 text-lg font-semibold">{kwhText(famWalletKwh)} you can use</p>
             <p className="mt-1 text-sm text-zinc-500">
-              From {phoneText(fam.owner_phone)}&apos;s balance{fam.daily_kwh !== null ? `, within your ${kwhText(fam.daily_kwh)} a day` : ""}. Only the kWh you charge are taken.
+              From {phoneText(fam.owner_phone)}&apos;s wallet at {rupeeText(fam.price_per_kwh ?? 0)}/kWh{memberLeft !== null ? ", within your limit" : ""}. Only the kWh you charge are taken.
             </p>
           </Card>
         ) : mode === "free" && v.free ? (

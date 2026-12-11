@@ -1,16 +1,19 @@
 import "server-only";
-import { CashfreeError, createRefund, splitAfterPayment } from "./cashfree";
+import { CashfreeError, createRefund, splitAfterPayment, vendorCredit } from "./cashfree";
 import { driverDb } from "./driver";
 import { settlePaidCharge } from "@waytara/charge/money";
 
 // After a paid charge ends (or never starts within 10 minutes): the site's share goes to its vendor account (Easy Split after payment) and the
 // rest goes back to the driver at once (a refund to the same UPI / card / bank). Each step is recorded as it happens, so a failed one is tried
 // again the next minute (up to 20 times) and a done one is never repeated. Run by /api/cron/settle-charge-payments.
+//
+// Wallet charges are settled in the database (charge_wallet_settle: the kWh charged up to the kWh held, times the price, rounded down to the
+// paisa); here the site's share is then credited to its vendor account, and money a driver took out of the wallet is refunded against their
+// top-ups.
 
 interface Due {
   id: string;
   order_id: string;
-  kind: "charge" | "topup";
   amount: number;
   price_per_kwh: number;
   kwh_bought: number;
@@ -76,10 +79,8 @@ async function settleOne(p: Due): Promise<boolean> {
   }
 
   const s = settlePaidCharge({ amount: Number(p.amount), pricePerKwh: Number(p.price_per_kwh), kwhDelivered: Number(p.kwh), feePct: Number(p.fee_pct) });
-  // a top-up lot: stop_reason says why it closes (asked_back / used_up / expired); kwh is the part of it that was charged
-  const topup = p.kind === "topup";
-  const endReason = topup ? (p.stop_reason ?? "used_up") : p.session_id ? (p.stop_reason ?? "ended") : "not_started";
-  const refundNote = topup ? "Unused balance" : p.session_id ? "Unused part of the charge" : "Charge did not start";
+  const endReason = p.session_id ? (p.stop_reason ?? "ended") : "not_started";
+  const refundNote = p.session_id ? "Unused part of the charge" : "Charge did not start";
 
   // a test-mode charge: the figures are recorded, no money moves
   if (p.is_test) {
@@ -140,4 +141,64 @@ async function settleOne(p: Due): Promise<boolean> {
     p_done: doneNow,
   });
   return doneNow;
+}
+
+interface PayoutDue {
+  pass_id: string;
+  vendor_id: string;
+  amount: number;
+  attempts: number;
+}
+
+interface WalletRefundDue {
+  id: string;
+  refund_id: string;
+  order_id: string;
+  amount: number;
+  attempts: number;
+}
+
+/** A number unique to a wallet charge, for its vendor credit (the first 13 hex digits of its pass id: below 2^53). */
+export const adjustmentIdOf = (passId: string) => parseInt(passId.replace(/-/g, "").slice(0, 13), 16);
+
+export async function settleWallets(): Promise<{ charges: number; payouts: number; refunds: number; failed: number }> {
+  const db = driverDb();
+  const { data: settled, error } = await db.rpc("charge_wallet_settle");
+  if (error) throw new Error(error.message);
+  let payouts = 0;
+  let refunds = 0;
+  let failed = 0;
+
+  const { data: pd } = await db.rpc("charge_payouts_due");
+  for (const p of (pd ?? []) as unknown as PayoutDue[]) {
+    let ok = false;
+    let err: string | null = null;
+    try {
+      await vendorCredit(p.vendor_id, adjustmentIdOf(p.pass_id), Number(p.amount), "EV charging paid from WayTara wallets");
+      ok = true;
+    } catch (e) {
+      // already credited (a retry after a lost answer)
+      if (e instanceof CashfreeError && e.status === 409) ok = true;
+      else err = errText(e);
+    }
+    await db.rpc("charge_payout_result", { p_pass: p.pass_id, p_ok: ok, p_error: err });
+    if (ok) payouts++;
+    else failed++;
+  }
+
+  const { data: rd } = await db.rpc("charge_wallet_refunds_due");
+  for (const r of (rd ?? []) as unknown as WalletRefundDue[]) {
+    try {
+      const x = await createRefund({ orderId: r.order_id, refundId: r.refund_id, amount: Number(r.amount), note: "Money taken out of the wallet", speed: REFUND_SPEED });
+      await db.rpc("charge_wallet_refund_result", { p_id: r.id, p_cf_refund_id: String(x.cf_refund_id), p_status: x.refund_status, p_arn: x.refund_arn ?? null, p_error: null });
+      refunds++;
+    } catch (e) {
+      // a refund with this id already exists: the webhook brings its state
+      const dup = e instanceof CashfreeError && e.status === 409;
+      await db.rpc("charge_wallet_refund_result", { p_id: r.id, p_cf_refund_id: null, p_status: dup ? "PENDING" : "failed", p_arn: null, p_error: dup ? null : errText(e) });
+      if (dup) refunds++;
+      else failed++;
+    }
+  }
+  return { charges: Number(settled ?? 0), payouts, refunds, failed };
 }

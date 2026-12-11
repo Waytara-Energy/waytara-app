@@ -20,6 +20,10 @@ const charge: ChargeHistory["charges"][number] = {
   amount_used: 126,
   billing: null,
   statement_price: null,
+  wallet_price: null,
+  amount_held: null,
+  kwh_held: null,
+  settled_at: null,
   on_account_of: null,
 };
 

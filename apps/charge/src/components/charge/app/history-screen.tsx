@@ -86,7 +86,7 @@ function ChargeRow({ c, payments }: { c: HistCharge; payments: HistPayment[] }) 
 export function paymentRows(p: HistPayment): [string, string | null][] {
   return [
     ["Order", p.order_id],
-    ["For", p.kind === "topup" ? (p.for_phone ? `Balance of ${p.for_phone}` : "Your balance") : null],
+    ["For", p.kind === "topup" ? (p.for_phone ? `Wallet of ${p.for_phone}` : "Your wallet") : null],
     ["Paid", p.paid_at ? `${rupeeText(p.amount)} on ${dateTimeText(p.paid_at)}` : null],
     ["Method", methodText(p)],
     ["Payment ref.", p.cf_payment_id],

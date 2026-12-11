@@ -10,8 +10,9 @@ import type { FamilyList } from "@/lib/charge/driver";
 import { call } from "./api";
 import { Banner, Card, Heading, LimitBar, Pill, Screen, TopBar } from "./kit";
 
-// Family and friends (docs/CHARGE_APP_V4.md): up to 3 numbers who charge with your registered allowance and your balance, each with no limit or
-// a daily kWh limit. They sign in with their own number; a member sees whose family they are in, can top up its balance and can leave.
+// Family and friends (docs/CHARGE_APP_V5.md; the full page with every limit and analytics is phase 7): up to 3 numbers who charge with your
+// registered allowance and your wallet, each with no limit or a daily kWh limit here. They sign in with their own number; a member sees whose
+// family they are in, can add money to its wallet and can leave.
 
 type Member = FamilyList["members"][number];
 type Form = { id: string | null; phone: string; name: string; limited: boolean; daily: string };
@@ -66,22 +67,22 @@ export function FamilyScreen({ initial }: { initial: FamilyList }) {
           </div>
           <div className="mt-4">
             {m.daily_kwh !== null ? (
-              <LimitBar label="Your limit today" used={m.used_today} total={m.daily_kwh} />
+              <LimitBar label="Your limit today" used={m.use.used_today} total={m.use.today_allowance ?? m.daily_kwh} />
             ) : (
-              <p className="text-sm text-zinc-500">No daily limit. Charged today: {kwhText(m.used_today)}.</p>
+              <p className="text-sm text-zinc-500">No daily limit. Charged today: {kwhText(m.use.used_today)}.</p>
             )}
           </div>
         </Card>
         <Card className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          At a charger, pick <b className="font-medium text-zinc-900 dark:text-zinc-100">Family</b> or <b className="font-medium text-zinc-900 dark:text-zinc-100">Family balance</b>. You can also buy kWh for
-          yourself, or top up the family balance, from Limits.
+          At a charger, pick <b className="font-medium text-zinc-900 dark:text-zinc-100">Family</b> or <b className="font-medium text-zinc-900 dark:text-zinc-100">Family wallet</b>. You can also add money to the
+          family wallet from Wallet and limits.
         </Card>
         <div className="mt-auto space-y-2 pt-6">
           <Link
             href="/limits"
             className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-full bg-zinc-900 text-[15px] font-medium text-white dark:bg-white dark:text-zinc-900"
           >
-            <Wallet className="size-4" /> Top up the family balance
+            <Wallet className="size-4" /> Add money to the family wallet
           </Link>
           {confirm === "leave" ? (
             <Pill tone="danger" onClick={() => void post({ leave: true }, "leave")} busy={busy === "leave"}>
@@ -165,7 +166,7 @@ export function FamilyScreen({ initial }: { initial: FamilyList }) {
                 <span className="text-sm text-zinc-500">kWh a day</span>
               </div>
             ) : (
-              <p className="mt-2 text-xs text-zinc-500">They can use all of your allowance and balance.</p>
+              <p className="mt-2 text-xs text-zinc-500">They can use all of your allowance and wallet.</p>
             )}
           </div>
         </Card>
@@ -182,7 +183,7 @@ export function FamilyScreen({ initial }: { initial: FamilyList }) {
   return (
     <Screen>
       <TopBar back="/" />
-      <Heading className="mt-4" title="Family and friends" sub={`Up to ${f.max} people can charge with your allowance and balance.`} />
+      <Heading className="mt-4" title="Family and friends" sub={`Up to ${f.max} people can charge with your allowance and wallet.`} />
       {error ? (
         <div className="mt-3">
           <Banner tone="error">{error}</Banner>
@@ -261,7 +262,7 @@ function MemberRow({ m, confirming, busy, onEdit, onRemove }: { m: Member; confi
       </div>
       {m.daily_kwh !== null ? (
         <div className="mt-3 px-1">
-          <LimitBar label="Today" used={m.used_today} total={m.daily_kwh} />
+          <LimitBar label="Today" used={m.use.used_today} total={m.use.today_allowance ?? m.daily_kwh} />
         </div>
       ) : null}
     </Card>

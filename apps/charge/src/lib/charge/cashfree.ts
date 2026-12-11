@@ -126,6 +126,17 @@ export function createRefund(r: { orderId: string; refundId: string; amount: num
 export const splitAfterPayment = (orderId: string, vendorId: string, amount: number) =>
   call<{ status?: string; message?: string }>("POST", `/easy-split/orders/${encodeURIComponent(orderId)}/split`, { split: [{ vendor_id: vendorId, amount }], disable_split: true });
 
+/** Easy Split vendor adjustment: credit a site's vendor account with its share of charges paid from wallets (paid out with its next settlement).
+ *  `adjustmentId` is a number unique per credit, so a retry after a lost answer is refused as a duplicate. Wallet money is test money until
+ *  charge_platform.wallet_live is on, so this runs only after that: check the request against Cashfree's current docs before switching on. */
+export const vendorCredit = (vendorId: string, adjustmentId: number, amount: number, remarks: string) =>
+  call<{ status?: string; message?: string }>(
+    "POST",
+    `/easy-split/vendors/${encodeURIComponent(vendorId)}/adjustment`,
+    { vendor_id: vendorId, adjustment_id: adjustmentId, amount, type: "CREDIT", remarks: remarks.slice(0, 100) },
+    `ADJ${adjustmentId}`,
+  );
+
 /** A payment method as one word and its non-secret details (UPI handle, card network and last digits, bank). */
 export function methodOf(pm: CfPayment["payment_method"] | undefined): { method: string | null; detail: { [k: string]: Json } | null } {
   if (!pm || typeof pm !== "object") return { method: null, detail: null };

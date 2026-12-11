@@ -109,7 +109,7 @@ export async function chargePdf(c: HistCharge, h: ChargeHistory): Promise<Buffer
                 ["Method", methodText(p)],
                 ["Payment reference", p.cf_payment_id],
                 ["Bank reference", p.bank_reference],
-                ["Bought", `${kwh(p.kwh_bought)} at ${rs(p.price_per_kwh)} per kWh`],
+                ["Bought", p.kwh_bought !== null && p.price_per_kwh !== null ? `${kwh(p.kwh_bought)} at ${rs(p.price_per_kwh)} per kWh` : null],
                 ["Charged", p.kwh_delivered !== null && p.amount_used !== null ? `${kwh(p.kwh_delivered)} = ${rs(p.amount_used)}` : null],
                 ["Refund", p.refund_amount !== null && p.refund_amount > 0 ? `${rs(p.refund_amount)}${p.refund_at ? ` on ${dateTimeText(p.refund_at)}` : ""}` : null],
                 ["Refund reference", p.refund_arn ?? p.refund_id],

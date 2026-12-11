@@ -15,7 +15,7 @@ interface RawCharger {
   price_per_kwh: number | null;
   free_kwh_day: number | null;
   running: { started_at: string; target_kwh: number | null; kwh: number | null; kw: number | null; mine: boolean } | null;
-  mine: { access: boolean; free: boolean; pay: boolean; price_per_kwh: number | null; balance?: number | null; family?: boolean } | null;
+  mine: { access: boolean; free: boolean; pay: boolean; price_per_kwh: number | null; wallet?: number | null; family?: boolean } | null;
 }
 
 interface RawBoard {
@@ -62,7 +62,7 @@ export async function siteBoard(siteId: string, token: string | null): Promise<S
             minutesLeft: minutesLeft({ targetKwh: num(r.target_kwh), kwh: num(r.kwh) ?? 0, kw, ratedKw: rated, startedAt: r.started_at, now }),
           }
         : null,
-      mine: c.mine ? { access: c.mine.access, free: c.mine.free, pay: c.mine.pay, price: num(c.mine.price_per_kwh), balance: num(c.mine.balance ?? null), family: c.mine.family === true } : null,
+      mine: c.mine ? { access: c.mine.access, free: c.mine.free, pay: c.mine.pay, price: num(c.mine.price_per_kwh), wallet: num(c.mine.wallet ?? null), family: c.mine.family === true } : null,
     };
   });
   return { siteId: b.site_id, siteName: b.site_name, paymentsOn: b.payments_on, testMode: b.test_mode, driver: b.driver, chargers };
