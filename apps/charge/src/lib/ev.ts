@@ -29,7 +29,7 @@ export function chargerAvailability(a: { online: boolean; status: string | null;
 
 export const AVAILABILITY_TEXT: Record<ChargerAvailability, string> = {
   plugged: "Car plugged in",
-  free: "Free",
+  free: "Available",
   in_use: "In use",
   yours: "Charging your car",
   offline: "Offline",
