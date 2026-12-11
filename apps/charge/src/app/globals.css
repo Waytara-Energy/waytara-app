@@ -1,0 +1,654 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Only for @waytara/ui/monitoring-panel (Task 10.1) — deliberately built
+   with plain Tailwind palette classes (no bg-primary/theme tokens), so this
+   is the only wiring needed; no shared theme-file import, no risk of
+   clashing with this file's own --color-theme-* system below. */
+@source "../../../../packages/ui/src";
+
+@theme {
+  --color-theme-bg: var(--background);
+  --color-theme-surface: var(--surface);
+  --color-theme-surface-hover: var(--surface-hover);
+  --color-theme-surface-muted: var(--surface-muted);
+  --color-theme-border: var(--border);
+  --color-theme-border-active: var(--border-active);
+  --color-theme-primary: var(--text-primary);
+  --color-theme-secondary: var(--text-secondary);
+  --color-theme-muted: var(--text-muted);
+  --color-theme-highlight: var(--highlight);
+  --color-theme-alert: var(--alert);
+
+  /* shadcn/ui semantic tokens — the --card/--popover/--primary/etc.
+     variables below already existed (added ahead of time, brand colors
+     matching --highlight etc.) but were never wired into Tailwind's
+     @theme, so bg-primary/border-input/etc. utilities didn't exist yet.
+     Same "@theme with a var() reference" pattern as --color-theme-* above,
+     proven to stay reactive across the .dark class toggle (next-themes
+     flips .dark; the var() chain re-resolves live, not baked at build). */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  :root {
+    --background: #FFFFFF;
+    --foreground: #0F172A;
+    --surface: #F8FAFC;
+    --surface-hover: #F1F5F9;
+    --surface-muted: #F8FAFC;
+    --border: #E2E8F0;
+    --border-active: #16A34A;
+
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #64748B;
+
+    --highlight: #16A34A;
+    --highlight-bg: rgba(22, 163, 74, 0.08);
+    --alert: #D97706;
+    --alert-bg: rgba(217, 119, 6, 0.08);
+
+    /* Dynamic Page Gutter (Continuous Fluid Scaling for All Screen Sizes).
+       Floor raised 1rem -> 1.5rem — on real phone widths (~360-430px),
+       3.2vw alone landed under the old 1rem floor, so every small screen
+       was stuck at the flat 16px minimum, cards/text nearly flush with
+       the viewport edge. 1.5rem (24px) is the new floor small screens
+       actually hit; the vw coefficient bumped slightly too so the ramp
+       up to the unchanged 3.25rem cap stays smooth in between. */
+    --page-gutter: clamp(1.5rem, 4vw, 3.25rem);
+
+    /* Primary gradient: 135deg diagonal */
+    --gradient-primary: linear-gradient(135deg, #34D399 0%, #16A34A 50%, #15803D 100%);
+    --gradient-glow: radial-gradient(circle, rgba(22, 163, 74, 0.12) 0%, rgba(22, 163, 74, 0) 70%);
+
+    /* Radix / shadcn variable bridges */
+    --card: #F8FAFC;
+    --card-foreground: #0F172A;
+    --popover: #FFFFFF;
+    --popover-foreground: #0F172A;
+    --primary: #16A34A;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F1F5F9;
+    --secondary-foreground: #0F172A;
+    --muted: #F1F5F9;
+    --muted-foreground: #64748B;
+    --accent: #F1F5F9;
+    --accent-foreground: #0F172A;
+    --destructive: #EF4444;
+    --destructive-foreground: #FFFFFF;
+    --input: #E2E8F0;
+    --ring: #16A34A;
+    --radius: 0.625rem;
+
+    /* shadcn Sidebar tokens. --sidebar deliberately equals --background
+       (not a slightly-different off-white) — the sidebar and main content
+       read as one continuous surface, not two panels. */
+    --sidebar: #FFFFFF;
+    --sidebar-foreground: #0F172A;
+    --sidebar-primary: #16A34A;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #F1F5F9;
+    --sidebar-accent-foreground: #16A34A;
+    --sidebar-border: #E2E8F0;
+    --sidebar-ring: #16A34A;
+
+    /* shadcn Chart tokens — five distinct series colors for Performance/
+       Analytics, chart-1 matching the brand highlight so a single-series
+       chart still reads as "on brand". */
+    --chart-1: #16A34A;
+    --chart-2: #3B82F6;
+    --chart-3: #F59E0B;
+    --chart-4: #8B5CF6;
+    --chart-5: #0D9488;
+  }
+
+  .dark {
+    --background: #0A0F0D;
+    --foreground: #F5F7F6;
+    --surface: #111815;
+    --surface-hover: #16201C;
+    --surface-muted: #0D1411;
+    --border: #1E2B25;
+    --border-active: #4ADE80;
+
+    --text-primary: #F5F7F6;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+
+    --highlight: #4ADE80;
+    --highlight-bg: rgba(74, 222, 128, 0.1);
+    --alert: #F59E0B;
+    --alert-bg: rgba(245, 158, 11, 0.1);
+
+    /* Primary gradient: 135deg diagonal (dark mode) */
+    --gradient-primary: linear-gradient(135deg, #34D399 0%, #16A34A 50%, #0D9488 100%);
+    --gradient-glow: radial-gradient(circle, rgba(52, 211, 153, 0.12) 0%, rgba(52, 211, 153, 0) 70%);
+
+    /* Radix / shadcn variable bridges */
+    --card: #111815;
+    --card-foreground: #F5F7F6;
+    --popover: #111815;
+    --popover-foreground: #F5F7F6;
+    --primary: #4ADE80;
+    --primary-foreground: #0A0F0D;
+    --secondary: #16201C;
+    --secondary-foreground: #F5F7F6;
+    --muted: #16201C;
+    --muted-foreground: #94A3B8;
+    --accent: #16201C;
+    --accent-foreground: #F5F7F6;
+    --destructive: #7F1D1D;
+    --destructive-foreground: #F5F7F6;
+    --input: #1E2B25;
+    --ring: #4ADE80;
+
+    /* shadcn Sidebar tokens (dark) — same "equals --background" reasoning
+       as the light-mode block above. */
+    --sidebar: #0A0F0D;
+    --sidebar-foreground: #F5F7F6;
+    --sidebar-primary: #4ADE80;
+    --sidebar-primary-foreground: #0A0F0D;
+    --sidebar-accent: #16201C;
+    --sidebar-accent-foreground: #4ADE80;
+    --sidebar-border: #1E2B25;
+    --sidebar-ring: #4ADE80;
+
+    /* shadcn Chart tokens (dark) — brighter variants so each series still
+       reads clearly against the near-black dashboard background. */
+    --chart-1: #4ADE80;
+    --chart-2: #60A5FA;
+    --chart-3: #FBBF24;
+    --chart-4: #A78BFA;
+    --chart-5: #2DD4BF;
+  }
+
+  /* Every shadcn primitive assumes Tailwind's classic preflight, where a
+     bare `border`/`border-r`/`border-b` (no explicit border-{color}
+     utility) resolves through a project-wide border-color default —
+     that reset was never added here. Without it, `currentColor` is what
+     those bare border utilities actually paint with, landing on whatever
+     dark text color happens to be ambient (confirmed live: the sidebar's
+     own `border-r` rendered as `rgb(63,63,70)`, DropdownMenuContent's
+     `border` as `rgb(15,23,42)` — both read as "black lines", nowhere
+     near the intended --border grey). apps/admin's shared tailwind-theme
+     already carries this exact reset; this app just never had it because
+     its theme was hand-built before any shadcn component needed it. A
+     single `var(--border)` here (not separate light/dark values) is
+     enough — the variable itself already flips with the `.dark` class,
+     and any element with its own explicit border-color utility (e.g.
+     `border-sidebar-border`) still wins on selector specificity. */
+  * {
+    border-color: var(--border);
+  }
+}
+
+/* Custom Utility Classes */
+.bg-theme-bg { background-color: var(--background); }
+.bg-theme-surface { background-color: var(--surface); }
+.bg-theme-surface-hover:hover { background-color: var(--surface-hover); }
+.border-theme-border { border-color: var(--border); }
+.border-theme-active { border-color: var(--border-active); }
+.text-theme-primary { color: var(--text-primary); }
+.text-theme-secondary { color: var(--text-secondary); }
+.text-theme-muted { color: var(--text-muted); }
+.text-theme-highlight { color: var(--highlight); }
+.text-theme-alert { color: var(--alert); }
+.bg-theme-highlight-subtle { background-color: var(--highlight-bg); }
+.bg-theme-alert-subtle { background-color: var(--alert-bg); }
+
+/* Theme-swapped media (e.g. the login page's hero photo) — a plain
+   selector off the same `.dark` class next-themes toggles, not Tailwind's
+   `dark:` variant, which (no @custom-variant override in this file)
+   defaults to prefers-color-scheme and so never reacts to the in-app
+   toggle the rest of this theme system is built around. */
+.theme-media-light { display: block; }
+.theme-media-dark { display: none; }
+.dark .theme-media-light { display: none; }
+.dark .theme-media-dark { display: block; }
+
+/* Primary Gradient Utilities — declared via `@utility` (Tailwind v4), not
+   a plain CSS class, so variant-prefixed usages like
+   `data-[state=active]:bg-primary-gradient` (shadcn's tabs.tsx) actually
+   get generated. A plain `.bg-primary-gradient {}` rule only ever
+   satisfied the literal, unprefixed class name (e.g. button.tsx's
+   `gradient` variant) — Tailwind's JIT engine has no way to compose an
+   unregistered class with a variant, so any `<modifier>:bg-primary-gradient`
+   usage silently produced no CSS at all until this was `@utility`. */
+@utility bg-primary-gradient {
+  background: var(--gradient-primary);
+}
+
+@utility text-primary-gradient {
+  background: var(--gradient-primary);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Fluid Dynamic Root Scaling */
+html {
+  scroll-behavior: smooth;
+  font-size: clamp(13px, 0.28vw + 12px, 16.5px);
+}
+
+@media (min-width: 1920px) {
+  html {
+    font-size: 17.5px;
+  }
+}
+
+@media (min-width: 2560px) {
+  html {
+    font-size: 19px;
+  }
+}
+
+body {
+  background-color: var(--background);
+  color: var(--text-primary);
+  font-family: var(--font-brand), system-ui, -apple-system, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  overflow-x: hidden;
+  letter-spacing: -0.01em;
+}
+
+/* Fluid Section Spacing and Dynamic Responsive Side Gutters */
+.section-padding {
+  padding-top: clamp(2.5rem, 5vw, 5rem);
+  padding-bottom: clamp(2.5rem, 5vw, 5rem);
+}
+
+.fluid-container {
+  width: 100%;
+  /* 1536px on ordinary screens; on very large ones it grows with the screen (78% of it, up to 2240px) so the side margins stay modest. */
+  max-width: min(max(1536px, 78vw), 2240px);
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: var(--page-gutter);
+  padding-right: var(--page-gutter);
+}
+
+/* Minimalist Eyebrow Label */
+.eyebrow-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--highlight);
+  margin-bottom: 0.5rem;
+}
+
+/* charging-sessions-carousel's animated bolt icon — a short dash traces a
+   continuous loop around the bolt's own outline (`pathLength="1"` on the
+   <path> normalizes stroke-dasharray/offset to fractions of its length, so
+   this doesn't need the bolt's real SVG path length computed by hand),
+   while the fill beneath it breathes in time — reads as "actively
+   charging" rather than a generic spinner. */
+@theme {
+  --animate-bolt-trace: bolt-trace 1.6s linear infinite;
+  --animate-bolt-fill: bolt-fill 2.2s ease-in-out infinite;
+}
+
+@keyframes bolt-trace {
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes bolt-fill {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* The Overview's car while a charge runs with no known end: the fill runs from the tail to the nose and rests there a moment. */
+@theme {
+  --animate-car-charge: car-charge 3.2s ease-in-out infinite;
+}
+
+@keyframes car-charge {
+  0% {
+    transform: scaleX(0);
+  }
+  75%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* A pulse of energy crossing one segment of the Our Approach rail. It moves during the first quarter of the cycle and rests
+   (off the segment, which clips it) for the rest, so four segments delayed by a quarter each read as one pulse travelling
+   along the whole rail. */
+@theme {
+  --animate-energy-flow: energy-flow 3.2s ease-in-out infinite;
+}
+
+@keyframes energy-flow {
+  0% {
+    transform: translateX(-100%);
+  }
+  25%,
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+
+/* Pure-CSS replacements for the two framer-motion effects the app used
+   (skeleton shimmer, button spinner width-in) — framer-motion cost ~50 KB of
+   JavaScript on every page for those alone. */
+@theme {
+  --animate-skeleton-shimmer: skeleton-shimmer 1.6s linear infinite;
+  --animate-spinner-in: spinner-in 150ms ease-out both;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes spinner-in {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+  to {
+    width: 1rem;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-skeleton-shimmer {
+    animation: none;
+  }
+}
+
+/* The notification panel sliding in from, and out to, the right. */
+@keyframes panel-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes panel-out-right {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* An icon dropping in from above, landing with a squash and a small bounce - a coin dropping into a piggy bank. */
+@keyframes coin-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-2.25rem) scale(0.85, 1.12);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1, 0.86);
+  }
+  65% {
+    transform: translateY(-0.4rem) scale(0.96, 1.05);
+  }
+  82% {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* An icon popping back in: it swells past its size and settles. */
+@keyframes icon-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+    filter: blur(2px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.22);
+    filter: blur(0);
+  }
+  80% {
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* A short label that slides in, stays, and fades away. */
+@keyframes time-in-out {
+  0% {
+    opacity: 0;
+    transform: translateX(-0.5rem) scale(0.9);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(0.5rem) scale(0.95);
+  }
+}
+
+/* The site map's own controls (MapLibre ships light-only ones): follow the dark theme. */
+.dark .maplibregl-ctrl-group {
+  background: var(--popover);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+.dark .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+.dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1) brightness(0.9);
+}
+.dark .maplibregl-ctrl-attrib {
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  color: var(--muted-foreground);
+}
+.dark .maplibregl-ctrl-attrib a {
+  color: var(--muted-foreground);
+}
+.dark .maplibregl-ctrl.maplibregl-ctrl-attrib,
+.dark .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+}
+.dark .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button,
+.dark .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+/* Application Settings > Appearance > Reduce motion: no sliding, fading or spinning (AppearanceApplier sets the attribute). */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Hide scrollbar utility for sleek horizontal tab lists */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Instagram-style tab transitions */
+@keyframes tabSlideFromRight {
+  0% {
+    opacity: 0.85;
+    transform: translate3d(24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tabSlideFromLeft {
+  0% {
+    opacity: 0.85;
+    transform: translate3d(-24px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-tab-slide-left,
+.animate-tab-slide-next {
+  animation: tabSlideFromRight 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-tab-slide-right,
+.animate-tab-slide-prev {
+  animation: tabSlideFromLeft 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+
+
+/* Header menu panel (modelled on frame-by-frame timing of the Apple navigation): content fades up in a short stagger, and when moving
+   between items the old content fades out while the new one fades in. */
+@keyframes mega-item-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mega-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.mega-item { animation: mega-item-in 0.26s cubic-bezier(0.22, 0.8, 0.3, 1) both; }
+.mega-leaving { animation: mega-fade-out 0.16s ease-out both; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mega-item, .mega-leaving { animation-duration: 0.01ms; animation-delay: 0ms !important; }
+}
+
+/* The sign-in page's slides (components/auth/login-showcase.tsx): each new one eases in. */
+@keyframes login-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.login-slide {
+  animation: login-slide-in 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.login-slide-late {
+  animation: login-slide-in 700ms 150ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes login-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.login-progress {
+  transform-origin: left;
+  animation: login-progress linear forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-slide,
+  .login-slide-late {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------------------
+   The header's account slot (AuthSlot in components/sections/account-panel.tsx) holds a Login button and a loader, and shows the right one before
+   any script has run. A tiny script at the top of <body> (root layout) sets html[data-auth] to "maybe" when the browser holds a sign-in cookie and
+   "none" when it does not. While the slot is still "pending" (not yet checked): with no cookie it shows Login (an anonymous visitor never sees a
+   loader), with a cookie it shows the loader (a signed-in visitor never sees "Login" flash up). Once checked, data-state is "in" (the avatar is
+   shown, the Login button hidden) or "anon" (Login shown). These are plain, unlayered rules on purpose: they must beat the layered utilities that
+   give the pieces their display.
+   ------------------------------------------------------------------------------------------------------------------------------------------ */
+[data-auth-slot] .auth-loader {
+  display: none;
+}
+html[data-auth="maybe"] [data-auth-slot][data-state="pending"] .auth-login {
+  display: none;
+}
+html[data-auth="maybe"] [data-auth-slot][data-state="pending"] .auth-loader {
+  display: inline-flex;
+}
+[data-auth-slot][data-state="in"] .auth-login {
+  display: none;
+}
+
+/* The Overview's whole-site page shows the weather itself: the header's weather is hidden while it is the page showing (see OverviewTabs). */
+html[data-overview-site] [data-header-weather] { display: none; }

@@ -1,0 +1,36 @@
+// Words and numbers for a charger and a charge as a driver sees them (the same rules as the main site's lib/ev-guest.ts).
+
+/** "6.8 kWh", "12 kWh", "0 kWh". */
+export function kwhText(kwh: number | null | undefined): string {
+  if (kwh === null || kwh === undefined || !Number.isFinite(kwh)) return "–";
+  const v = Math.max(0, kwh);
+  return `${v >= 10 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100} kWh`.replace(/\.0 kWh$/, " kWh");
+}
+
+/** "45 min", "1 h 20 min". */
+export function durationText(ms: number): string {
+  const min = Math.max(0, Math.round(ms / 60_000));
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+}
+
+export type ChargerAvailability = "plugged" | "free" | "in_use" | "yours" | "offline";
+
+/** Free, a car plugged in, in use, charging for this driver, or offline. `online`: the server's verdict for the charger's unit. `status`: the
+ *  connector's last OCPP status. `open`: a charge is running there; `openIsMine`: it is this driver's. */
+export function chargerAvailability(a: { online: boolean; status: string | null; open: boolean; openIsMine: boolean }): ChargerAvailability {
+  if (a.open && a.openIsMine) return "yours";
+  if (!a.online) return "offline";
+  if (a.open || a.status === "Charging" || a.status === "SuspendedEV" || a.status === "SuspendedEVSE") return "in_use";
+  if (a.status === "Faulted" || a.status === "Unavailable") return "offline";
+  if (a.status === "Preparing" || a.status === "Finishing") return "plugged";
+  return "free";
+}
+
+export const AVAILABILITY_TEXT: Record<ChargerAvailability, string> = {
+  plugged: "Car plugged in",
+  free: "Free",
+  in_use: "In use",
+  yours: "Charging your car",
+  offline: "Offline",
+};

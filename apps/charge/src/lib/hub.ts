@@ -1,0 +1,89 @@
+import "server-only";
+import { createServiceRoleClient } from "@waytara/supabase/service-role";
+import { chargerAvailability, type ChargerAvailability } from "./ev";
+
+// The charger side on the server: whether each charger is free (database, service role) and a driver's start / stop passed on to the hub.
+const GATEWAY_URL = process.env.GATEWAY_URL ?? process.env.NEXT_PUBLIC_GATEWAY_URL ?? "https://hub.waytaraenergy.com";
+
+export const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+
+const guestDb = () => createServiceRoleClient();
+
+/** A site's chargers for its QR page before anyone signs in: names and whether each is free (no figures, nobody's name). */
+export async function siteView(siteId: string): Promise<{ site_id: string; site_name: string; chargers: { id: string; label: string; availability: ChargerAvailability }[] } | null> {
+  const { data } = await guestDb().rpc("ev_guest_site", { p_site: siteId });
+  const s = data as { site_id: string; site_name: string; chargers: { id: string; label: string | null }[] } | null;
+  if (!s) return null;
+  const availability = await chargersNow(s.chargers.map((c) => c.id), null);
+  return {
+    site_id: s.site_id,
+    site_name: s.site_name,
+    chargers: s.chargers.map((c) => ({ id: c.id, label: c.label?.trim() || "Charger", availability: availability.get(c.id)?.availability ?? "offline" })),
+  };
+}
+
+/** Each charger's state for a guest: its unit's connection, the connector's last status, a charge running there (and the power of the guest's own). */
+export async function chargersNow(ids: string[], mine: string | null): Promise<Map<string, { availability: ChargerAvailability; kw: number | null }>> {
+  const out = new Map<string, { availability: ChargerAvailability; kw: number | null }>();
+  if (ids.length === 0) return out;
+  const db = guestDb();
+  const [statusRes, openRes, eventsRes] = await Promise.all([
+    db.from("equipment_status").select("equipment_id, status").in("equipment_id", ids),
+    db.from("ev_sessions").select("id, equipment_id").in("equipment_id", ids).is("ended_at", null).eq("status", "active"),
+    Promise.all(
+      ids.map((id) =>
+        db.from("ev_events").select("detail").eq("equipment_id", id).eq("kind", "status").order("ts", { ascending: false }).limit(1).maybeSingle(),
+      ),
+    ),
+  ]);
+  const online = new Map((statusRes.data ?? []).map((r) => [r.equipment_id, r.status === "online"]));
+  const open = new Map((openRes.data ?? []).map((r) => [r.equipment_id, r.id]));
+  let mineKw: number | null = null;
+  const mineSession = mine ? open.get(mine) : undefined;
+  if (mineSession) {
+    const { data } = await db.from("ev_session_samples").select("power_kw").eq("session_id", mineSession).order("ts", { ascending: false }).limit(1).maybeSingle();
+    mineKw = typeof data?.power_kw === "number" ? data.power_kw : null;
+  }
+  ids.forEach((id, i) => {
+    const detail = (eventsRes[i].data?.detail ?? null) as { status?: unknown } | null;
+    const status = typeof detail?.status === "string" ? detail.status : null;
+    // no verdict for a charger means its unit has not checked in through the status view: trust the connector status alone
+    const isOnline = online.has(id) ? online.get(id)! : status !== null;
+    out.set(id, {
+      availability: chargerAvailability({ online: isOnline, status, open: open.has(id), openIsMine: id === mine }),
+      kw: id === mine ? mineKw : null,
+    });
+  });
+  return out;
+}
+
+/** A guest's start or stop, passed on to the hub with the guest's token. */
+export async function hubGuestCommand(equipment: string, action: "remote-start" | "remote-stop", token: string): Promise<{ ok: true; queued: boolean; targetKwh: number | null } | { ok: false; status: number; message: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`${GATEWAY_URL.replace(/\/+$/, "")}/v1/ev/${equipment}/guest/${action}`, {
+      method: "POST",
+      headers: { Authorization: `Guest ${token}`, "Content-Type": "application/json" },
+      body: "{}",
+      cache: "no-store",
+      signal: AbortSignal.timeout(40_000),
+    });
+  } catch {
+    return { ok: false, status: 502, message: "The charging service could not be reached. Try again in a moment." };
+  }
+  let j: { status?: string; target_kwh?: number | null; error?: { message?: string } } = {};
+  try {
+    j = await res.json();
+  } catch {
+    /* no body */
+  }
+  if (res.ok) {
+    if (j.status === "Queued") return { ok: true, queued: true, targetKwh: null };
+    if (j.status && j.status !== "Accepted") return { ok: false, status: 409, message: `The charger did not accept it (${j.status}). Check the plug and try again.` };
+    return { ok: true, queued: false, targetKwh: typeof j.target_kwh === "number" ? j.target_kwh : null };
+  }
+  const said = typeof j.error?.message === "string" && j.error.message.length < 200 ? j.error.message : null;
+  if (res.status === 429) return { ok: false, status: 429, message: "Too many tries. Wait a minute and try again." };
+  if (res.status === 504) return { ok: false, status: 504, message: "The charger did not answer. Check that it is on, then try again." };
+  return { ok: false, status: res.status, message: said ?? "Something went wrong. Try again." };
+}
