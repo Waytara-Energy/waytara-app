@@ -1,7 +1,8 @@
 // WayTara Charge service worker (docs/CHARGE_APP_V5.md phase 10): the app opens fast and shows a page when offline (the app's own files are
 // kept after the first visit; pages and API calls always go to the network first), and it shows the notifications the server pushes
-// (a charge finished, the wallet running low), opening the right screen when one is tapped.
-const CACHE = "wt-charge-v1";
+// (a charge started, every 20 %, how it ended, the wallet running low), opening the right screen when one is tapped. Notices of one charge
+// share a tag, so each replaces the one before; while it runs they have a "Stop charging" button that stops it without opening the app.
+const CACHE = "wt-charge-v2";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {
@@ -56,14 +57,39 @@ self.addEventListener("push", (e) => {
       icon: "/icon.png",
       badge: "/icon.png",
       tag: d.tag,
-      data: { url: d.url || "/" },
+      // a new step of the same charge still buzzes; the end stays until it is seen
+      renotify: Boolean(d.tag),
+      requireInteraction: d.kind === "finished",
+      actions: d.stop
+        ? [
+            { action: "stop", title: "Stop charging" },
+            { action: "open", title: "Open" },
+          ]
+        : d.kind === "finished"
+          ? [{ action: "open", title: "Receipt" }]
+          : [],
+      data: { url: d.url || "/", stop: d.stop || null, tag: d.tag },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "/";
+  const data = e.notification.data || {};
+  const url = data.url || "/";
+  // "Stop charging": stop it here (the app's own sign-in goes along); say how it went, or open the app if it did not work
+  if (e.action === "stop" && data.stop) {
+    e.waitUntil(
+      fetch("/api/c/stop", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ equipment: data.stop }) })
+        .then((r) =>
+          r.ok
+            ? self.registration.showNotification("Stopping your charge…", { body: "You will get the receipt in a moment.", icon: "/icon.png", badge: "/icon.png", tag: data.tag })
+            : self.clients.openWindow(url),
+        )
+        .catch(() => self.clients.openWindow(url)),
+    );
+    return;
+  }
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
