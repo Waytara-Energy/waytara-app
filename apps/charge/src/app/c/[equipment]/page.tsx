@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ChargerApp } from "@/components/charge/driver/charger-app";
-import { driverDb } from "@/lib/charge/driver";
+import { BoardScreen } from "@/components/charge/app/board-screen";
+import { ChargeScreen } from "@/components/charge/app/charge-screen";
+import { driverToken } from "@/lib/charge/driver";
+import { chargerSite, siteBoard } from "@/lib/charge/board";
 import { isUuid } from "@/lib/hub";
 
-// The QR on a charger leads here. The driver signs in once with their phone (OTP) and then sees what they may use at this charger.
+// The QR on a charger leads here. Signed out: the site's chargers with this one marked, and the phone sign-in below. Signed in: this charger
+// (how much to charge, pay, start, the live charge).
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Charger" };
 
@@ -13,23 +16,19 @@ export default async function ChargerPage({ params, searchParams }: { params: Pr
   const { order } = await searchParams;
   if (!isUuid(equipment)) notFound();
   const id = equipment.toLowerCase();
-  const db = driverDb();
-  const { data: e } = await db
-    .from("equipment")
-    .select("id, label, site_id, site:sites!inner(name), device_type:equipment_inventory!inner(category, name)")
-    .eq("id", id)
-    .eq("device_type.category", "ev_charger")
-    .is("customer_hidden_at", null)
-    .maybeSingle();
-  if (!e) notFound();
-  const one = <T,>(x: T | T[] | null) => (Array.isArray(x) ? (x[0] ?? null) : x);
-  const site = one(e.site) as { name?: string } | null;
-  const model = (one(e.device_type) as { name?: string | null } | null)?.name?.trim();
+  const site = await chargerSite(id);
+  if (!site) notFound();
+  const board = await siteBoard(site, await driverToken());
+  const charger = board?.chargers.find((c) => c.id === id);
+  if (!board || !charger) notFound();
+  if (!board.driver) return <BoardScreen key="signed-out" initial={board} focus={id} />;
   return (
-    <ChargerApp
+    <ChargeScreen
+      key={board.driver.id}
       equipment={id}
-      label={e.label?.trim() || model || "EV Charger"}
-      siteName={site?.name ?? "EV charging"}
+      label={charger.label}
+      ratedKw={charger.ratedKw}
+      siteId={board.siteId}
       order={order && /^WTC[0-9A-Z]{10,40}$/.test(order) ? order : null}
     />
   );

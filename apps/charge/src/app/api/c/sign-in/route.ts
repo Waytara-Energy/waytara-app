@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyFirebasePhoneToken } from "@/lib/charge/firebase-verify";
 import { dbMessage, driverDb, keepDriver } from "@/lib/charge/driver";
+import { sampleScenario, setSample } from "@/lib/charge/sample";
 
 // The driver signs in with the phone number Firebase just verified by OTP (its ID token). WayTara keeps them signed in for 90 days on this phone.
 // For local testing only (never in production): CHARGE_DEV_OTP=<6 digits> accepts that code for any number, without Firebase.
@@ -21,5 +22,6 @@ export async function POST(req: NextRequest) {
   if (error || !data) return NextResponse.json({ error: dbMessage(error, "Could not sign you in right now. Try again.").message }, { status: 400 });
   const r = data as unknown as { token: string; phone: string };
   await keepDriver(r.token);
+  if ((await sampleScenario()) === "visitor") await setSample("new"); // sample data: after signing in, a new driver
   return NextResponse.json({ ok: true, phone: r.phone });
 }

@@ -7,6 +7,8 @@ const PHONE_SIGN_IN = {
   connect: ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", "https://www.google.com"],
   frame: ["https://www.google.com", "https://recaptcha.google.com", "https://*.firebaseapp.com"],
 };
+// the map (phases 2-3): OpenFreeMap's tiles and fonts; the library's worker is served from this site
+const MAP = { connect: ["https://tiles.openfreemap.org"], worker: ["blob:"] };
 const PAYMENTS = { script: ["https://sdk.cashfree.com"], connect: ["https://*.cashfree.com"], frame: ["https://*.cashfree.com"], form: ["https://*.cashfree.com"] };
 
 const nextConfig: NextConfig = {
@@ -24,7 +26,8 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders({
-          connectSrc: [...PHONE_SIGN_IN.connect, ...PAYMENTS.connect],
+          connectSrc: [...PHONE_SIGN_IN.connect, ...PAYMENTS.connect, ...MAP.connect],
+          workerSrc: MAP.worker,
           scriptSrc: [...PHONE_SIGN_IN.script, ...PAYMENTS.script],
           frameSrc: [...PHONE_SIGN_IN.frame, ...PAYMENTS.frame],
           formAction: PAYMENTS.form,

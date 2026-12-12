@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hubGuestCommand, isUuid } from "@/lib/hub";
 import { dbMessage, driverDb, driverToken } from "@/lib/charge/driver";
+import { tokenScenario } from "@/lib/charge/sample";
 
 // Stop the driver's charge at a charger.
 export async function POST(req: NextRequest) {
@@ -13,6 +14,7 @@ export async function POST(req: NextRequest) {
     const m = dbMessage(error, "Could not stop right now. Try again.");
     return NextResponse.json({ error: m.message, signedOut: m.signedOut }, { status: m.signedOut ? 401 : 409 });
   }
+  if (tokenScenario(token)) return NextResponse.json({ ok: true }); // sample data: simulated
   const r = await hubGuestCommand(b.equipment, "remote-stop", data as unknown as string);
   if (!r.ok) return NextResponse.json({ error: r.message }, { status: r.status });
   return NextResponse.json({ ok: true });

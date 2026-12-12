@@ -1,11 +1,15 @@
 import "server-only";
-import { CashfreeError, createRefund, splitAfterPayment } from "./cashfree";
+import { CashfreeError, createRefund, splitAfterPayment, subscriptionCharge, vendorTransfer } from "./cashfree";
 import { driverDb } from "./driver";
 import { settlePaidCharge } from "@waytara/charge/money";
 
 // After a paid charge ends (or never starts within 10 minutes): the site's share goes to its vendor account (Easy Split after payment) and the
 // rest goes back to the driver at once (a refund to the same UPI / card / bank). Each step is recorded as it happens, so a failed one is tried
 // again the next minute (up to 20 times) and a done one is never repeated. Run by /api/cron/settle-charge-payments.
+//
+// Wallet charges are settled in the database (charge_wallet_settle: the kWh charged up to the kWh held, times the price, rounded down to the
+// paisa); here the site's share is then credited to its vendor account, and money a driver took out of the wallet is refunded against their
+// top-ups.
 
 interface Due {
   id: string;
@@ -76,6 +80,7 @@ async function settleOne(p: Due): Promise<boolean> {
 
   const s = settlePaidCharge({ amount: Number(p.amount), pricePerKwh: Number(p.price_per_kwh), kwhDelivered: Number(p.kwh), feePct: Number(p.fee_pct) });
   const endReason = p.session_id ? (p.stop_reason ?? "ended") : "not_started";
+  const refundNote = p.session_id ? "Unused part of the charge" : "Charge did not start";
 
   // a test-mode charge: the figures are recorded, no money moves
   if (p.is_test) {
@@ -107,7 +112,7 @@ async function settleOne(p: Due): Promise<boolean> {
   if (s.refund > 0 && !p.refund_id) {
     const refundId = `R${p.order_id}`.slice(0, 40);
     try {
-      const r = await createRefund({ orderId: p.order_id, refundId, amount: s.refund, note: p.session_id ? "Unused part of the charge" : "Charge did not start", vendorId: p.vendor_id, speed: REFUND_SPEED });
+      const r = await createRefund({ orderId: p.order_id, refundId, amount: s.refund, note: refundNote, vendorId: p.vendor_id, speed: REFUND_SPEED });
       refund = { id: refundId, cf: String(r.cf_refund_id), status: r.refund_status, speed: r.refund_speed?.accepted ?? r.refund_speed?.requested ?? REFUND_SPEED, arn: r.refund_arn ?? null };
     } catch (e) {
       // a refund with this id already exists (a retry after a lost answer): keep its id, the webhook brings its state
@@ -136,4 +141,102 @@ async function settleOne(p: Due): Promise<boolean> {
     p_done: doneNow,
   });
   return doneNow;
+}
+
+interface PayoutDue {
+  pass_id: string;
+  vendor_id: string;
+  amount: number;
+  attempts: number;
+}
+
+interface WalletRefundDue {
+  id: string;
+  refund_id: string;
+  order_id: string;
+  amount: number;
+  attempts: number;
+}
+
+/** The shares due to each site's vendor, added up: Cashfree moves ₹10 or more at a time, so a smaller total waits for more charges. */
+export function payoutBatches(due: PayoutDue[], min = 10): { vendorId: string; amount: number; passes: string[] }[] {
+  const by = new Map<string, { amount: number; passes: string[] }>();
+  for (const p of due) {
+    const b = by.get(p.vendor_id) ?? { amount: 0, passes: [] };
+    b.amount = Math.round((b.amount + Number(p.amount)) * 100) / 100;
+    b.passes.push(p.pass_id);
+    by.set(p.vendor_id, b);
+  }
+  return [...by].filter(([, b]) => b.amount >= min).map(([vendorId, b]) => ({ vendorId, amount: b.amount, passes: [...b.passes].sort() }));
+}
+
+/** Tomorrow's date in India (YYYY-MM-DD), and whether a UPI AutoPay debit for it may be raised now (00:00 to 20:59 IST). */
+export function collectWindow(now = new Date()): { date: string; open: boolean } {
+  const ist = new Date(now.getTime() + 5.5 * 3_600_000);
+  const tomorrow = new Date(ist.getTime() + 86_400_000);
+  return { date: tomorrow.toISOString().slice(0, 10), open: ist.getUTCHours() < 21 };
+}
+
+interface CollectDue {
+  id: string;
+  subscription_id: string;
+  payment_id: string;
+  amount: number;
+  attempts: number;
+}
+
+export async function settleWallets(): Promise<{ charges: number; payouts: number; refunds: number; collections: number; failed: number }> {
+  const db = driverDb();
+  const { data: settled, error } = await db.rpc("charge_wallet_settle");
+  if (error) throw new Error(error.message);
+  let payouts = 0;
+  let refunds = 0;
+  let failed = 0;
+
+  const { data: pd } = await db.rpc("charge_payouts_due");
+  for (const b of payoutBatches((pd ?? []) as unknown as PayoutDue[])) {
+    let ok = false;
+    let err: string | null = null;
+    try {
+      await vendorTransfer(b.vendorId, b.passes.join(","), b.amount, "EV charging paid from WayTara wallets");
+      ok = true;
+    } catch (e) {
+      err = errText(e);
+    }
+    for (const pass of b.passes) await db.rpc("charge_payout_result", { p_pass: pass, p_ok: ok, p_error: err });
+    if (ok) payouts++;
+    else failed++;
+  }
+
+  const { data: rd } = await db.rpc("charge_wallet_refunds_due");
+  for (const r of (rd ?? []) as unknown as WalletRefundDue[]) {
+    try {
+      const x = await createRefund({ orderId: r.order_id, refundId: r.refund_id, amount: Number(r.amount), note: "Money taken out of the wallet", speed: REFUND_SPEED });
+      await db.rpc("charge_wallet_refund_result", { p_id: r.id, p_cf_refund_id: String(x.cf_refund_id), p_status: x.refund_status, p_arn: x.refund_arn ?? null, p_error: null });
+      refunds++;
+    } catch (e) {
+      // a refund with this id already exists: the webhook brings its state
+      const dup = e instanceof CashfreeError && e.status === 409;
+      await db.rpc("charge_wallet_refund_result", { p_id: r.id, p_cf_refund_id: null, p_status: dup ? "PENDING" : "failed", p_arn: null, p_error: dup ? null : errText(e) });
+      if (dup) refunds++;
+      else failed++;
+    }
+  }
+  // pay as you go: a wallet below zero is collected through the driver's mandate, for tomorrow (UPI AutoPay tells the payer first)
+  let collections = 0;
+  const w = collectWindow();
+  if (w.open) {
+    const { data: cd } = await db.rpc("charge_mandate_collect_due");
+    for (const c of (cd ?? []) as unknown as CollectDue[]) {
+      try {
+        const x = await subscriptionCharge(c.subscription_id, c.payment_id, Number(c.amount), w.date);
+        await db.rpc("charge_mandate_collect_result", { p_payment_id: c.payment_id, p_status: "raised", p_cf_payment_id: x.cf_payment_id ? String(x.cf_payment_id) : null, p_error: null });
+        collections++;
+      } catch (e) {
+        await db.rpc("charge_mandate_collect_result", { p_payment_id: c.payment_id, p_status: "failed", p_cf_payment_id: null, p_error: errText(e) });
+        failed++;
+      }
+    }
+  }
+  return { charges: Number(settled ?? 0), payouts, refunds, collections, failed };
 }

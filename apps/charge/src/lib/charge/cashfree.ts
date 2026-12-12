@@ -126,6 +126,96 @@ export function createRefund(r: { orderId: string; refundId: string; amount: num
 export const splitAfterPayment = (orderId: string, vendorId: string, amount: number) =>
   call<{ status?: string; message?: string }>("POST", `/easy-split/orders/${encodeURIComponent(orderId)}/split`, { split: [{ vendor_id: vendorId, amount }], disable_split: true });
 
+/** A UUID made from a text (the same text gives the same UUID): Cashfree's idempotency keys must be UUIDs. */
+export function uuidFrom(text: string): string {
+  const h = createHmac("sha256", "waytara-idempotency").update(text).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Easy Split: move money from WayTara's own (merchant) balance to a site's vendor balance, paid out with the vendor's next settlement
+ *  (POST /easy-split/vendors/{id}/transfer, transfer_type ADJUSTMENT). Cashfree's minimum is ₹10, so the settle job adds a site's shares up
+ *  first. `key` names the shares it pays (a retry with the same key is not paid twice). */
+export const vendorTransfer = (vendorId: string, key: string, amount: number, remark: string) =>
+  call<{ settlement_id?: number | string; balances?: Record<string, unknown> }>(
+    "POST",
+    `/easy-split/vendors/${encodeURIComponent(vendorId)}/transfer`,
+    { transfer_from: "MERCHANT", transfer_type: "ADJUSTMENT", transfer_amount: amount, remark: remark.slice(0, 100), tags: { key: key.slice(0, 100) } },
+    uuidFrom(`transfer:${key}`),
+  );
+
+/** UPI apps for one order (Order Pay, channel "link"): links that open Google Pay, PhonePe, Paytm, BHIM or any UPI app straight away.
+ *  Needs "S2S payments" switched on for the merchant account by Cashfree; the app falls back to Cashfree's checkout page when it is not. */
+export const orderUpiLinks = (paymentSessionId: string) =>
+  call<{ cf_payment_id?: string | number; data?: { url?: string | null; payload?: Record<string, string> | null } }>("POST", "/orders/sessions", {
+    payment_session_id: paymentSessionId,
+    payment_method: { upi: { channel: "link" } },
+  });
+
+/** The same order as a UPI QR code (for a computer): a PNG data URL. */
+export const orderUpiQr = (paymentSessionId: string) =>
+  call<{ data?: { payload?: { qrcode?: string } | null } }>("POST", "/orders/sessions", {
+    payment_session_id: paymentSessionId,
+    payment_method: { upi: { channel: "qrcode" } },
+  });
+
+export interface CfSubscription {
+  cf_subscription_id: string | number;
+  subscription_id: string;
+  subscription_status: string;
+  subscription_session_id?: string;
+}
+
+/** Pay as you go: an ON_DEMAND UPI AutoPay mandate up to `maxAmount` a debit, for 10 years. ₹1 is taken to approve it and refunded. */
+export const createSubscription = (o: { subscriptionId: string; name: string; email: string; phone: string; maxAmount: number; returnUrl: string; notifyUrl: string }) =>
+  call<CfSubscription>(
+    "POST",
+    "/subscriptions",
+    {
+      subscription_id: o.subscriptionId,
+      customer_details: { customer_name: o.name.slice(0, 100), customer_email: o.email, customer_phone: o.phone.replace(/^\+91/, "") },
+      plan_details: { plan_name: "WayTara pay as you go", plan_type: "ON_DEMAND", plan_currency: "INR", plan_max_amount: o.maxAmount, plan_note: "EV charging used beyond the wallet" },
+      authorization_details: { authorization_amount: 1, authorization_amount_refund: true, payment_methods: ["upi"] },
+      subscription_meta: { return_url: o.returnUrl, notification_channel: ["SMS", "EMAIL"] },
+      subscription_expiry_time: new Date(Date.now() + 10 * 365 * 86_400_000).toISOString(),
+      subscription_tags: { psp_note: "WayTara EV charging" },
+    },
+    uuidFrom(`subscription:${o.subscriptionId}`),
+  );
+
+export const getSubscription = (subscriptionId: string) => call<CfSubscription>("GET", `/subscriptions/${encodeURIComponent(subscriptionId)}`);
+
+/** Approving the mandate: UPI app links (data.payload.upiIntentData) or a page to open (data.url). */
+export const subscriptionAuth = (subscriptionId: string, sessionId: string, paymentId: string) =>
+  call<{
+    payment_status?: string;
+    data?: { url?: string | null; payload?: { upiIntentData?: { androidAuthAppLinks?: Record<string, string>; iosAuthAppLinks?: Record<string, string> } } | null };
+  }>(
+    "POST",
+    "/subscriptions/pay",
+    { subscription_id: subscriptionId, subscription_session_id: sessionId, payment_id: paymentId, payment_type: "AUTH", payment_method: { upi: { channel: "link" } } },
+    uuidFrom(`auth:${paymentId}`),
+  );
+
+/** Collect `amount` through an active mandate on `date` (YYYY-MM-DD, IST; UPI AutoPay notifies the payer before the debit). */
+export const subscriptionCharge = (subscriptionId: string, paymentId: string, amount: number, date: string) =>
+  call<{ cf_payment_id?: string | number; payment_status?: string }>(
+    "POST",
+    "/subscriptions/pay",
+    {
+      subscription_id: subscriptionId,
+      payment_id: paymentId,
+      payment_type: "CHARGE",
+      payment_amount: amount,
+      payment_schedule_date: `${date}T10:00:00+05:30`,
+      payment_remarks: "WayTara EV charging",
+    },
+    uuidFrom(`charge:${paymentId}`),
+  );
+
+/** Cancel a mandate (Manage Subscription API; the request shape is to be checked against Cashfree's docs before going live). */
+export const cancelSubscription = (subscriptionId: string) =>
+  call<CfSubscription>("POST", `/subscriptions/${encodeURIComponent(subscriptionId)}/manage`, { subscription_id: subscriptionId, action: "CANCEL" });
+
 /** A payment method as one word and its non-secret details (UPI handle, card network and last digits, bank). */
 export function methodOf(pm: CfPayment["payment_method"] | undefined): { method: string | null; detail: { [k: string]: Json } | null } {
   if (!pm || typeof pm !== "object") return { method: null, detail: null };

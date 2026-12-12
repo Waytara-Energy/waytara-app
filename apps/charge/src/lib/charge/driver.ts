@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
 import { chargersNow } from "@/lib/hub";
 import type { ChargerAvailability } from "@/lib/ev";
+import { sampleChargeView, sampleFind, sampleRpc, sampleScenario, sampleToken, tokenScenario } from "./sample";
 
 // The driver's side on the server (charge.waytaraenergy.com): their sign-in cookie (90 days, made after the phone OTP), the database's charge_*
 // functions (service role: a driver has no WayTara account) and what a charger page shows.
@@ -11,9 +12,30 @@ const COOKIE = "wt_driver";
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,128}$/;
 const base = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
 
-export const driverDb = () => createServiceRoleClient();
+/** The service-role client. Sample data: a call made with a sample token is answered by lib/charge/sample.ts and never reaches the database. */
+export const driverDb = () => {
+  const db = createServiceRoleClient();
+  return new Proxy(db, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target) as unknown;
+      if (prop === "rpc") {
+        const rpc = (v as (...a: unknown[]) => unknown).bind(target);
+        return (fn: string, args?: Record<string, unknown>, opts?: unknown) => (tokenScenario(args?.p_token) ? sampleRpc(fn, args ?? {}) : rpc(fn, args, opts));
+      }
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
+};
 
+/** The signed-in driver's token. Sample data on: a sample token instead (none for "Visitor"). */
 export async function driverToken(): Promise<string | null> {
+  const sample = await sampleScenario();
+  if (sample) return sample === "visitor" ? null : sampleToken(sample);
+  return realDriverToken();
+}
+
+/** The real sign-in, whatever the sample data says (to check who may switch it on). */
+export async function realDriverToken(): Promise<string | null> {
   const t = (await cookies()).get(COOKIE)?.value ?? null;
   return t && TOKEN_RE.test(t) ? t : null;
 }
@@ -43,9 +65,73 @@ export interface ChargeUse {
   left_stay?: number | null;
 }
 
+/** A driver's rupee wallet. available = balance - held (+ the pay-as-you-go room once a UPI AutoPay mandate is active). */
+export interface Wallet {
+  balance: number;
+  /** held for charges running or about to start */
+  held: number;
+  postpaid_on: boolean;
+  postpaid_limit: number;
+  mandate: "pending" | "active" | "paused" | "cancelled" | "failed" | null;
+  postpaid_room: number;
+  available: number;
+  /** real money (false: test money until wallets are switched on) */
+  live: boolean | null;
+}
+
+/** What a family member may still charge on the owner's account (left: null = no limit). */
+export interface FamilyUse {
+  left: number | null;
+  extra_left: number;
+  in_hours: boolean;
+  used_today: number;
+  used_week: number;
+  used_month: number;
+  used_total: number;
+  extra_used: number;
+  /** extra ₹ the owner added that is left (used from the owner's wallet once the limits and extra kWh are used) */
+  extra_rupees_left?: number;
+  extra_rupees_used?: number;
+  today_allowance: number | null;
+}
+
+export interface FamilyMember {
+  id: string;
+  phone: string;
+  name: string | null;
+  daily_kwh: number | null;
+  weekly_kwh: number | null;
+  monthly_kwh: number | null;
+  total_kwh: number | null;
+  hours_from: string | null;
+  hours_to: string | null;
+  carry_forward: boolean;
+  extra_kwh: number;
+  extra_rupees?: number;
+  added_at: string;
+  signed_up: boolean;
+  use: FamilyUse;
+  /** rupees spent from the owner's wallet this month */
+  spent_month: number;
+  /** kWh per day, last 14 days */
+  days: { day: string; kwh: number }[];
+}
+
 export interface ChargeView {
-  driver: { id: string; phone: string };
-  charger: { id: string; label: string | null; site_id: string; site_name: string; public: boolean; price_per_kwh: number | null; free_kwh_day: number | null };
+  driver: { id: string; phone: string; name: string | null; after_limit: "stop" | "wallet" };
+  charger: {
+    id: string;
+    label: string | null;
+    site_id: string;
+    site_name: string;
+    latitude: number | null;
+    longitude: number | null;
+    public: boolean;
+    price_per_kwh: number | null;
+    free_kwh_day: number | null;
+    discount_pct: number | null;
+    offer: string | null;
+  };
   payments_on: boolean;
   /** the site is in test mode: choosing kWh / an amount starts without paying */
   test_mode: boolean;
@@ -65,8 +151,30 @@ export interface ChargeView {
   } | null;
   free: { kwh_day: number; left_today: number } | null;
   price_per_kwh: number | null;
-  open: { session_id: string; started_at: string; target_kwh: number | null; kwh: number | null; source: string; payment_id: string | null } | null;
+  open: {
+    session_id: string;
+    started_at: string;
+    target_kwh: number | null;
+    kwh: number | null;
+    source: string;
+    payment_id: string | null;
+    /** a charge from a wallet: its price and the money held for it */
+    price_per_kwh: number | null;
+    amount_held: number | null;
+  } | null;
   unused_payment: { id: string; kwh_bought: number; amount: number; paid_at: string } | null;
+  /** the driver's wallet (null = a wallet cannot be used at this charger) */
+  wallet: Wallet | null;
+  /** the driver is in someone's family: the owner's allowance at this charger and the owner's wallet, within the member's own limits */
+  family: {
+    owner_phone: string;
+    owner_name: string | null;
+    use: FamilyUse;
+    limits: { daily_kwh: number | null; weekly_kwh: number | null; monthly_kwh: number | null; total_kwh: number | null; hours_from: string | null; hours_to: string | null };
+    access: { status: "active" | "stopped"; daily_kwh: number | null; monthly_kwh: number | null; use: ChargeUse | null } | null;
+    wallet: Wallet | null;
+    price_per_kwh: number | null;
+  } | null;
   availability: ChargerAvailability;
   kw: number | null;
   /** kWh so far of the driver's running charge */
@@ -75,6 +183,7 @@ export interface ChargeView {
 
 /** What the charger page shows the signed-in driver. */
 export async function chargeView(token: string, equipment: string): Promise<{ ok: true; view: ChargeView } | { ok: false; message: string; signedOut: boolean; status: number }> {
+  if (tokenScenario(token)) return sampleChargeView(token, equipment);
   const { data, error } = await driverDb().rpc("charge_view", { p_token: token, p_equipment: equipment });
   if (error || !data) {
     const m = dbMessage(error, "This charger could not be read right now.");
@@ -98,22 +207,32 @@ export interface ChargeHistory {
     status: string;
     stop_reason: string | null;
     kwh: number | null;
-    source: "access" | "free" | "paid";
+    source: "access" | "free" | "paid" | "family" | "wallet";
     payment_id: string | null;
+    /** what the charge cost (a paid charge, or one from a wallet once settled) */
     amount_used: number | null;
     billing: "free" | "statement" | null;
     statement_price: number | null;
+    /** a charge from a wallet: its price, what was held, and when it was settled */
+    wallet_price: number | null;
+    amount_held: number | null;
+    kwh_held: number | null;
+    settled_at: string | null;
+    /** a family charge, or one from someone else's wallet: whose account it was on */
+    on_account_of: string | null;
   }[];
   payments: {
     id: string;
     order_id: string;
-    site: string;
+    /** charge: paid before one charge; topup: money into a wallet */
+    kind: "charge" | "topup";
+    site: string | null;
     charger: string | null;
     created_at: string;
     status: string;
     is_test: boolean;
-    price_per_kwh: number;
-    kwh_bought: number;
+    price_per_kwh: number | null;
+    kwh_bought: number | null;
     amount: number;
     payment_method: string | null;
     method_detail: Record<string, unknown> | null;
@@ -128,5 +247,137 @@ export interface ChargeHistory {
     refund_id: string | null;
     refund_at: string | null;
     refund_done_at: string | null;
+    /** a top-up into someone else's wallet (the family owner) */
+    for_phone: string | null;
   }[];
+}
+
+/** The signed-in driver's charges and payments, or null when the token no longer signs anyone in. */
+export async function driverHistory(token: string): Promise<ChargeHistory | null> {
+  const { data, error } = await driverDb().rpc("charge_history", { p_token: token });
+  return error || !data ? null : (data as unknown as ChargeHistory);
+}
+
+export interface ChargeAccount {
+  driver: { id: string; phone: string; name: string | null; after_limit: "stop" | "wallet"; since: string };
+  wallet: Wallet;
+  /** the family the driver is in, with the owner's wallet */
+  family: (FamilyMember & { owner_phone: string; owner_wallet: Wallet }) | null;
+  /** how many people the driver added */
+  members: number;
+  /** registered allowances at sites */
+  access: {
+    site_id: string;
+    site_name: string;
+    name: string | null;
+    status: "active" | "stopped";
+    daily_kwh: number | null;
+    monthly_kwh: number | null;
+    billing: "free" | "statement";
+    price_per_kwh: number | null;
+    after_limit: "stop" | "pay";
+    use: ChargeUse | null;
+  }[];
+  totals: { charges: number; kwh: number; month_charges: number; month_kwh: number };
+  spent: { total: number; month: number };
+}
+
+/** The Wallet, Limits and Profile screens: the driver's profile, wallet, family and registered allowances. */
+export async function driverAccount(token: string): Promise<ChargeAccount | null> {
+  const { data, error } = await driverDb().rpc("charge_account", { p_token: token });
+  return error || !data ? null : (data as unknown as ChargeAccount);
+}
+
+export interface WalletEntry {
+  id: string;
+  kind: "topup" | "charge" | "withdraw" | "adjust";
+  amount: number;
+  is_test: boolean;
+  note: string | null;
+  created_at: string;
+  /** a family member who topped up or charged */
+  by_phone: string | null;
+  order_id: string | null;
+  payment_method: string | null;
+  method_detail: Record<string, unknown> | null;
+  cf_payment_id: string | null;
+  bank_reference: string | null;
+  kwh_charged: number | null;
+  price_per_kwh: number | null;
+  session_id: string | null;
+  site: string | null;
+  charger: string | null;
+  withdraw_status: "pending" | "done" | "failed" | null;
+}
+
+export interface WalletHistory {
+  wallet: Wallet;
+  entries: WalletEntry[];
+  holds: { pass_id: string; amount_held: number; kwh_held: number; charger: string | null; created_at: string }[];
+}
+
+export async function driverWallet(token: string): Promise<WalletHistory | null> {
+  const { data, error } = await driverDb().rpc("charge_wallet_history", { p_token: token, p_limit: 100 });
+  return error || !data ? null : (data as unknown as WalletHistory);
+}
+
+export interface FamilyList {
+  phone: string;
+  max: number;
+  members: FamilyMember[];
+  member_of: (FamilyMember & { owner_phone: string; owner_name: string | null }) | null;
+}
+
+export async function driverFamily(token: string): Promise<FamilyList | null> {
+  const { data, error } = await driverDb().rpc("charge_family_list", { p_token: token });
+  return error || !data ? null : (data as unknown as FamilyList);
+}
+
+export interface FoundCharger {
+  id: string;
+  label: string;
+  site_id: string;
+  site_name: string;
+  latitude: number | null;
+  longitude: number | null;
+  address: string | null;
+  rated_kw: number | null;
+  price_per_kwh: number | null;
+  discount_pct: number | null;
+  offer: string | null;
+  free_kwh_day: number | null;
+  /** the price after the discount */
+  price_now: number | null;
+  busy: boolean;
+  distance_km: number | null;
+}
+
+/** Public chargers nearest a point first (no point: by site name), matching a search. Signed out too. */
+export async function findChargers(lat: number | null, lng: number | null, q: string | null, limit = 50): Promise<FoundCharger[] | null> {
+  if (await sampleScenario()) return sampleFind(lat, lng, q, limit);
+  const { data, error } = await driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: limit });
+  return error ? null : ((data ?? []) as unknown as FoundCharger[]);
+}
+
+/** The driver's settings, their own limits (a budget on charges from their wallet) with what is used, pay as you go and the wallet. */
+export interface Profile {
+  driver: { id: string; phone: string; name: string | null; email: string | null; since: string; after_limit: "stop" | "wallet"; postpaid_on: boolean; postpaid_limit: number };
+  limits: { daily_kwh: number | null; weekly_kwh: number | null; monthly_kwh: number | null; total_kwh: number | null; total_from: string; use_overall: boolean };
+  used: { today: number; week: number; month: number; total: number };
+  resets: { day: string; week: string; month: string };
+  mandate: { status: "pending" | "active" | "paused" | "cancelled" | "failed"; max_amount: number; created_at: string; subscription_id: string | null } | null;
+  collections: { payment_id: string; amount: number; status: string; created_at: string }[];
+  wallet: Wallet;
+}
+
+export async function driverProfile(token: string): Promise<Profile | null> {
+  return (await readProfile(token)).profile;
+}
+
+/** The profile, or why it could not be read (signedOut only when the sign-in itself is no longer valid). */
+export async function readProfile(token: string): Promise<{ profile: Profile | null; message: string; signedOut: boolean }> {
+  const { data, error } = await driverDb().rpc("charge_profile", { p_token: token });
+  if (!error && data) return { profile: data as unknown as Profile, message: "", signedOut: false };
+  if (error) console.error("charge_profile", error.code, error.message);
+  return { profile: null, ...dbMessage(error, "Your profile could not be read right now.") };
 }
