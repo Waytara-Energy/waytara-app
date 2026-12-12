@@ -67,6 +67,9 @@ export interface FamilyUse {
   used_month: number;
   used_total: number;
   extra_used: number;
+  /** extra ₹ the owner added that is left (used from the owner's wallet once the limits and extra kWh are used) */
+  extra_rupees_left?: number;
+  extra_rupees_used?: number;
   today_allowance: number | null;
 }
 
@@ -82,6 +85,7 @@ export interface FamilyMember {
   hours_to: string | null;
   carry_forward: boolean;
   extra_kwh: number;
+  extra_rupees?: number;
   added_at: string;
   signed_up: boolean;
   use: FamilyUse;

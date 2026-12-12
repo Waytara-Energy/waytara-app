@@ -241,14 +241,22 @@ export function ChargeScreen({
   // extra kWh the owner added; only in the member's hours
   const fam = v.family ?? null;
   const memberLimit = fam ? fam.use.left : null;
-  const memberLeft = memberLimit !== null && memberLimit <= 0.05 && fam ? fam.use.extra_left : memberLimit;
+  const limitsDone = memberLimit !== null && memberLimit <= 0.05;
+  const memberLeft = limitsDone && fam ? fam.use.extra_left : memberLimit;
   const memberOk = fam !== null && fam.use.in_hours && (memberLeft === null || memberLeft > 0.05);
+  // extra ₹ from the owner (after the limits and extra kWh): only from the owner's wallet, the kWh it buys at the price here
+  const rupeeKwh =
+    fam && limitsDone && fam.use.extra_left <= 0.05 && (fam.use.extra_rupees_left ?? 0) >= 1 && fam.price_per_kwh
+      ? Math.floor(((fam.use.extra_rupees_left ?? 0) / fam.price_per_kwh) * 1000) / 1000
+      : null;
+  const walletLeft = rupeeKwh !== null ? rupeeKwh : memberLeft;
+  const walletMemberOk = rupeeKwh !== null ? fam !== null && fam.use.in_hours && rupeeKwh >= 0.5 : memberOk;
   const famAccessLeft = fam?.access?.use ? minLeft(fam.access.use.left_today, fam.access.use.left_month) : null;
   const familyUsable = fam !== null && fam.access !== null && fam.access.status === "active" && memberOk && (famAccessLeft === null || famAccessLeft > 0.05);
   // kWh a wallet covers at the price here (a family member pays the owner's price)
   const covers = (w: { available: number } | null, p: number | null) => (w && p ? Math.floor((w.available / p) * 1000) / 1000 : null);
   const walletKwh = covers(v.wallet, v.price_per_kwh);
-  const famWalletKwh = fam && memberOk ? minLeft(covers(fam.wallet, fam.price_per_kwh), memberLeft) : null;
+  const famWalletKwh = fam && walletMemberOk ? minLeft(covers(fam.wallet, fam.price_per_kwh), walletLeft) : null;
   const familyWalletUsable = famWalletKwh !== null && famWalletKwh >= 0.5;
   const walletUsable = walletKwh !== null && walletKwh >= 0.5;
 
@@ -415,7 +423,7 @@ export function ChargeScreen({
             <Users className="mx-auto size-7 text-emerald-500" />
             <p className="mt-2 text-lg font-semibold">{kwhText(famWalletKwh)} you can use</p>
             <p className="mt-1 text-sm text-zinc-500">
-              From {phoneText(fam.owner_phone)}&apos;s wallet at {rupeeText(fam.price_per_kwh ?? 0)}/kWh{memberLeft !== null ? ", within your limit" : ""}. Only the kWh you charge are taken.
+              From {phoneText(fam.owner_phone)}&apos;s wallet at {rupeeText(fam.price_per_kwh ?? 0)}/kWh{rupeeKwh !== null ? `, from the ${rupeeText(fam.use.extra_rupees_left ?? 0)} extra they added` : memberLeft !== null ? ", within your limit" : ""}. Only the kWh you charge are taken.
             </p>
           </Card>
         ) : mode === "free" && v.free ? (

@@ -26,14 +26,14 @@ export const usedPct = (used: number, total: number) => (total > 0 ? Math.min(10
 
 const resetText = (iso: string) => new Date(iso).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
-export function PctBar({ label, used, total, reset }: { label: string; used: number; total: number; reset?: string | null }) {
+export function PctBar({ label, used, total, reset, unit = kwhText }: { label: string; used: number; total: number; reset?: string | null; unit?: (n: number) => string }) {
   const pct = usedPct(used, total);
   return (
     <div>
       <div className="flex items-baseline justify-between text-sm">
         <span className="font-medium">{label}</span>
         <span className="tabular-nums text-zinc-500">
-          <b className={cn("font-semibold", pct >= 90 ? "text-amber-600" : "text-zinc-900 dark:text-zinc-100")}>{pct}%</b> · {kwhText(used)} of {kwhText(total)}
+          <b className={cn("font-semibold", pct >= 90 ? "text-amber-600" : "text-zinc-900 dark:text-zinc-100")}>{pct}%</b> · {unit(used)} of {unit(total)}
         </span>
       </div>
       <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">

@@ -43,7 +43,7 @@ export function FamilyScreen({ initial }: { initial: FamilyList }) {
   const router = useRouter();
   const [f, setF] = React.useState(initial);
   const [form, setForm] = React.useState<Form | null>(null);
-  const [extra, setExtra] = React.useState<{ id: string; kwh: string } | null>(null);
+  const [extra, setExtra] = React.useState<{ id: string; kwh: string; unit: "kwh" | "rs" } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -188,8 +188,25 @@ export function FamilyScreen({ initial }: { initial: FamilyList }) {
                 <MemberLimits m={m} />
                 {extra?.id === m.id ? (
                   <div className="mt-3 flex items-center gap-2">
-                    <input autoFocus inputMode="decimal" value={extra.kwh} onChange={(e) => setExtra({ id: m.id, kwh: e.target.value.replace(/[^\d.]/g, "") })} placeholder="kWh" className="h-10 min-w-0 flex-1 rounded-xl bg-zinc-100 px-3 text-[15px] outline-none dark:bg-zinc-800" />
-                    <button type="button" disabled={busy || !(Number(extra.kwh) > 0)} onClick={() => void post({ extra: m.id, kwh: Number(extra.kwh) }, `${kwhText(Number(extra.kwh))} extra added.`).then((ok) => ok && setExtra(null))} className="h-10 rounded-xl bg-zinc-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900">
+                    <div className="flex h-10 shrink-0 rounded-xl bg-zinc-100 p-1 text-sm dark:bg-zinc-800">
+                      {(["kwh", "rs"] as const).map((u) => (
+                        <button key={u} type="button" onClick={() => setExtra({ ...extra, unit: u })} className={cn("rounded-lg px-2.5 font-medium", extra.unit === u ? "bg-white shadow-sm dark:bg-zinc-700" : "text-zinc-500")}>
+                          {u === "kwh" ? "kWh" : "₹"}
+                        </button>
+                      ))}
+                    </div>
+                    <input autoFocus inputMode="decimal" value={extra.kwh} onChange={(e) => setExtra({ ...extra, kwh: e.target.value.replace(/[^\d.]/g, "") })} placeholder={extra.unit === "rs" ? "₹" : "kWh"} className="h-10 min-w-0 flex-1 rounded-xl bg-zinc-100 px-3 text-[15px] outline-none dark:bg-zinc-800" />
+                    <button
+                      type="button"
+                      disabled={busy || !(Number(extra.kwh) > 0)}
+                      onClick={() =>
+                        void (extra.unit === "rs"
+                          ? post({ extra: m.id, rupees: Number(extra.kwh) }, `${rupeeText(Number(extra.kwh))} extra added.`)
+                          : post({ extra: m.id, kwh: Number(extra.kwh) }, `${kwhText(Number(extra.kwh))} extra added.`)
+                        ).then((ok) => ok && setExtra(null))
+                      }
+                      className="h-10 rounded-xl bg-zinc-900 px-4 text-sm font-medium text-white disabled:opacity-50 dark:bg-white dark:text-zinc-900"
+                    >
                       Add
                     </button>
                     <button type="button" aria-label="Close" onClick={() => setExtra(null)} className="inline-flex size-10 items-center justify-center">
@@ -197,8 +214,8 @@ export function FamilyScreen({ initial }: { initial: FamilyList }) {
                     </button>
                   </div>
                 ) : (
-                  <button type="button" onClick={() => setExtra({ id: m.id, kwh: "" })} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-emerald-600">
-                    <Plus className="size-3.5" /> Extra kWh
+                  <button type="button" onClick={() => setExtra({ id: m.id, kwh: "", unit: "kwh" })} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-emerald-600">
+                    <Plus className="size-3.5" /> Extra kWh or ₹
                   </button>
                 )}
               </Card>
@@ -273,6 +290,7 @@ function MemberLimits({ m }: { m: FamilyMember }) {
       {m.monthly_kwh !== null ? <PctBar label="This month" used={m.use.used_month} total={m.monthly_kwh} /> : null}
       {m.total_kwh !== null ? <PctBar label="Overall" used={m.use.used_total} total={m.total_kwh} /> : null}
       {m.extra_kwh > 0 ? <PctBar label="Extra kWh" used={m.use.extra_used} total={m.extra_kwh} /> : null}
+      {(m.extra_rupees ?? 0) > 0 ? <PctBar label="Extra ₹" used={m.use.extra_rupees_used ?? 0} total={m.extra_rupees ?? 0} unit={rupeeText} /> : null}
       {none ? <p className="text-sm text-zinc-500">No limit.</p> : null}
       {m.hours_from && m.hours_to ? (
         <p className="flex items-center gap-1.5 text-xs text-zinc-500">
