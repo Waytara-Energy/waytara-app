@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
 import { chargersNow } from "@/lib/hub";
 import type { ChargerAvailability } from "@/lib/ev";
+import { sampleChargeView, sampleFind, sampleRpc, sampleScenario, sampleToken, tokenScenario } from "./sample";
 
 // The driver's side on the server (charge.waytaraenergy.com): their sign-in cookie (90 days, made after the phone OTP), the database's charge_*
 // functions (service role: a driver has no WayTara account) and what a charger page shows.
@@ -11,9 +12,30 @@ const COOKIE = "wt_driver";
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,128}$/;
 const base = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/" };
 
-export const driverDb = () => createServiceRoleClient();
+/** The service-role client. Sample data: a call made with a sample token is answered by lib/charge/sample.ts and never reaches the database. */
+export const driverDb = () => {
+  const db = createServiceRoleClient();
+  return new Proxy(db, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target) as unknown;
+      if (prop === "rpc") {
+        const rpc = (v as (...a: unknown[]) => unknown).bind(target);
+        return (fn: string, args?: Record<string, unknown>, opts?: unknown) => (tokenScenario(args?.p_token) ? sampleRpc(fn, args ?? {}) : rpc(fn, args, opts));
+      }
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
+};
 
+/** The signed-in driver's token. Sample data on: a sample token instead (none for "Visitor"). */
 export async function driverToken(): Promise<string | null> {
+  const sample = await sampleScenario();
+  if (sample) return sample === "visitor" ? null : sampleToken(sample);
+  return realDriverToken();
+}
+
+/** The real sign-in, whatever the sample data says (to check who may switch it on). */
+export async function realDriverToken(): Promise<string | null> {
   const t = (await cookies()).get(COOKIE)?.value ?? null;
   return t && TOKEN_RE.test(t) ? t : null;
 }
@@ -161,6 +183,7 @@ export interface ChargeView {
 
 /** What the charger page shows the signed-in driver. */
 export async function chargeView(token: string, equipment: string): Promise<{ ok: true; view: ChargeView } | { ok: false; message: string; signedOut: boolean; status: number }> {
+  if (tokenScenario(token)) return sampleChargeView(token, equipment);
   const { data, error } = await driverDb().rpc("charge_view", { p_token: token, p_equipment: equipment });
   if (error || !data) {
     const m = dbMessage(error, "This charger could not be read right now.");
@@ -331,6 +354,7 @@ export interface FoundCharger {
 
 /** Public chargers nearest a point first (no point: by site name), matching a search. Signed out too. */
 export async function findChargers(lat: number | null, lng: number | null, q: string | null, limit = 50): Promise<FoundCharger[] | null> {
+  if (await sampleScenario()) return sampleFind(lat, lng, q, limit);
   const { data, error } = await driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: limit });
   return error ? null : ((data ?? []) as unknown as FoundCharger[]);
 }

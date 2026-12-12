@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hubGuestCommand, isUuid } from "@/lib/hub";
 import { dbMessage, driverDb, driverToken } from "@/lib/charge/driver";
+import { tokenScenario } from "@/lib/charge/sample";
 
 // Start a charge: with the driver's registered allowance, their free allowance at this charger, a payment they made, their wallet (or the
 // family owner's: from_owner; kwh = how much, capped at what the wallet covers), or the family owner's registered allowance. The database picks
@@ -36,6 +37,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: m.message, signedOut: m.signedOut }, { status: m.signedOut ? 401 : 409 });
   }
   const begun = data as unknown as { token: string; pass_id: string; kwh: number | null; price_per_kwh: number | null };
+  // sample data: the charge is simulated, the charger is never told
+  if (tokenScenario(token)) return NextResponse.json({ ok: true, queued: false, target_kwh: begun.kwh, price_per_kwh: begun.price_per_kwh });
   const r = await hubGuestCommand(b.equipment, "remote-start", begun.token);
   if (!r.ok) {
     if (b.source === "wallet" || b.source === "family") await driverDb().rpc("charge_begin_undo", { p_token: token, p_pass: begun.pass_id });

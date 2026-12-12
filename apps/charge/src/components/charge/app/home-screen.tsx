@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Clock3, LocateFixed, MapPin, Search, Settings, Wallet as WalletIcon, Zap } from "lucide-react";
+import { SampleButton } from "./sample-control";
+import type { Scenario } from "@/lib/charge/sample-scenarios";
 import { kwhText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
 import type { SiteBoard } from "@/lib/charge/board-types";
@@ -33,7 +35,8 @@ export interface HomeData {
 
 const icon = "inline-flex size-10 items-center justify-center rounded-full bg-white/95 text-zinc-800 shadow-md ring-1 ring-black/5 backdrop-blur dark:bg-zinc-900/95 dark:text-zinc-100";
 
-export function HomeScreen({ data }: { data: HomeData | null }) {
+/** sample: undefined = no sample-data button; null = the button, sample data off; a scenario = on */
+export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null; sample?: Scenario | null; sampleOpen?: boolean }) {
   const router = useRouter();
   const { me, denied } = useMyPosition();
   const [found, setFound] = React.useState<FoundCharger[] | null>(null);
@@ -96,6 +99,7 @@ export function HomeScreen({ data }: { data: HomeData | null }) {
           <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{data ? phoneText(data.phone) : "WayTara Charge"}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {sample !== undefined ? <SampleButton scenario={sample} className={icon} startOpen={sampleOpen} /> : null}
           {data?.wallet ? (
             <Link href="/wallet" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/95 px-3 text-sm font-semibold shadow-md ring-1 ring-black/5 backdrop-blur dark:bg-zinc-900/95">
               <WalletIcon className="size-4 text-emerald-500" />

@@ -2,6 +2,7 @@ import "server-only";
 import { chargersNow } from "@/lib/hub";
 import { driverDb, type ChargeHistory } from "./driver";
 import { minutesLeft, type BoardCharger, type SiteBoard } from "./board-types";
+import { isSampleSite, sampleBoard, sampleBoards, sampleChargerSite, sampleScenario, tokenScenario } from "./sample";
 
 // A site's chargers for the driver app (docs/CHARGE_APP_V4.md): the database's charge_site_board (names, rated kW, price, what a signed-in
 // driver may use, what a running charge needs for its time left) plus each charger's live state from its unit (Available / plugged / in use /
@@ -30,6 +31,7 @@ interface RawBoard {
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
 export async function siteBoard(siteId: string, token: string | null): Promise<SiteBoard | null> {
+  if (isSampleSite(siteId) && (tokenScenario(token) || (await sampleScenario()))) return sampleBoard(siteId, token);
   const { data, error } = await driverDb().rpc("charge_site_board", { p_site: siteId, p_token: token ?? undefined });
   if (error || !data) return null;
   const b = data as unknown as RawBoard;
@@ -70,6 +72,8 @@ export async function siteBoard(siteId: string, token: string | null): Promise<S
 
 /** The site a charger belongs to (only an EV charger customers can see). */
 export async function chargerSite(equipment: string): Promise<string | null> {
+  const sample = sampleChargerSite(equipment);
+  if (sample && (await sampleScenario())) return sample;
   const { data } = await driverDb()
     .from("equipment")
     .select("site_id, device_type:equipment_inventory!inner(category)")
@@ -82,6 +86,7 @@ export async function chargerSite(equipment: string): Promise<string | null> {
 
 /** The sites a signed-in driver uses (where they charged, newest first; sites they opened lately; where their number is registered), with boards. */
 export async function driverBoards(token: string, recent: string[] = [], max = 4): Promise<{ phone: string; boards: SiteBoard[]; history: ChargeHistory } | null> {
+  if (tokenScenario(token)) return sampleBoards(token, max);
   const db = driverDb();
   const { data, error } = await db.rpc("charge_history", { p_token: token });
   if (error || !data) return null;
