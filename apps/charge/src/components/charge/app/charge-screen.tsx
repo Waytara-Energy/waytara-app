@@ -104,7 +104,14 @@ export function ChargeScreen({
   React.useEffect(() => {
     if (!view) return;
     if (view.open) {
-      const price = view.open.source === "paid" ? view.price_per_kwh : view.open.source === "access" && view.access?.billing === "statement" ? view.access.price_per_kwh : null;
+      const price =
+        view.open.source === "paid"
+          ? view.price_per_kwh
+          : view.open.source === "wallet"
+            ? view.open.price_per_kwh
+            : view.open.source === "access" && view.access?.billing === "statement"
+              ? view.access.price_per_kwh
+              : null;
       lastOpen.current = { kwh: view.kwh_now ?? 0, price };
     } else if (lastOpen.current) {
       const l = lastOpen.current;
@@ -279,7 +286,8 @@ export function ChargeScreen({
 
   if (v.open) {
     const source = v.open.source;
-    const billPrice = source === "paid" ? price : source === "access" && a?.billing === "statement" ? a.price_per_kwh : null;
+    const billPrice =
+      source === "paid" ? price : source === "wallet" ? v.open.price_per_kwh : source === "access" && a?.billing === "statement" ? a.price_per_kwh : null;
     return (
       <Screen>
         <TopBar back={backTo} />
@@ -299,6 +307,7 @@ export function ChargeScreen({
             price: billPrice,
             paid: source === "paid" && v.open.target_kwh !== null && price !== null ? Math.round(v.open.target_kwh * price * 100) / 100 : null,
             test: v.test_mode,
+            held: source === "wallet" ? v.open.amount_held : null,
           }}
         />
       </Screen>

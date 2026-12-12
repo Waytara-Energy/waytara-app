@@ -20,6 +20,8 @@ export interface LiveFigures {
   price: number | null;
   /** a paid charge: what was paid */
   paid: number | null;
+  /** a charge from a wallet: the money held for it (only what is charged is taken; the rest stays in the wallet) */
+  held?: number | null;
   test: boolean;
 }
 
@@ -56,6 +58,11 @@ export function LiveSession({ f, now, onStop, stopping }: { f: LiveFigures; now:
           <span className="text-zinc-500">{what}</span>
           <span className="font-medium tabular-nums">{cost !== null ? rupeeText(cost) : "Free"}</span>
         </div>
+        {f.held != null && f.held > 0 ? (
+          <p className="mt-2 text-xs text-zinc-500">
+            {rupeeText(f.held)} set aside in the wallet for this charge. Only what you charge is taken; the rest stays in your wallet.
+          </p>
+        ) : null}
         {f.paid !== null ? (
           <p className="mt-2 text-xs text-zinc-500">
             {f.test

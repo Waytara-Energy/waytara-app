@@ -40,6 +40,14 @@ export function HomeScreen({ data }: { data: HomeData | null }) {
   const [place, setPlace] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<string | null>(null);
   const [signIn, setSignIn] = React.useState(false);
+  const [raise, setRaise] = React.useState(0);
+  const [after, setAfter] = React.useState<string | null>(null);
+  // signed out: tapping a charger or the wallet brings up the phone sign-in (the sheet rises); after it, the charger opens
+  const askSignIn = React.useCallback((then: string | null) => {
+    setSignIn(true);
+    setAfter(then);
+    setRaise((n) => n + 1);
+  }, []);
   const [sheetPx, setSheetPx] = React.useState(300);
   const [range, setRange] = React.useState<"all" | "month">("all");
 
@@ -72,7 +80,10 @@ export function HomeScreen({ data }: { data: HomeData | null }) {
 
   return (
     <div className="relative h-dvh overflow-hidden bg-zinc-200 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-50">
-      <MapView pins={pins} me={me} selected={selected} onPin={(id) => setSelected(id)} padBottom={sheetPx} />
+      <MapView pins={pins} me={me} selected={selected} onPin={(id) => {
+          setSelected(id);
+          if (!data) askSignIn(`/charger/${id}`);
+        }} padBottom={sheetPx} />
 
       {/* the top bar over the map */}
       <header className="absolute inset-x-0 top-0 z-10 mx-auto flex max-w-md items-start justify-between gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
@@ -91,8 +102,8 @@ export function HomeScreen({ data }: { data: HomeData | null }) {
               {rupeeText(data.wallet.available)}
             </Link>
           ) : !data ? (
-            <button type="button" onClick={() => setSignIn(true)} className="inline-flex h-10 items-center rounded-full bg-zinc-900 px-4 text-sm font-medium text-white shadow-md dark:bg-white dark:text-zinc-900">
-              Sign in
+            <button type="button" onClick={() => askSignIn(null)} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-sm font-medium text-white shadow-md dark:bg-white dark:text-zinc-900">
+              <WalletIcon className="size-4" /> Sign in
             </button>
           ) : null}
           <Link href="/search" aria-label="Search chargers" className={icon}>
@@ -106,10 +117,16 @@ export function HomeScreen({ data }: { data: HomeData | null }) {
         </div>
       </header>
 
-      <BottomSheet start={0} onHeight={onSheet}>
+      <BottomSheet start={0} onHeight={onSheet} raise={raise}>
         {signIn && !data ? (
           <div className="pb-4">
-            <SignInDock onDone={() => router.refresh()} title="Sign in with your phone" />
+            <SignInDock
+              onDone={() => {
+                if (after) router.push(after);
+                else router.refresh();
+              }}
+              title={after ? "Sign in to charge here" : "Sign in with your phone"}
+            />
           </div>
         ) : null}
 
@@ -142,7 +159,7 @@ export function HomeScreen({ data }: { data: HomeData | null }) {
           ) : list.length === 0 ? (
             <Card className="py-6 text-center text-sm text-zinc-500">No public chargers found yet. Scan the QR on a charger to start.</Card>
           ) : (
-            list.slice(0, 12).map((c) => <FoundRow key={c.id} c={c} href={`/charger/${c.id}`} active={c.id === selected} />)
+            list.slice(0, 12).map((c) => <FoundRow key={c.id} c={c} href={`/charger/${c.id}`} active={c.id === selected} onOpen={data ? undefined : () => askSignIn(`/charger/${c.id}`)} />)
           )}
         </div>
 

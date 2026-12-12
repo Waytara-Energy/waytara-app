@@ -14,11 +14,19 @@ import { cn } from "@/lib/utils";
 export const priceLine = (c: FoundCharger) =>
   c.price_now !== null ? `${rupeeText(c.price_now)}/kWh` : c.free_kwh_day !== null ? `${c.free_kwh_day} kWh free a day` : "Registered numbers";
 
-export function FoundRow({ c, href, active }: { c: FoundCharger; href: string; active?: boolean }) {
+export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: string; active?: boolean; onOpen?: () => void }) {
   const discounted = c.discount_pct !== null && c.discount_pct > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
   return (
     <Link
       href={href}
+      onClick={
+        onOpen
+          ? (e) => {
+              e.preventDefault();
+              onOpen();
+            }
+          : undefined
+      }
       className={cn("flex items-center gap-3 rounded-3xl bg-white p-3 transition active:scale-[0.99] dark:bg-zinc-900", active && "ring-2 ring-emerald-500")}
     >
       <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl", c.busy ? "bg-amber-50 text-amber-600 dark:bg-amber-950/50" : "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400")}>

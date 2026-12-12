@@ -8,8 +8,14 @@ import { cn } from "@/lib/utils";
 
 const HEIGHTS = [0.36, 0.62, 0.92];
 
-export function BottomSheet({ children, start = 0, onHeight }: { children: React.ReactNode; start?: 0 | 1 | 2; onHeight?: (px: number) => void }) {
+export function BottomSheet({ children, start = 0, onHeight, raise = 0 }: { children: React.ReactNode; start?: 0 | 1 | 2; onHeight?: (px: number) => void; raise?: number }) {
   const [snap, setSnap] = React.useState<number>(start);
+  // raise: a counter; each time it goes up the sheet rises to at least the middle height (e.g. to show the sign-in)
+  const [raised, setRaised] = React.useState(raise);
+  if (raise !== raised) {
+    setRaised(raise);
+    setSnap((s) => Math.max(s, 1));
+  }
   const [drag, setDrag] = React.useState<number | null>(null);
   const from = React.useRef<{ y: number; h: number } | null>(null);
   const [vh, setVh] = React.useState(800);
