@@ -51,6 +51,8 @@ export function MapView({
   const markers = React.useRef<import("maplibre-gl").Marker[]>([]);
   const meMarker = React.useRef<import("maplibre-gl").Marker | null>(null);
   const fitted = React.useRef(false);
+  const fittedMe = React.useRef<{ lat: number; lng: number } | null>(null);
+  const focusOn = React.useRef(false);
   const [ready, setReady] = React.useState(false);
   const { resolvedTheme } = useTheme();
   const theme: MapTheme = resolvedTheme === "dark" ? "dark" : "light";
@@ -124,9 +126,11 @@ export function MapView({
       });
       return new lib.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(m);
     });
-    // the first time there are pins: show them (and the driver) all
-    if (!fitted.current && !center && (pins.length > 0 || me)) {
+    // the first time there are pins: show them (and the driver) all; again when the driver's position moved more than 300 m
+    const moved = !!me && fitted.current && !focusOn.current && (!fittedMe.current || metres(fittedMe.current, me) > 300);
+    if ((!fitted.current || moved) && !center && (pins.length > 0 || me)) {
       fitted.current = true;
+      fittedMe.current = me;
       const pts = [...pins.slice(0, 8).map((p) => [p.lng, p.lat] as [number, number]), ...(me ? [[me.lng, me.lat] as [number, number]] : [])];
       if (pts.length === 1) m.jumpTo({ center: pts[0], zoom: 14 });
       else if (pts.length > 1) {
@@ -143,6 +147,7 @@ export function MapView({
   const fKey = focus?.key;
   React.useEffect(() => {
     const m = map.current;
+    focusOn.current = fLat !== undefined;
     if (!ready || !m || fLat === undefined || fLng === undefined) return;
     fitted.current = true;
     m.easeTo({ center: [fLng, fLat], zoom: Math.max(m.getZoom(), 14), padding: { top: padTop, bottom: padBottom + 20, left: 0, right: 0 }, duration: 700 });
@@ -197,32 +202,61 @@ function drawRoute(m: import("maplibre-gl").Map | null, lib: typeof import("mapl
 export function useMyPosition(): { me: { lat: number; lng: number } | null; denied: boolean; retry: () => Promise<boolean> } {
   const [me, setMe] = React.useState<{ lat: number; lng: number } | null>(null);
   const [denied, setDenied] = React.useState(false);
+  const watch = React.useRef<number | null>(null);
+  const best = React.useRef<{ lat: number; lng: number; acc: number } | null>(null);
+  // The first answer can be a rough one (Wi-Fi or the network, often a few km off); the position is then watched with GPS for up to 30 s
+  // and taken again whenever it is more precise and has moved more than 30 m. A cached position is never used.
   const ask = React.useCallback(
-    (fresh: boolean) =>
+    () =>
       new Promise<boolean>((done) => {
         if (!("geolocation" in navigator)) {
           setDenied(true);
           return done(false);
         }
-        navigator.geolocation.getCurrentPosition(
+        if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
+        let answered = false;
+        const id = navigator.geolocation.watchPosition(
           (p) => {
-            setMe({ lat: p.coords.latitude, lng: p.coords.longitude });
+            const next = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 9999 };
+            const was = best.current;
+            if (!was || next.acc < was.acc || metres(was, next) > Math.max(30, next.acc)) {
+              best.current = next;
+              if (!was || metres(was, next) > 30) setMe({ lat: next.lat, lng: next.lng });
+            }
             setDenied(false);
-            done(true);
+            if (!answered) {
+              answered = true;
+              done(true);
+            }
+            if (next.acc <= 25) navigator.geolocation.clearWatch(id);
           },
           () => {
-            setDenied(true);
-            done(false);
+            if (!best.current) setDenied(true);
+            if (!answered) {
+              answered = true;
+              done(!!best.current);
+            }
           },
-          { enableHighAccuracy: fresh, maximumAge: fresh ? 0 : 300_000, timeout: 10_000 },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
         );
+        watch.current = id;
+        setTimeout(() => navigator.geolocation.clearWatch(id), 30_000);
       }),
     [],
   );
   React.useEffect(() => {
-    const t = setTimeout(() => void ask(false), 0);
-    return () => clearTimeout(t);
+    const t = setTimeout(() => void ask(), 0);
+    return () => {
+      clearTimeout(t);
+      if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
+    };
   }, [ask]);
-  const retry = React.useCallback(() => ask(true), [ask]);
-  return { me, denied, retry };
+  return { me, denied, retry: ask };
+}
+
+/** Metres between two points (close enough for "has it moved"). */
+function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const x = (b.lng - a.lng) * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+  const y = b.lat - a.lat;
+  return Math.sqrt(x * x + y * y) * 111_320;
 }

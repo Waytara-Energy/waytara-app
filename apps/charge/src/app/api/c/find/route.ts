@@ -13,10 +13,10 @@ export async function GET(req: NextRequest) {
   const lat = num("lat", -90, 90);
   const lng = num("lng", -180, 180);
   const q = (sp.get("q") ?? "").trim().slice(0, 60) || null;
-  const list = await findChargers(lat !== null && lng !== null ? lat : null, lat !== null && lng !== null ? lng : null, q, 50);
+  const list = await findChargers(lat !== null && lng !== null ? lat : null, lat !== null && lng !== null ? lng : null, q, 100);
   if (!list) return NextResponse.json({ error: "Chargers could not be found right now." }, { status: 502 });
   // the state of the nearest ones (available, in use, out of service) for the map and the cards
-  const ask = list.slice(0, 30).filter((c) => !c.availability);
+  const ask = list.slice(0, 60).filter((c) => !c.availability);
   if (ask.length) {
     const now = await chargersNow(ask.map((c) => c.id), null).catch(() => null);
     for (const c of ask) c.availability = now?.get(c.id)?.availability;

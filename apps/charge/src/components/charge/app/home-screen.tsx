@@ -31,8 +31,8 @@ export interface HomeData {
   spent: { total: number; month: number } | null;
 }
 
-const RADIUS_KM = 10;
-const RANK = { free: 0, busy: 1, off: 2 } as const;
+// out-of-service chargers go last
+const RANK = { free: 0, busy: 0, off: 1 } as const;
 const glass = "inline-flex size-10 items-center justify-center rounded-full bg-white/20 text-white ring-1 ring-white/30 backdrop-blur transition active:scale-95";
 const FILTERS = [
   { id: "free", text: "Available now", test: (c: FoundCharger) => cardState(c) === "free" },
@@ -42,7 +42,14 @@ const FILTERS = [
 ] as const;
 type FilterId = (typeof FILTERS)[number]["id"] | "favs";
 const roundBtn = "inline-flex size-12 items-center justify-center rounded-full bg-white text-zinc-800 shadow-[0_8px_24px_-10px_rgba(0,0,0,0.4)] ring-1 ring-black/5 transition active:scale-95 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-white/10";
-const slot = "w-full shrink-0 snap-center rounded-[32px] bg-white p-5 text-sm text-zinc-500 shadow-lg dark:bg-zinc-900";
+const slot = "w-full shrink-0 snap-center rounded-[32px] bg-white p-6 text-[15px] text-zinc-500 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.35)] ring-1 ring-black/5 dark:bg-zinc-900 dark:text-zinc-400 dark:ring-white/10";
+
+/** km between two points */
+function kmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
 
 /** sample: undefined = no sample-data button; null = the button, sample data off; a scenario = on */
 export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null; sample?: Scenario | null; sampleOpen?: boolean }) {
@@ -81,26 +88,43 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
       .catch(() => {});
   }, [me]);
 
-  // available first, then favourites, then nearest
-  const order = React.useCallback(
-    (a: FoundCharger, b: FoundCharger) => RANK[cardState(a)] - RANK[cardState(b)] || Number(favs.has(b.id)) - Number(favs.has(a.id)) || (a.distance_km ?? 0) - (b.distance_km ?? 0),
-    [favs],
-  );
-
-  // the chargers within 10 km; none that close: the nearest five (far); a search: every match
-  const nearby = React.useMemo(() => {
-    const all = found ?? [];
-    if (!me) return { list: [...all].sort(order), far: false };
-    const within = all.filter((c) => c.distance_km !== null && c.distance_km <= RADIUS_KM).sort(order);
-    if (within.length) return { list: within, far: false };
-    return { list: [...all].sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0)).slice(0, 5), far: true };
-  }, [found, me, order]);
   const words = q.trim().toLowerCase();
+  // a place typed in the search ("Adyar"): the chargers are listed nearest to it
+  const [area, setArea] = React.useState<{ q: string; lat: number; lng: number } | null>(null);
+  React.useEffect(() => {
+    if (words.length < 3) return;
+    const t = setTimeout(() => {
+      void fetch(`/api/c/area?q=${encodeURIComponent(words)}${me ? `&lat=${me.lat}&lng=${me.lng}` : ""}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { place: { lat: number; lng: number } | null } | null) => setArea(j?.place ? { q: words, lat: j.place.lat, lng: j.place.lng } : null))
+        .catch(() => {});
+    }, 450);
+    return () => clearTimeout(t);
+  }, [words, me]);
+  const from = words && area?.q === words ? area : null;
+
+  // Every public charger: working ones before out-of-service ones, then nearest (to the place searched, else the driver; within ~500 m
+  // counts as as near), then the fastest; no position at all: the fastest first.
   const shown = React.useMemo(() => {
-    const base = words ? (found ?? []).filter((c) => `${c.site_name} ${c.label} ${c.address ?? ""}`.toLowerCase().includes(words)) : nearby.list;
+    const away = (c: FoundCharger) =>
+      from && c.latitude !== null && c.longitude !== null ? kmBetween(from, { lat: c.latitude, lng: c.longitude }) : (c.distance_km ?? null);
+    const text = (c: FoundCharger) => `${c.site_name} ${c.label} ${c.address ?? ""}`.toLowerCase().includes(words);
     const tests = filters.map((f) => (f === "favs" ? (c: FoundCharger) => favs.has(c.id) : FILTERS.find((x) => x.id === f)!.test));
-    return base.filter((c) => tests.every((t) => t(c))).sort(order);
-  }, [words, found, nearby, order, filters, favs]);
+    return (found ?? [])
+      .filter((c) => !words || text(c) || !!from)
+      .filter((c) => tests.every((t) => t(c)))
+      .map((c) => ({ c, km: away(c), hit: words ? text(c) : false }))
+      .sort(
+        (a, b) =>
+          // a name that matches comes before chargers that are only near the place
+          Number(b.hit) - Number(a.hit) ||
+          RANK[cardState(a.c)] - RANK[cardState(b.c)] ||
+          (a.km !== null && b.km !== null ? Math.round(a.km * 2) - Math.round(b.km * 2) : 0) ||
+          (b.c.rated_kw ?? 0) - (a.c.rated_kw ?? 0) ||
+          (a.km ?? 0) - (b.km ?? 0),
+      )
+      .map((x) => x.c);
+  }, [found, words, from, filters, favs]);
 
   const pins: Pin[] = React.useMemo(
     () =>
@@ -351,16 +375,7 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-zinc-600 shadow-sm backdrop-blur dark:bg-zinc-900/90 dark:text-zinc-300">
-                  {found === null
-                    ? "Finding chargers…"
-                    : !me
-                      ? `${shown.length} charger${shown.length === 1 ? "" : "s"}`
-                      : nearby.far
-                        ? `Nearest chargers · none within ${RADIUS_KM} km`
-                        : `${shown.length} charger${shown.length === 1 ? "" : "s"} within ${RADIUS_KM} km`}
-                </span>
+              <div className="flex items-center justify-end gap-2">
                 <span className="flex shrink-0 gap-2">
                   <button type="button" onClick={toMe} aria-label="Show where I am" className={roundBtn}>
                     <Navigation className="size-5" />
@@ -380,21 +395,31 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
             className="mx-auto flex max-w-md snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {found === null ? (
-              <div className={slot}>Looking for chargers near you…</div>
+              <div className={slot}>
+                <p className="text-[22px] font-semibold leading-tight tracking-tight text-zinc-900 dark:text-zinc-100">Finding chargers</p>
+                <p className="mt-1.5">Looking for WayTara chargers near you…</p>
+              </div>
             ) : shown.length === 0 ? (
               words || filters.length ? (
                 <div className={slot}>
-                  <p className="font-semibold text-zinc-900 dark:text-zinc-100">{words ? `No chargers match “${q.trim()}”` : "No chargers match these filters"}</p>
-                  <p className="mt-1">Try another name or area, or fewer filters.</p>
-                  <button type="button" onClick={closeSearch} className="mt-3 h-10 rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
+                  <p className="text-[22px] font-semibold leading-tight tracking-tight text-zinc-900 dark:text-zinc-100">No chargers found</p>
+                  <p className="mt-1.5 leading-snug">{words && filters.length ? `Nothing near “${q.trim()}” with these filters` : words ? `Nothing matches “${q.trim()}”` : "Nothing matches these filters"}. Try another name or area, or fewer filters.</p>
+                  <button
+                    type="button"
+                    onClick={closeSearch}
+                    className="mt-6 inline-flex h-14 w-full items-center justify-center rounded-2xl bg-zinc-900 text-base font-semibold text-white transition active:scale-[0.99] dark:bg-white dark:text-zinc-900"
+                  >
                     Clear the search
                   </button>
                 </div>
               ) : (
-                <div className={slot}>No public chargers yet. Scan the QR on a charger to start.</div>
+                <div className={slot}>
+                  <p className="text-[22px] font-semibold leading-tight tracking-tight text-zinc-900 dark:text-zinc-100">No chargers yet</p>
+                  <p className="mt-1.5">No public chargers are listed yet. Scan the QR on a charger to start.</p>
+                </div>
               )
             ) : (
-              shown.slice(0, 15).map((c) => (
+              shown.slice(0, 30).map((c) => (
                 <ChargerCard
                   key={c.id}
                   c={c}
