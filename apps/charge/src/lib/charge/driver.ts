@@ -350,6 +350,14 @@ export interface FoundCharger {
   price_now: number | null;
   busy: boolean;
   distance_km: number | null;
+  /** the charger's state now (added by /api/c/find for the nearest ones): free, a car plugged in, in use, yours, out of service */
+  availability?: ChargerAvailability;
+  /** the site's power set-up (sites.power_package, added by /api/c/find), e.g. solar_battery_inverter_ev or ev_charger_only */
+  power?: string | null;
+  /** drivers' ratings of the site; none yet: null (ratings are not collected yet, only sample data has them) */
+  rating?: { avg: number; count: number } | null;
+  /** in use: about how many minutes until the charge running there is done (its kWh asked for at the power now); unknown: null */
+  free_in_min?: number | null;
 }
 
 /** Public chargers nearest a point first (no point: by site name), matching a search. Signed out too. */

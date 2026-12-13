@@ -48,8 +48,17 @@ export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: s
           </span>
         ) : null}
       </span>
-      <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium", c.busy ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300")}>
-        {c.busy ? "In use" : "Free"}
+      <span
+        className={cn(
+          "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium",
+          c.availability === "offline"
+            ? "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+            : c.busy || c.availability === "in_use"
+              ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+              : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
+        )}
+      >
+        {c.availability === "offline" ? "Out of service" : c.busy || c.availability === "in_use" ? "In use" : "Available"}
       </span>
       <ChevronRight className="size-4 shrink-0 text-zinc-300 dark:text-zinc-600" />
     </Link>

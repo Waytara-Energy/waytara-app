@@ -27,6 +27,8 @@ export function MapView({
   selected,
   onPin,
   padBottom = 0,
+  padTop = 150,
+  focus,
   className,
 }: {
   pins: MapPin[];
@@ -37,6 +39,10 @@ export function MapView({
   onPin?: (id: string) => void;
   /** space at the bottom hidden by a sheet, so fitted pins stay in view */
   padBottom?: number;
+  /** space at the top hidden by the header */
+  padTop?: number;
+  /** a point the map glides to (the charger card in the middle of the carousel, or the driver); a new key glides again to the same point */
+  focus?: { lat: number; lng: number; key?: number } | null;
   className?: string;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
@@ -45,6 +51,8 @@ export function MapView({
   const markers = React.useRef<import("maplibre-gl").Marker[]>([]);
   const meMarker = React.useRef<import("maplibre-gl").Marker | null>(null);
   const fitted = React.useRef(false);
+  const fittedMe = React.useRef<{ lat: number; lng: number } | null>(null);
+  const focusOn = React.useRef(false);
   const [ready, setReady] = React.useState(false);
   const { resolvedTheme } = useTheme();
   const theme: MapTheme = resolvedTheme === "dark" ? "dark" : "light";
@@ -74,7 +82,13 @@ export function MapView({
         pitchWithRotate: false,
       });
       map.current.touchZoomRotate.disableRotation();
-      map.current.on("load", () => setReady(true));
+      map.current.on("load", () => {
+        // the map's credits ("i") start closed on a phone, so they do not sit open behind the cards
+        const attrib = box.current?.querySelector(".maplibregl-ctrl-attrib");
+        attrib?.classList.remove("maplibregl-compact-show");
+        attrib?.removeAttribute("open");
+        setReady(true);
+      });
     })();
     return () => {
       cancelled = true;
@@ -112,18 +126,32 @@ export function MapView({
       });
       return new lib.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(m);
     });
-    // the first time there are pins: show them (and the driver) all
-    if (!fitted.current && !center && (pins.length > 0 || me)) {
+    // the first time there are pins: show them (and the driver) all; again when the driver's position moved more than 300 m
+    const moved = !!me && fitted.current && !focusOn.current && (!fittedMe.current || metres(fittedMe.current, me) > 300);
+    if ((!fitted.current || moved) && !center && (pins.length > 0 || me)) {
       fitted.current = true;
+      fittedMe.current = me;
       const pts = [...pins.slice(0, 8).map((p) => [p.lng, p.lat] as [number, number]), ...(me ? [[me.lng, me.lat] as [number, number]] : [])];
       if (pts.length === 1) m.jumpTo({ center: pts[0], zoom: 14 });
       else if (pts.length > 1) {
         const b = new lib.LngLatBounds(pts[0], pts[0]);
         for (const p of pts) b.extend(p);
-        m.fitBounds(b, { padding: { top: 110, left: 40, right: 40, bottom: padBottom + 30 }, maxZoom: 15, duration: 0 });
+        m.fitBounds(b, { padding: { top: padTop, left: 40, right: 40, bottom: padBottom + 30 }, maxZoom: 15, duration: 0 });
       }
     }
-  }, [pins, ready, selected, me, center, padBottom]);
+  }, [pins, ready, selected, me, center, padBottom, padTop]);
+
+  // the charger chosen in the carousel: the map glides to it, between the header and the cards
+  const fLat = focus?.lat;
+  const fLng = focus?.lng;
+  const fKey = focus?.key;
+  React.useEffect(() => {
+    const m = map.current;
+    focusOn.current = fLat !== undefined;
+    if (!ready || !m || fLat === undefined || fLng === undefined) return;
+    fitted.current = true;
+    m.easeTo({ center: [fLng, fLat], zoom: Math.max(m.getZoom(), 14), padding: { top: padTop, bottom: padBottom + 20, left: 0, right: 0 }, duration: 700 });
+  }, [fLat, fLng, fKey, ready, padTop, padBottom]);
 
   // the driver's dot
   React.useEffect(() => {
@@ -170,19 +198,65 @@ function drawRoute(m: import("maplibre-gl").Map | null, lib: typeof import("mapl
 }
 
 /** The driver's position, asked once (null until known or when refused). */
-export function useMyPosition(): { me: { lat: number; lng: number } | null; denied: boolean } {
+/** The driver's position; denied when it is off or refused. retry asks again (blocked: false, the browser's settings have to allow it). */
+export function useMyPosition(): { me: { lat: number; lng: number } | null; denied: boolean; retry: () => Promise<boolean> } {
   const [me, setMe] = React.useState<{ lat: number; lng: number } | null>(null);
   const [denied, setDenied] = React.useState(false);
+  const watch = React.useRef<number | null>(null);
+  const best = React.useRef<{ lat: number; lng: number; acc: number } | null>(null);
+  // The first answer can be a rough one (Wi-Fi or the network, often a few km off); the position is then watched with GPS for up to 30 s
+  // and taken again whenever it is more precise and has moved more than 30 m. A cached position is never used.
+  const ask = React.useCallback(
+    () =>
+      new Promise<boolean>((done) => {
+        if (!("geolocation" in navigator)) {
+          setDenied(true);
+          return done(false);
+        }
+        if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
+        let answered = false;
+        const id = navigator.geolocation.watchPosition(
+          (p) => {
+            const next = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy || 9999 };
+            const was = best.current;
+            if (!was || next.acc < was.acc || metres(was, next) > Math.max(30, next.acc)) {
+              best.current = next;
+              if (!was || metres(was, next) > 30) setMe({ lat: next.lat, lng: next.lng });
+            }
+            setDenied(false);
+            if (!answered) {
+              answered = true;
+              done(true);
+            }
+            if (next.acc <= 25) navigator.geolocation.clearWatch(id);
+          },
+          () => {
+            if (!best.current) setDenied(true);
+            if (!answered) {
+              answered = true;
+              done(!!best.current);
+            }
+          },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
+        );
+        watch.current = id;
+        setTimeout(() => navigator.geolocation.clearWatch(id), 30_000);
+      }),
+    [],
+  );
   React.useEffect(() => {
-    if (!("geolocation" in navigator)) {
-      const t = setTimeout(() => setDenied(true), 0);
-      return () => clearTimeout(t);
-    }
-    navigator.geolocation.getCurrentPosition(
-      (p) => setMe({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => setDenied(true),
-      { enableHighAccuracy: false, maximumAge: 300_000, timeout: 10_000 },
-    );
-  }, []);
-  return { me, denied };
+    const t = setTimeout(() => void ask(), 0);
+    return () => {
+      clearTimeout(t);
+      if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
+    };
+  }, [ask]);
+  return { me, denied, retry: ask };
+}
+
+/** Metres between two points (close enough for "has it moved"). */
+function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const x = (b.lng - a.lng) * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+  const y = b.lat - a.lat;
+  return Math.sqrt(x * x + y * y) * 111_320;
 }
