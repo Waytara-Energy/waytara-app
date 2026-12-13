@@ -33,7 +33,7 @@ export interface HomeData {
 const RADIUS_KM = 10;
 const RANK = { free: 0, busy: 1, off: 2 } as const;
 const glass = "inline-flex size-10 items-center justify-center rounded-full bg-white/20 text-white ring-1 ring-white/30 backdrop-blur transition active:scale-95";
-const slot = "w-[86%] max-w-[340px] shrink-0 snap-center rounded-[28px] bg-white p-5 text-sm text-zinc-500 shadow-lg dark:bg-zinc-900";
+const slot = "w-full shrink-0 snap-center rounded-[32px] bg-white p-5 text-sm text-zinc-500 shadow-lg dark:bg-zinc-900";
 
 /** sample: undefined = no sample-data button; null = the button, sample data off; a scenario = on */
 export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null; sample?: Scenario | null; sampleOpen?: boolean }) {
@@ -294,7 +294,7 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
           <div
             ref={cards}
             onScroll={onCardsScroll}
-            className="mx-auto flex max-w-md snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-[7%] pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="mx-auto flex max-w-md snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-4 pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {found === null ? (
               <div className={slot}>Looking for chargers near you…</div>
