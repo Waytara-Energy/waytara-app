@@ -13,7 +13,7 @@ import type { ChargeHistory, FoundCharger, Wallet } from "@/lib/charge/driver";
 import { phoneText } from "@/lib/charge/phone";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "./bottom-sheet";
-import { FoundRow, fetchFound } from "./found-row";
+import { fetchFound } from "./found-row";
 import { ChargerCard, cardState } from "./charger-card";
 import { distanceText } from "@/lib/charge/route";
 import { chargeCost } from "./history-model";
@@ -49,7 +49,6 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
   // signed out: "Charge here" on a card remembers the charger, which opens after the sign-in
   const [after, setAfter] = React.useState<string | null>(null);
   const [sheetPx, setSheetPx] = React.useState(300);
-  const [typing, setTyping] = React.useState(false);
   const dock = React.useRef<HTMLDivElement>(null);
   const cards = React.useRef<HTMLDivElement>(null);
   const bottom = React.useRef<HTMLDivElement>(null);
@@ -115,11 +114,7 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
       if (best) setSelected(best.id);
     }, 120);
   }, []);
-  const chargeAt = (c: FoundCharger) => {
-    setSelected(c.id);
-    setAfter(`/charger/${c.id}`);
-    dock.current?.querySelector<HTMLInputElement>("input")?.focus();
-  };
+
   const onSheet = React.useCallback((px: number) => setSheetPx(px), []);
 
   const charging = data?.boards.flatMap((b) => b.chargers).find((c) => c.running?.mine) ?? null;
@@ -146,18 +141,20 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
         selected={selected}
         onPin={(id) => {
           setSelected(id);
-          if (!data) showCard(id);
+          if (data) showCard(id);
+          else setAfter(`/charger/${id}`);
         }}
         padBottom={data ? sheetPx : bottomPx}
       />
 
       {/* the top bar: the theme colour fading into the map, the brand and the buttons, the place without a card */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-emerald-500 from-40% via-emerald-500/70 via-70% to-emerald-500/0 pb-12 pt-[max(0.75rem,env(safe-area-inset-top))] text-white dark:from-emerald-700 dark:via-emerald-700/70 dark:to-emerald-700/0">
+      <header className={`pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-emerald-500 from-40% via-emerald-500/70 via-70% to-emerald-500/0 ${data ? "pb-12" : "pb-8"} pt-[max(0.75rem,env(safe-area-inset-top))] text-white dark:from-emerald-700 dark:via-emerald-700/70 dark:to-emerald-700/0`}>
         <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-4">
-          <span className="flex items-center gap-1.5">
+          <span className="flex min-w-0 items-center gap-1.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/logo.png" alt="WayTara" className="h-[22px] w-auto brightness-0 invert" />
-            <span className="text-base font-semibold tracking-tight">Charge</span>
+            {/* signed in the buttons need the room on a narrow phone */}
+            <span className={cn("text-base font-semibold tracking-tight", data && "hidden min-[400px]:inline")}>Charge</span>
           </span>
           <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
             {sample !== undefined ? <SampleButton scenario={sample} className={glass} startOpen={sampleOpen} /> : null}
@@ -177,6 +174,7 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
             ) : null}
           </div>
         </div>
+        {data ? (
         <div className="mx-auto mt-3 max-w-md px-4">
           <p className="flex items-center gap-1.5 text-[19px] font-semibold leading-tight drop-shadow-sm">
             <MapPin className="size-[18px] shrink-0" />
@@ -192,30 +190,21 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
             ) : null}
           </p>
         </div>
+        ) : null}
       </header>
 
       {!data ? (
-        <div ref={bottom} className="absolute inset-x-0 bottom-0 z-10 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          {/* the chargers around, swiped sideways (hidden while typing, for the keyboard) */}
-          {typing ? null : (
-            <div ref={cards} onScroll={onCardsScroll} className="mx-auto flex max-w-md snap-x snap-mandatory gap-3 overflow-x-auto px-[7%] pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {found === null ? (
-                <div className="w-[86%] max-w-[340px] shrink-0 snap-center rounded-[28px] bg-white p-5 text-sm text-zinc-500 shadow-lg dark:bg-zinc-900">Looking for chargers near you…</div>
-              ) : nearby.list.length === 0 ? (
-                <div className="w-[86%] max-w-[340px] shrink-0 snap-center rounded-[28px] bg-white p-5 text-sm text-zinc-500 shadow-lg dark:bg-zinc-900">No public chargers yet. Scan the QR on a charger to start.</div>
-              ) : (
-                nearby.list.slice(0, 12).map((c) => <ChargerCard key={c.id} c={c} active={c.id === selected} onSelect={() => setSelected(c.id)} onCharge={() => chargeAt(c)} />)
-              )}
-            </div>
-          )}
-          <div ref={dock} className="mx-auto max-w-md px-3" onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}>
+        <div ref={bottom} className="absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div ref={dock} className="mx-auto max-w-md">
             <SignInDock
-              className="shadow-[0_12px_32px_-12px_rgba(0,0,0,0.3)] ring-1 ring-black/5 dark:ring-white/10"
+              variant="page"
+              className="shadow-[0_16px_40px_-16px_rgba(0,0,0,0.35)] ring-1 ring-black/5 dark:ring-white/10"
               onDone={() => {
                 if (after) router.push(after);
                 else router.refresh();
               }}
-              title={afterCharger ? `Sign in to charge at ${afterCharger.site_name}` : "Sign in to charge"}
+              title="Sign in"
+              note={afterCharger ? `To charge at ${afterCharger.site_name}. We send a code by SMS.` : "Enter your mobile number. We send a code by SMS."}
             />
           </div>
         </div>
@@ -235,25 +224,28 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
           </Link>
         ) : null}
 
-        {data ? <Totals data={data} range={range} onRange={setRange} /> : null}
-
-        <div className="mt-4 flex items-center justify-between px-1">
-          <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">{me ? "Chargers near you" : "Chargers"}</h2>
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">{!me ? "Chargers" : nearby.far ? "Nearest chargers" : `Chargers within ${RADIUS_KM} km`}</h2>
           {denied ? (
             <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
               <LocateFixed className="size-3" /> Location off
             </span>
           ) : null}
         </div>
-        <div className="mt-2 space-y-2">
+        {/* swiped sideways; a pin tapped brings its card to the middle, the card in the middle is the pin shown */}
+        <div ref={cards} onScroll={onCardsScroll} className="-mx-4 mt-2 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {found === null ? (
-            <Card className="py-6 text-center text-sm text-zinc-500">Looking for chargers…</Card>
+            <Card className="w-full shrink-0 py-6 text-center text-sm text-zinc-500">Looking for chargers…</Card>
           ) : list.length === 0 ? (
-            <Card className="py-6 text-center text-sm text-zinc-500">No public chargers found yet. Scan the QR on a charger to start.</Card>
+            <Card className="w-full shrink-0 py-6 text-center text-sm text-zinc-500">No public chargers found yet. Scan the QR on a charger to start.</Card>
           ) : (
-            list.slice(0, 12).map((c) => <FoundRow key={c.id} c={c} href={`/charger/${c.id}`} active={c.id === selected} />)
+            nearby.list.slice(0, 12).map((c) => (
+              <ChargerCard key={c.id} c={c} active={c.id === selected} onSelect={() => router.push(`/charger/${c.id}`)} onCharge={() => router.push(`/c/${c.id}`)} />
+            ))
           )}
         </div>
+
+        {data ? <Totals data={data} range={range} onRange={setRange} /> : null}
 
         {data && data.history.charges.length > 0 ? (
           <>
