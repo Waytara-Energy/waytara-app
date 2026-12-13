@@ -120,7 +120,7 @@ export function MapView({
       else if (pts.length > 1) {
         const b = new lib.LngLatBounds(pts[0], pts[0]);
         for (const p of pts) b.extend(p);
-        m.fitBounds(b, { padding: { top: 110, left: 40, right: 40, bottom: padBottom + 30 }, maxZoom: 15, duration: 0 });
+        m.fitBounds(b, { padding: { top: 150, left: 40, right: 40, bottom: padBottom + 30 }, maxZoom: 15, duration: 0 });
       }
     }
   }, [pins, ready, selected, me, center, padBottom]);

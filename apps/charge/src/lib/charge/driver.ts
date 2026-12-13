@@ -350,6 +350,8 @@ export interface FoundCharger {
   price_now: number | null;
   busy: boolean;
   distance_km: number | null;
+  /** the charger's state now (added by /api/c/find for the nearest ones): free, a car plugged in, in use, yours, out of service */
+  availability?: ChargerAvailability;
 }
 
 /** Public chargers nearest a point first (no point: by site name), matching a search. Signed out too. */

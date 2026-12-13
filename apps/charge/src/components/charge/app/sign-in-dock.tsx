@@ -9,12 +9,13 @@ import { firebaseOn, usePhoneOtp } from "./use-phone-otp";
 // The sign-in at the bottom of the QR screen: the phone number with a round send button; once the code is sent the dock alone slides left to
 // the 6-digit code, which signs in by itself when the last digit is typed (or when the phone fills it in from the SMS).
 
-export function SignInDock({ onDone, title = "Sign in to charge" }: { onDone: () => void; title?: string }) {
+export function SignInDock({ onDone, title = "Sign in to charge", className }: { onDone: () => void; title?: string; className?: string }) {
   const holder = React.useRef<HTMLDivElement>(null);
   const otp = usePhoneOtp(onDone, holder);
   const [code, setCode] = React.useState("");
   const codeRef = React.useRef<HTMLInputElement>(null);
   const [resendIn, setResendIn] = React.useState(0);
+  const [codeFocus, setCodeFocus] = React.useState(false);
 
   React.useEffect(() => {
     if (otp.step !== "code") return;
@@ -43,7 +44,7 @@ export function SignInDock({ onDone, title = "Sign in to charge" }: { onDone: ()
 
   const onCodeStep = otp.step === "code";
   return (
-    <div className="shrink-0 overflow-hidden rounded-[28px] bg-white dark:bg-zinc-900">
+    <div className={cn("shrink-0 overflow-hidden rounded-[28px] bg-white dark:bg-zinc-900", className)}>
       <div className={cn("flex w-[200%] transition-transform duration-300 ease-out", onCodeStep && "-translate-x-1/2")}>
         {/* the phone number */}
         <form onSubmit={send} className="w-1/2 p-4" aria-hidden={onCodeStep} inert={onCodeStep}>
@@ -58,6 +59,8 @@ export function SignInDock({ onDone, title = "Sign in to charge" }: { onDone: ()
                 placeholder="Mobile number"
                 aria-label="Mobile number"
                 value={otp.phone}
+                readOnly={otp.busy}
+                maxLength={16}
                 onChange={(e) => otp.setPhone(e.target.value)}
                 className="h-full min-w-0 flex-1 bg-transparent text-[17px] tracking-wide outline-none placeholder:text-zinc-400"
               />
@@ -74,6 +77,20 @@ export function SignInDock({ onDone, title = "Sign in to charge" }: { onDone: ()
           {!onCodeStep && otp.error ? (
             <p className="mt-2 px-1 text-sm text-red-600" role="alert">
               {otp.error}
+            </p>
+          ) : null}
+          {firebaseOn ? (
+            // Google's floating reCAPTCHA badge is hidden (globals.css), so its notice is shown here as Google asks
+            <p className="mt-2 px-1 text-[10px] leading-snug text-zinc-400">
+              Protected by reCAPTCHA: Google&apos;s{" "}
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="underline">
+                Privacy Policy
+              </a>{" "}
+              and{" "}
+              <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer" className="underline">
+                Terms
+              </a>{" "}
+              apply.
             </p>
           ) : null}
         </form>
@@ -106,21 +123,27 @@ export function SignInDock({ onDone, title = "Sign in to charge" }: { onDone: ()
               maxLength={6}
               value={code}
               onChange={(e) => onCode(e.target.value)}
+              onFocus={() => setCodeFocus(true)}
+              onBlur={() => setCodeFocus(false)}
               disabled={otp.busy}
-              className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+              // the phone's own cursor would sit at the left of the first box: hidden, the boxes draw their own
+              className="absolute inset-0 z-10 h-full w-full cursor-text select-none bg-transparent text-base text-transparent caret-transparent opacity-0 outline-none"
             />
             <span className="grid grid-cols-6 gap-2" aria-hidden>
-              {Array.from({ length: 6 }, (_, i) => (
-                <span
-                  key={i}
-                  className={cn(
-                    "flex h-14 items-center justify-center rounded-2xl bg-zinc-100 text-xl font-semibold tabular-nums dark:bg-zinc-800",
-                    i === code.length && !otp.busy && "ring-2 ring-zinc-900 dark:ring-white",
-                  )}
-                >
-                  {code[i] ?? ""}
-                </span>
-              ))}
+              {Array.from({ length: 6 }, (_, i) => {
+                const here = i === code.length && !otp.busy;
+                return (
+                  <span
+                    key={i}
+                    className={cn(
+                      "flex h-14 items-center justify-center rounded-2xl bg-zinc-100 text-xl font-semibold tabular-nums transition dark:bg-zinc-800",
+                      here && codeFocus && "bg-white ring-2 ring-zinc-900 dark:bg-zinc-900 dark:ring-white",
+                    )}
+                  >
+                    {code[i] ?? (here && codeFocus ? <span className="h-6 w-0.5 animate-pulse rounded-full bg-zinc-900 dark:bg-white" /> : "")}
+                  </span>
+                );
+              })}
             </span>
           </label>
           <div className="mt-2 flex min-h-5 items-center justify-between px-1 text-xs">

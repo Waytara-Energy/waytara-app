@@ -701,6 +701,7 @@ export function sampleFind(lat: number | null, lng: number | null, q: string | n
       free_kwh_day: c.free,
       price_now: priceNow(c),
       busy: c.availability === "in_use",
+      availability: c.availability,
       distance_km: lat !== null && lng !== null ? r2(km(lat, lng, c.lat, c.lng)) : null,
     }))
     .sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0) || a.site_name.localeCompare(b.site_name))
