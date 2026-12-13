@@ -3,28 +3,23 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Clock3, LocateFixed, MapPin, Search, Settings, Wallet as WalletIcon, Zap } from "lucide-react";
+import { History, LocateFixed, MapPin, Search, Settings, SlidersHorizontal, Wallet as WalletIcon, X, Zap } from "lucide-react";
 import { SampleButton } from "./sample-control";
 import type { Scenario } from "@/lib/charge/sample-scenarios";
 import { kwhText } from "@/lib/ev";
-import { rupeeText } from "@waytara/charge/money";
 import type { SiteBoard } from "@/lib/charge/board-types";
 import type { ChargeHistory, FoundCharger, Wallet } from "@/lib/charge/driver";
 import { phoneText } from "@/lib/charge/phone";
-import { cn } from "@/lib/utils";
-import { BottomSheet } from "./bottom-sheet";
 import { fetchFound } from "./found-row";
 import { ChargerCard, cardState } from "./charger-card";
-import { distanceText } from "@/lib/charge/route";
-import { chargeCost } from "./history-model";
-import { InstallHint } from "./install-hint";
-import { Card } from "./kit";
+import { useFavourites } from "./favourites";
 import { MapView, useMyPosition, type MapPin as Pin } from "./map-view";
 import { SignInDock } from "./sign-in-dock";
 
-// The app's home (docs/CHARGE_APP_V5.md phase 2), like a food-delivery app: a full-screen map of the chargers around the driver; on top the
-// place and the phone number on the left, the wallet, search and settings on the right; a sheet that is dragged up with what is charging
-// now, the totals, the chargers nearby and the last charges. Signed out it is the same map, and the sign-in rises when it is needed.
+// The app's home (docs/CHARGE_APP_V5.md phase 2): a full-screen map of the chargers around the driver.
+// Signed in: on top the place (or the charger chosen) with the phone number, the wallet, past charges and settings, and a search bar; at the
+// bottom a carousel of the chargers within 10 km, available ones first; the map glides to the card in the middle.
+// Signed out: the brand, the map's pins and the sign-in card.
 
 export interface HomeData {
   phone: string;
@@ -38,22 +33,26 @@ export interface HomeData {
 const RADIUS_KM = 10;
 const RANK = { free: 0, busy: 1, off: 2 } as const;
 const glass = "inline-flex size-10 items-center justify-center rounded-full bg-white/20 text-white ring-1 ring-white/30 backdrop-blur transition active:scale-95";
+const slot = "w-[86%] max-w-[340px] shrink-0 snap-center rounded-[28px] bg-white p-5 text-sm text-zinc-500 shadow-lg dark:bg-zinc-900";
 
 /** sample: undefined = no sample-data button; null = the button, sample data off; a scenario = on */
 export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null; sample?: Scenario | null; sampleOpen?: boolean }) {
   const router = useRouter();
-  const { me, denied } = useMyPosition();
+  const { me, denied, retry } = useMyPosition();
+  const { favs, toggle } = useFavourites();
   const [found, setFound] = React.useState<FoundCharger[] | null>(null);
   const [place, setPlace] = React.useState<string | null>(null);
   const [selected, setSelected] = React.useState<string | null>(null);
-  // signed out: "Charge here" on a card remembers the charger, which opens after the sign-in
+  // signed out: a pin tapped remembers the charger, which opens after the sign-in
   const [after, setAfter] = React.useState<string | null>(null);
-  const [sheetPx, setSheetPx] = React.useState(300);
-  const dock = React.useRef<HTMLDivElement>(null);
-  const cards = React.useRef<HTMLDivElement>(null);
+  const [q, setQ] = React.useState("");
+  // location asked again and still refused: the browser blocks it
+  const [blocked, setBlocked] = React.useState(false);
+  const top = React.useRef<HTMLElement>(null);
   const bottom = React.useRef<HTMLDivElement>(null);
+  const cards = React.useRef<HTMLDivElement>(null);
+  const [topPx, setTopPx] = React.useState(150);
   const [bottomPx, setBottomPx] = React.useState(360);
-  const [range, setRange] = React.useState<"all" | "month">("all");
 
   // chargers near the driver (all public ones, by name, until the position is known or refused)
   React.useEffect(() => {
@@ -69,33 +68,49 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
       .catch(() => {});
   }, [me]);
 
-  // the chargers within 10 km, available ones first, then nearest; none that close: the nearest five (far)
+  // available first, then favourites, then nearest
+  const order = React.useCallback(
+    (a: FoundCharger, b: FoundCharger) => RANK[cardState(a)] - RANK[cardState(b)] || Number(favs.has(b.id)) - Number(favs.has(a.id)) || (a.distance_km ?? 0) - (b.distance_km ?? 0),
+    [favs],
+  );
+
+  // the chargers within 10 km; none that close: the nearest five (far); a search: every match
   const nearby = React.useMemo(() => {
     const all = found ?? [];
-    if (!me) return { list: [...all].sort((a, b) => RANK[cardState(a)] - RANK[cardState(b)]), far: false };
-    const within = all.filter((c) => c.distance_km !== null && c.distance_km <= RADIUS_KM).sort((a, b) => RANK[cardState(a)] - RANK[cardState(b)] || a.distance_km! - b.distance_km!);
+    if (!me) return { list: [...all].sort(order), far: false };
+    const within = all.filter((c) => c.distance_km !== null && c.distance_km <= RADIUS_KM).sort(order);
     if (within.length) return { list: within, far: false };
     return { list: [...all].sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0)).slice(0, 5), far: true };
-  }, [found, me]);
+  }, [found, me, order]);
+  const words = q.trim().toLowerCase();
+  const shown = React.useMemo(
+    () => (words ? (found ?? []).filter((c) => `${c.site_name} ${c.label} ${c.address ?? ""}`.toLowerCase().includes(words)).sort(order) : nearby.list),
+    [words, found, nearby, order],
+  );
 
   const pins: Pin[] = React.useMemo(
     () =>
-      nearby.list
+      shown
         .filter((c) => c.latitude !== null && c.longitude !== null)
         .map((c) => ({ id: c.id, lat: c.latitude!, lng: c.longitude!, tone: cardState(c), label: `${c.site_name} · ${c.label}` })),
-    [nearby],
+    [shown],
   );
 
-  // signed out: the map keeps its pins above the carousel and the phone card
+  // the map keeps its pins between the header and what is at the bottom
   React.useEffect(() => {
-    const el = bottom.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setBottomPx(el.offsetHeight));
-    ro.observe(el);
+    const t = top.current;
+    const b = bottom.current;
+    if (!t || !b) return;
+    const ro = new ResizeObserver(() => {
+      setTopPx(t.offsetHeight);
+      setBottomPx(b.offsetHeight);
+    });
+    ro.observe(t);
+    ro.observe(b);
     return () => ro.disconnect();
   }, [data]);
 
-  // a pin tapped: its card slides to the middle; the carousel scrolled: the card in the middle is the selected pin
+  // a pin tapped: its card slides to the middle; the carousel scrolled: the card in the middle is the charger chosen
   const showCard = React.useCallback((id: string) => {
     cards.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   }, []);
@@ -115,23 +130,17 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
     }, 120);
   }, []);
 
-  const onSheet = React.useCallback((px: number) => setSheetPx(px), []);
+  const onSearch = (v: string) => {
+    setQ(v);
+    setSelected(null);
+    cards.current?.scrollTo({ left: 0 });
+  };
+  const askLocation = async () => setBlocked(!(await retry()));
 
   const charging = data?.boards.flatMap((b) => b.chargers).find((c) => c.running?.mine) ?? null;
-  const sel = selected ? nearby.list.find((c) => c.id === selected) : null;
-  const list = sel ? [sel, ...nearby.list.filter((c) => c.id !== sel.id)] : nearby.list;
-  const afterCharger = after ? nearby.list.find((c) => after === `/charger/${c.id}`) : null;
-  const subline = data
-    ? phoneText(data.phone)
-    : found === null
-      ? "Finding chargers…"
-      : !me
-        ? `${nearby.list.length} charger${nearby.list.length === 1 ? "" : "s"}`
-        : nearby.far
-          ? nearby.list[0]?.distance_km != null
-            ? `No chargers within ${RADIUS_KM} km · nearest ${distanceText(nearby.list[0].distance_km * 1000)}`
-            : `No chargers within ${RADIUS_KM} km`
-          : `${nearby.list.length} charger${nearby.list.length === 1 ? "" : "s"} within ${RADIUS_KM} km`;
+  const sel = selected ? (shown.find((c) => c.id === selected) ?? null) : null;
+  const afterCharger = after ? (found ?? []).find((c) => after === `/charger/${c.id}`) : null;
+  const focus = data && sel && sel.latitude !== null && sel.longitude !== null ? { lat: sel.latitude, lng: sel.longitude } : null;
 
   return (
     <div className="relative h-dvh overflow-hidden bg-zinc-200 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-50">
@@ -139,63 +148,101 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
         pins={pins}
         me={me}
         selected={selected}
+        focus={focus}
         onPin={(id) => {
           setSelected(id);
           if (data) showCard(id);
           else setAfter(`/charger/${id}`);
         }}
-        padBottom={data ? sheetPx : bottomPx}
+        padTop={topPx}
+        padBottom={bottomPx}
       />
 
-      {/* the top bar: the theme colour fading into the map, the brand and the buttons, the place without a card */}
-      <header className={`pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-emerald-500 from-40% via-emerald-500/70 via-70% to-emerald-500/0 ${data ? "pb-12" : "pb-8"} pt-[max(0.75rem,env(safe-area-inset-top))] text-white dark:from-emerald-700 dark:via-emerald-700/70 dark:to-emerald-700/0`}>
-        <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-4">
-          <span className="flex min-w-0 items-center gap-1.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/logo.png" alt="WayTara" className="h-[22px] w-auto brightness-0 invert" />
-            {/* signed in the buttons need the room on a narrow phone */}
-            <span className={cn("text-base font-semibold tracking-tight", data && "hidden min-[400px]:inline")}>Charge</span>
-          </span>
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-            {sample !== undefined ? <SampleButton scenario={sample} className={glass} startOpen={sampleOpen} /> : null}
-            {data?.wallet ? (
-              <Link href="/wallet" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/20 px-3 text-sm font-semibold ring-1 ring-white/30 backdrop-blur">
-                <WalletIcon className="size-4" />
-                {rupeeText(data.wallet.available)}
-              </Link>
-            ) : null}
-            <Link href="/search" aria-label="Search chargers" className={glass}>
-              <Search className="size-[18px]" />
-            </Link>
-            {data ? (
-              <Link href="/profile" aria-label="Settings and profile" className={glass}>
-                <Settings className="size-[18px]" />
-              </Link>
-            ) : null}
-          </div>
-        </div>
+      {/* the top bar: the theme colour fading into the map */}
+      <header
+        ref={top}
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-emerald-500 from-40% via-emerald-500/70 via-70% to-emerald-500/0 pb-8 pt-[max(0.75rem,env(safe-area-inset-top))] text-white dark:from-emerald-700 dark:via-emerald-700/70 dark:to-emerald-700/0"
+      >
         {data ? (
-        <div className="mx-auto mt-3 max-w-md px-4">
-          <p className="flex items-center gap-1.5 text-[19px] font-semibold leading-tight drop-shadow-sm">
-            <MapPin className="size-[18px] shrink-0" />
-            <span className="truncate">{place ?? (me ? "Near you" : denied ? "Chargers" : "Finding you…")}</span>
-            {denied ? null : <ChevronDown className="size-4 shrink-0 opacity-80" />}
-          </p>
-          <p className="mt-0.5 truncate pl-6 text-[13px] text-white/90">
-            {subline}
-            {denied && !data ? (
-              <span className="ml-1.5 inline-flex items-center gap-1">
-                · <LocateFixed className="size-3" /> location off
-              </span>
-            ) : null}
-          </p>
-        </div>
-        ) : null}
+          <>
+            <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-4">
+              {/* where the driver is, or the charger chosen (tap: back to where the driver is) */}
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                disabled={!sel}
+                className="pointer-events-auto min-w-0 flex-1 text-left disabled:cursor-default"
+                aria-label={sel ? "Back to where you are" : undefined}
+              >
+                <span className="flex items-center gap-1.5 text-[19px] font-semibold leading-tight drop-shadow-sm">
+                  {sel ? <Zap className="size-[18px] shrink-0" /> : <MapPin className="size-[18px] shrink-0" />}
+                  <span className="truncate">{sel ? sel.site_name : (place ?? (me ? "Near you" : denied ? "Chargers" : "Finding you…"))}</span>
+                  {sel ? <X className="size-4 shrink-0 opacity-80" /> : null}
+                </span>
+                <span className="mt-0.5 block truncate pl-6 text-[13px] text-white/90">
+                  {sel ? [sel.label, sel.address].filter(Boolean).join(" · ") : phoneText(data.phone)}
+                </span>
+              </button>
+              <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+                {sample !== undefined ? <SampleButton scenario={sample} className={glass} startOpen={sampleOpen} /> : null}
+                <Link href="/wallet" aria-label="Wallet" className={glass}>
+                  <WalletIcon className="size-[18px]" />
+                </Link>
+                <Link href="/history" aria-label="Past charges" className={glass}>
+                  <History className="size-[18px]" />
+                </Link>
+                <Link href="/profile" aria-label="Settings and profile" className={glass}>
+                  <Settings className="size-[18px]" />
+                </Link>
+              </div>
+            </div>
+            {/* search: the matches are the carousel */}
+            <div className="pointer-events-auto mx-auto mt-3 max-w-md px-4">
+              <label className="flex h-12 items-center gap-2.5 rounded-full bg-white pl-4 pr-1.5 text-zinc-900 shadow-[0_8px_24px_-10px_rgba(0,0,0,0.35)] ring-1 ring-black/5 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-white/10">
+                <Search className="size-[18px] shrink-0 text-zinc-400" />
+                <input
+                  type="search"
+                  enterKeyHint="search"
+                  value={q}
+                  onChange={(e) => onSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  placeholder="Search a charger, site or area"
+                  aria-label="Search chargers"
+                  className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-zinc-400 [&::-webkit-search-cancel-button]:hidden"
+                />
+                {q ? (
+                  <button type="button" onClick={() => onSearch("")} aria-label="Clear the search" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-zinc-400">
+                    <X className="size-4" />
+                  </button>
+                ) : null}
+                <Link href="/search" aria-label="Search with filters" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                  <SlidersHorizontal className="size-4" />
+                </Link>
+              </label>
+            </div>
+          </>
+        ) : (
+          <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-4">
+            <span className="flex min-w-0 items-center gap-1.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/logo.png" alt="WayTara" className="h-[22px] w-auto brightness-0 invert" />
+              <span className="text-base font-semibold tracking-tight">Charge</span>
+            </span>
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              {sample !== undefined ? <SampleButton scenario={sample} className={glass} startOpen={sampleOpen} /> : null}
+              <Link href="/search" aria-label="Search chargers" className={glass}>
+                <Search className="size-[18px]" />
+              </Link>
+            </div>
+          </div>
+        )}
       </header>
 
       {!data ? (
         <div ref={bottom} className="absolute inset-x-0 bottom-0 z-10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div ref={dock} className="mx-auto max-w-md">
+          <div className="mx-auto max-w-md">
             <SignInDock
               variant="page"
               className="shadow-[0_16px_40px_-16px_rgba(0,0,0,0.35)] ring-1 ring-black/5 dark:ring-white/10"
@@ -209,108 +256,76 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
           </div>
         </div>
       ) : (
-      <BottomSheet start={0} onHeight={onSheet}>
-
-        {charging ? (
-          <Link href={`/c/${charging.id}`} className="mb-3 flex items-center gap-3 rounded-3xl bg-emerald-500 p-4 text-white">
-            <Zap className="size-6 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs font-medium opacity-80">Charging now</span>
-              <span className="block truncate text-lg font-semibold">
-                {charging.label} · {kwhText(charging.running!.kwh)}
-              </span>
-            </span>
-            <span className="text-sm opacity-90">Open</span>
-          </Link>
-        ) : null}
-
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">{!me ? "Chargers" : nearby.far ? "Nearest chargers" : `Chargers within ${RADIUS_KM} km`}</h2>
-          {denied ? (
-            <span className="inline-flex items-center gap-1 text-[11px] text-zinc-500">
-              <LocateFixed className="size-3" /> Location off
-            </span>
-          ) : null}
-        </div>
-        {/* swiped sideways; a pin tapped brings its card to the middle, the card in the middle is the pin shown */}
-        <div ref={cards} onScroll={onCardsScroll} className="-mx-4 mt-2 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {found === null ? (
-            <Card className="w-full shrink-0 py-6 text-center text-sm text-zinc-500">Looking for chargers…</Card>
-          ) : list.length === 0 ? (
-            <Card className="w-full shrink-0 py-6 text-center text-sm text-zinc-500">No public chargers found yet. Scan the QR on a charger to start.</Card>
-          ) : (
-            nearby.list.slice(0, 12).map((c) => (
-              <ChargerCard key={c.id} c={c} active={c.id === selected} onSelect={() => router.push(`/charger/${c.id}`)} onCharge={() => router.push(`/c/${c.id}`)} />
-            ))
-          )}
-        </div>
-
-        {data ? <Totals data={data} range={range} onRange={setRange} /> : null}
-
-        {data && data.history.charges.length > 0 ? (
-          <>
-            <div className="mt-5 flex items-center justify-between px-1">
-              <h2 className="text-xs font-medium uppercase tracking-wider text-zinc-500">Last charges</h2>
-              <Link href="/history" className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-                <Clock3 className="size-3.5" /> All
+        <div ref={bottom} className="absolute inset-x-0 bottom-0 z-10 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {charging ? (
+            <div className="mx-auto mb-3 max-w-md px-4">
+              <Link href={`/c/${charging.id}`} className="flex items-center gap-3 rounded-full bg-emerald-500 py-2.5 pl-3 pr-5 text-white shadow-lg">
+                <span className="inline-flex size-9 items-center justify-center rounded-full bg-white/20">
+                  <Zap className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                  Charging · {charging.label} · {kwhText(charging.running!.kwh)}
+                </span>
+                <span className="text-sm opacity-90">Open</span>
               </Link>
             </div>
-            <div className="mt-2 space-y-2">
-              {data.history.charges.slice(0, 3).map((c) => {
-                const cost = chargeCost(c, data.history.payments);
-                return (
-                  <Link key={c.id} href={`/history/${c.id}`} className="flex items-center justify-between rounded-3xl bg-white p-3.5 dark:bg-zinc-900">
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{c.charger}</span>
-                      <span className="block text-xs text-zinc-500">
-                        {new Date(c.started_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })} · {c.site}
-                      </span>
-                    </span>
-                    <span className="text-right text-sm tabular-nums">
-                      <span className="block font-medium">{kwhText(c.kwh)}</span>
-                      <span className="block text-xs text-zinc-500">{cost !== null ? rupeeText(cost) : "Free"}</span>
-                    </span>
-                  </Link>
-                );
-              })}
+          ) : null}
+
+          {denied ? (
+            <div className="mx-auto mb-3 max-w-md px-4">
+              <div className="flex items-center gap-3 rounded-3xl bg-white p-3.5 shadow-lg ring-1 ring-black/5 dark:bg-zinc-900 dark:ring-white/10">
+                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-300">
+                  <LocateFixed className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">Location is off</span>
+                  <span className="block text-xs leading-snug text-zinc-500">
+                    {blocked ? "Your browser is blocking it. Allow location for this site in its settings, then tap Turn on." : "Turn it on to see the chargers near you and how far they are."}
+                  </span>
+                </span>
+                <button type="button" onClick={() => void askLocation()} className="h-10 shrink-0 rounded-full bg-zinc-900 px-4 text-sm font-semibold text-white dark:bg-white dark:text-zinc-900">
+                  Turn on
+                </button>
+              </div>
             </div>
-          </>
-        ) : null}
-        <InstallHint />
-      </BottomSheet>
+          ) : null}
+
+          {/* swiped sideways; a pin tapped brings its card to the middle, the card in the middle is shown on the map */}
+          <div
+            ref={cards}
+            onScroll={onCardsScroll}
+            className="mx-auto flex max-w-md snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-[7%] pb-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {found === null ? (
+              <div className={slot}>Looking for chargers near you…</div>
+            ) : shown.length === 0 ? (
+              words ? (
+                <div className={slot}>
+                  <p className="font-semibold text-zinc-900 dark:text-zinc-100">No chargers match “{q.trim()}”</p>
+                  <p className="mt-1">Try a site name, a charger or an area.</p>
+                  <button type="button" onClick={() => onSearch("")} className="mt-3 h-10 rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
+                    Clear the search
+                  </button>
+                </div>
+              ) : (
+                <div className={slot}>No public chargers yet. Scan the QR on a charger to start.</div>
+              )
+            ) : (
+              shown.slice(0, 15).map((c) => (
+                <ChargerCard
+                  key={c.id}
+                  c={c}
+                  active={c.id === selected}
+                  fav={favs.has(c.id)}
+                  onFav={() => toggle(c.id)}
+                  onSelect={() => router.push(`/charger/${c.id}`)}
+                  onCharge={() => router.push(`/c/${c.id}`)}
+                />
+              ))
+            )}
+          </div>
+        </div>
       )}
     </div>
-  );
-}
-
-function Totals({ data, range, onRange }: { data: HomeData; range: "all" | "month"; onRange: (r: "all" | "month") => void }) {
-  // the account's own totals when the server has them, otherwise counted from the charges in the history
-  const month = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
-  const inMonth = data.history.charges.filter((c) => new Date(c.started_at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7) === month);
-  const set = range === "month" ? inMonth : data.history.charges;
-  const charges = data.totals ? (range === "month" ? data.totals.month_charges : data.totals.charges) : set.length;
-  const kwh = data.totals ? (range === "month" ? data.totals.month_kwh : data.totals.kwh) : set.reduce((s, c) => s + (c.kwh ?? 0), 0);
-  const spent = set.reduce((s, c) => s + (chargeCost(c, data.history.payments) ?? 0), 0);
-  return (
-    <button type="button" onClick={() => onRange(range === "all" ? "month" : "all")} className="block w-full text-left" aria-label="Switch between all time and this month">
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          ["Charges", String(charges)],
-          ["kWh", kwhText(kwh).replace(" kWh", "")],
-          ["Spent", rupeeText(spent)],
-        ].map(([label, value]) => (
-          <span key={label} className="rounded-3xl bg-white p-3.5 dark:bg-zinc-900">
-            <span className="block truncate text-lg font-semibold tabular-nums">{value}</span>
-            <span className="block text-[11px] text-zinc-500">{label}</span>
-          </span>
-        ))}
-      </div>
-      <span className="mt-1.5 flex gap-1 px-1 text-[11px]">
-        <span className={cn(range === "all" ? "font-medium text-zinc-900 dark:text-zinc-100" : "text-zinc-400")}>All time</span>
-        <span className="text-zinc-300">·</span>
-        <span className={cn(range === "month" ? "font-medium text-zinc-900 dark:text-zinc-100" : "text-zinc-400")}>This month</span>
-        <span className="ml-auto text-zinc-400">Tap to switch</span>
-      </span>
-    </button>
   );
 }

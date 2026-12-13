@@ -27,6 +27,8 @@ export function MapView({
   selected,
   onPin,
   padBottom = 0,
+  padTop = 150,
+  focus,
   className,
 }: {
   pins: MapPin[];
@@ -37,6 +39,10 @@ export function MapView({
   onPin?: (id: string) => void;
   /** space at the bottom hidden by a sheet, so fitted pins stay in view */
   padBottom?: number;
+  /** space at the top hidden by the header */
+  padTop?: number;
+  /** a point the map glides to (the charger card in the middle of the carousel) */
+  focus?: { lat: number; lng: number } | null;
   className?: string;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
@@ -120,10 +126,20 @@ export function MapView({
       else if (pts.length > 1) {
         const b = new lib.LngLatBounds(pts[0], pts[0]);
         for (const p of pts) b.extend(p);
-        m.fitBounds(b, { padding: { top: 150, left: 40, right: 40, bottom: padBottom + 30 }, maxZoom: 15, duration: 0 });
+        m.fitBounds(b, { padding: { top: padTop, left: 40, right: 40, bottom: padBottom + 30 }, maxZoom: 15, duration: 0 });
       }
     }
-  }, [pins, ready, selected, me, center, padBottom]);
+  }, [pins, ready, selected, me, center, padBottom, padTop]);
+
+  // the charger chosen in the carousel: the map glides to it, between the header and the cards
+  const fLat = focus?.lat;
+  const fLng = focus?.lng;
+  React.useEffect(() => {
+    const m = map.current;
+    if (!ready || !m || fLat === undefined || fLng === undefined) return;
+    fitted.current = true;
+    m.easeTo({ center: [fLng, fLat], zoom: Math.max(m.getZoom(), 14), padding: { top: padTop, bottom: padBottom + 20, left: 0, right: 0 }, duration: 700 });
+  }, [fLat, fLng, ready, padTop, padBottom]);
 
   // the driver's dot
   React.useEffect(() => {
@@ -170,19 +186,36 @@ function drawRoute(m: import("maplibre-gl").Map | null, lib: typeof import("mapl
 }
 
 /** The driver's position, asked once (null until known or when refused). */
-export function useMyPosition(): { me: { lat: number; lng: number } | null; denied: boolean } {
+/** The driver's position; denied when it is off or refused. retry asks again (blocked: false, the browser's settings have to allow it). */
+export function useMyPosition(): { me: { lat: number; lng: number } | null; denied: boolean; retry: () => Promise<boolean> } {
   const [me, setMe] = React.useState<{ lat: number; lng: number } | null>(null);
   const [denied, setDenied] = React.useState(false);
+  const ask = React.useCallback(
+    (fresh: boolean) =>
+      new Promise<boolean>((done) => {
+        if (!("geolocation" in navigator)) {
+          setDenied(true);
+          return done(false);
+        }
+        navigator.geolocation.getCurrentPosition(
+          (p) => {
+            setMe({ lat: p.coords.latitude, lng: p.coords.longitude });
+            setDenied(false);
+            done(true);
+          },
+          () => {
+            setDenied(true);
+            done(false);
+          },
+          { enableHighAccuracy: fresh, maximumAge: fresh ? 0 : 300_000, timeout: 10_000 },
+        );
+      }),
+    [],
+  );
   React.useEffect(() => {
-    if (!("geolocation" in navigator)) {
-      const t = setTimeout(() => setDenied(true), 0);
-      return () => clearTimeout(t);
-    }
-    navigator.geolocation.getCurrentPosition(
-      (p) => setMe({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => setDenied(true),
-      { enableHighAccuracy: false, maximumAge: 300_000, timeout: 10_000 },
-    );
-  }, []);
-  return { me, denied };
+    const t = setTimeout(() => void ask(false), 0);
+    return () => clearTimeout(t);
+  }, [ask]);
+  const retry = React.useCallback(() => ask(true), [ask]);
+  return { me, denied, retry };
 }

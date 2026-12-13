@@ -78,10 +78,10 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 const SITES = {
-  home: { id: id(1), name: "Green Park Residency", payments: true },
-  hub: { id: id(2), name: "WayTara Hub, OMR", payments: true },
-  mall: { id: id(3), name: "Phoenix Mall, P2", payments: true },
-  cafe: { id: id(4), name: "Bean There Café", payments: true },
+  home: { id: id(1), name: "Green Park Residency", payments: true, power: "solar_battery_inverter_ev", rating: null },
+  hub: { id: id(2), name: "WayTara Hub, OMR", payments: true, power: "solar_inverter_ev", rating: { avg: 4.6, count: 38 } },
+  mall: { id: id(3), name: "Phoenix Mall, P2", payments: true, power: "ev_charger_only", rating: { avg: 3.9, count: 112 } },
+  cafe: { id: id(4), name: "Bean There Café", payments: true, power: "solar_battery_inverter_ev", rating: { avg: 4.8, count: 21 } },
 } as const;
 type SiteKey = keyof typeof SITES;
 
@@ -702,6 +702,8 @@ export function sampleFind(lat: number | null, lng: number | null, q: string | n
       price_now: priceNow(c),
       busy: c.availability === "in_use",
       availability: c.availability,
+      power: SITES[c.site].power,
+      rating: SITES[c.site].rating,
       distance_km: lat !== null && lng !== null ? r2(km(lat, lng, c.lat, c.lng)) : null,
     }))
     .sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0) || a.site_name.localeCompare(b.site_name))
