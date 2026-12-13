@@ -356,6 +356,8 @@ export interface FoundCharger {
   power?: string | null;
   /** drivers' ratings of the site; none yet: null (ratings are not collected yet, only sample data has them) */
   rating?: { avg: number; count: number } | null;
+  /** in use: about how many minutes until the charge running there is done (its kWh asked for at the power now); unknown: null */
+  free_in_min?: number | null;
 }
 
 /** Public chargers nearest a point first (no point: by site name), matching a search. Signed out too. */

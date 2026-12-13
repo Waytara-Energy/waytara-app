@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Heart, Navigation, PlugZap, Star, Zap } from "lucide-react";
+import { Heart, Navigation, Star, Zap } from "lucide-react";
+import { PlugType2 } from "./plug-icon";
 import { rupeeText } from "@waytara/charge/money";
 import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
@@ -17,8 +18,14 @@ export const cardState = (c: FoundCharger): CardState => (c.availability === "of
 
 const STATE = { free: "Available", busy: "In use", off: "Offline" };
 
-/** The area part of an address ("4 Besant Avenue, Adyar" -> "Adyar"). */
-const areaOf = (address: string | null) => address?.split(",").map((x) => x.trim()).filter(Boolean).pop() ?? null;
+/** Where in the city: the last two parts of the address ("12 Rajiv Gandhi Salai, Thoraipakkam, Chennai" -> "Thoraipakkam, Chennai"). */
+const areaOf = (address: string | null) => address?.split(",").map((x) => x.trim()).filter(Boolean).slice(-2).join(", ") || null;
+
+/** The state now; in use with an estimate: when it should be free. */
+function stateText(c: FoundCharger, state: CardState): string {
+  if (state === "busy" && c.free_in_min) return c.free_in_min >= 60 ? `Free in ${Math.floor(c.free_in_min / 60)} h ${c.free_in_min % 60 ? `${c.free_in_min % 60} m` : ""}`.trim() : `Free in ${c.free_in_min} min`;
+  return STATE[state];
+}
 
 export const ChargerCard = React.forwardRef<
   HTMLDivElement,
@@ -41,14 +48,14 @@ export const ChargerCard = React.forwardRef<
       data-id={c.id}
       onClick={onSelect}
       className={cn(
-        "flex w-full shrink-0 snap-center flex-col rounded-[32px] bg-white p-6 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.3)] ring-1 ring-black/5 transition dark:bg-zinc-900 dark:ring-white/10",
+        "flex w-full shrink-0 snap-center flex-col rounded-[28px] bg-white p-5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.3)] ring-1 ring-black/5 transition dark:bg-zinc-900 dark:ring-white/10",
         active && "ring-2 ring-emerald-500 dark:ring-emerald-500",
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-[21px] font-semibold leading-tight tracking-tight">{c.site_name}</p>
-          <p className="mt-1.5 truncate text-sm text-zinc-500 dark:text-zinc-400">{sub}</p>
+          <p className="truncate text-xl font-semibold leading-tight tracking-tight">{c.site_name}</p>
+          <p className="mt-1 truncate text-[13px] text-zinc-500 dark:text-zinc-400">{sub}</p>
         </div>
         {onFav ? (
           <button
@@ -59,14 +66,14 @@ export const ChargerCard = React.forwardRef<
               e.stopPropagation();
               onFav();
             }}
-            className="inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-zinc-200 transition active:scale-90 dark:bg-zinc-800 dark:ring-zinc-700"
+            className="-mr-1 -mt-1 inline-flex h-10 w-12 shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-zinc-200 transition active:scale-90 dark:bg-zinc-800 dark:ring-zinc-700"
           >
             <Heart className={cn("size-5", fav ? "fill-rose-500 text-rose-500" : "text-zinc-400")} />
           </button>
         ) : null}
       </div>
 
-      <div className="mt-6 grid grid-cols-3 gap-3">
+      <div className="mt-5 grid grid-cols-[1fr_1fr_1.3fr] gap-3">
         <Fact icon={<Zap />} text={c.rated_kw !== null ? kwText(c.rated_kw) : "—"} />
         {route ? (
           <a href={route} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label="Directions" className="min-w-0">
@@ -75,12 +82,12 @@ export const ChargerCard = React.forwardRef<
         ) : (
           <Fact icon={<Navigation />} text="—" />
         )}
-        <Fact icon={<PlugZap />} text={STATE[state]} tone={state} />
+        <Fact icon={<PlugType2 />} text={stateText(c, state)} tone={state} />
       </div>
 
       {/* ratings and offers, only when there are some */}
       {c.rating || offer ? (
-        <p className="mt-5 line-clamp-2 border-t border-zinc-100 pt-4 text-sm leading-relaxed text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+        <p className="mt-4 line-clamp-2 border-t border-zinc-100 pt-3.5 text-[13px] leading-relaxed text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
           {c.rating ? (
             <span className="whitespace-nowrap">
               <Star className="mr-1 inline size-3.5 -translate-y-px fill-amber-400 text-amber-400" />
@@ -92,16 +99,13 @@ export const ChargerCard = React.forwardRef<
         </p>
       ) : null}
 
-      <div className="mt-auto flex items-end justify-between gap-3 pt-6">
-        <p className="min-w-0 leading-none">
+      <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+        <p className="flex min-w-0 items-baseline gap-1 whitespace-nowrap">
           {c.price_now !== null ? (
             <>
-              {/* the price before the discount on its own small line */}
-              {discounted ? <s className="mb-1.5 block text-xs text-zinc-400">{rupeeText(c.price_per_kwh!)}/kWh</s> : null}
-              <span className="whitespace-nowrap">
-                <span className="text-[30px] font-semibold tracking-tight tabular-nums">{rupeeText(c.price_now)}</span>
-                <span className="ml-0.5 text-sm text-zinc-500">/kWh</span>
-              </span>
+              <span className="text-[34px] font-semibold leading-none tracking-tight tabular-nums">{rupeeText(c.price_now)}</span>
+              <span className="text-sm text-zinc-500">/kWh</span>
+              {discounted ? <s className="ml-1 text-sm text-zinc-400">{rupeeText(c.price_per_kwh!)}</s> : null}
             </>
           ) : (
             <span className="text-lg font-semibold">{c.free_kwh_day !== null ? "Free to charge" : "Registered numbers"}</span>
@@ -114,7 +118,7 @@ export const ChargerCard = React.forwardRef<
             e.stopPropagation();
             onCharge();
           }}
-          className="inline-flex h-14 shrink-0 items-center justify-center rounded-full bg-zinc-900 px-7 text-base font-semibold text-white transition active:scale-95 disabled:bg-zinc-200 disabled:text-zinc-500 dark:bg-white dark:text-zinc-900 dark:disabled:bg-zinc-800"
+          className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-zinc-900 px-6 text-[15px] font-semibold text-white transition active:scale-95 disabled:bg-zinc-200 disabled:text-zinc-500 dark:bg-white dark:text-zinc-900 dark:disabled:bg-zinc-800"
         >
           {off ? "Unavailable" : "Charge here"}
         </button>
@@ -130,7 +134,7 @@ function Fact({ icon, text, tone }: { icon: React.ReactElement<{ className?: str
         className: cn("size-[22px]", tone === "free" ? "text-emerald-500" : tone === "busy" ? "text-amber-500" : "text-zinc-500 dark:text-zinc-400"),
         strokeWidth: 1.6,
       })}
-      <p className="mt-2.5 truncate text-base font-medium tabular-nums">{text}</p>
+      <p className="mt-2 truncate text-[15px] font-medium tabular-nums">{text}</p>
     </div>
   );
 }

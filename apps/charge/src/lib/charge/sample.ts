@@ -704,6 +704,7 @@ export function sampleFind(lat: number | null, lng: number | null, q: string | n
       availability: c.availability,
       power: SITES[c.site].power,
       rating: SITES[c.site].rating,
+      free_in_min: c.availability === "in_use" ? 25 : undefined,
       distance_km: lat !== null && lng !== null ? r2(km(lat, lng, c.lat, c.lng)) : null,
     }))
     .sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0) || a.site_name.localeCompare(b.site_name))

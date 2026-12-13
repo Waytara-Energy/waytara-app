@@ -21,6 +21,33 @@ export async function GET(req: NextRequest) {
     const now = await chargersNow(ask.map((c) => c.id), null).catch(() => null);
     for (const c of ask) c.availability = now?.get(c.id)?.availability;
   }
+  // in use: when the charge running there should be done (kWh asked for, kWh so far, power now)
+  const busy = list.filter((c) => c.free_in_min === undefined && (c.availability === "in_use" || c.busy)).slice(0, 15);
+  if (busy.length) {
+    const db = createServiceRoleClient();
+    const { data: open } = await db
+      .from("ev_sessions")
+      .select("id, equipment_id, start_energy_kwh, target_kwh")
+      .in("equipment_id", busy.map((c) => c.id))
+      .is("ended_at", null)
+      .eq("status", "active");
+    const eta = new Map<string, number | null>();
+    await Promise.all(
+      (open ?? []).map(async (s) => {
+        if (s.target_kwh === null) return;
+        const { data: last } = await db.from("ev_session_samples").select("energy_kwh, power_kw").eq("session_id", s.id).order("ts", { ascending: false }).limit(1).maybeSingle();
+        const done = last?.energy_kwh != null && s.start_energy_kwh != null ? Math.max(0, Number(last.energy_kwh) - Number(s.start_energy_kwh)) : 0;
+        const kw = last?.power_kw != null ? Number(last.power_kw) : 0;
+        const left = Number(s.target_kwh) - done;
+        // rounded up to 5 minutes; nothing sensible (no power yet, many hours): unknown
+        if (kw > 0.5 && left > 0) {
+          const min = Math.ceil(((left / kw) * 60) / 5) * 5;
+          if (min <= 600) eta.set(s.equipment_id as string, min);
+        }
+      }),
+    );
+    for (const c of busy) c.free_in_min = eta.get(c.id) ?? null;
+  }
   // each site's power set-up (solar, battery, grid) for the cards
   const sites = [...new Set(list.filter((c) => c.power === undefined).map((c) => c.site_id))];
   if (sites.length) {

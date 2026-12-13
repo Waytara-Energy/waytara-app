@@ -41,8 +41,8 @@ export function MapView({
   padBottom?: number;
   /** space at the top hidden by the header */
   padTop?: number;
-  /** a point the map glides to (the charger card in the middle of the carousel) */
-  focus?: { lat: number; lng: number } | null;
+  /** a point the map glides to (the charger card in the middle of the carousel, or the driver); a new key glides again to the same point */
+  focus?: { lat: number; lng: number; key?: number } | null;
   className?: string;
 }) {
   const box = React.useRef<HTMLDivElement>(null);
@@ -80,7 +80,13 @@ export function MapView({
         pitchWithRotate: false,
       });
       map.current.touchZoomRotate.disableRotation();
-      map.current.on("load", () => setReady(true));
+      map.current.on("load", () => {
+        // the map's credits ("i") start closed on a phone, so they do not sit open behind the cards
+        const attrib = box.current?.querySelector(".maplibregl-ctrl-attrib");
+        attrib?.classList.remove("maplibregl-compact-show");
+        attrib?.removeAttribute("open");
+        setReady(true);
+      });
     })();
     return () => {
       cancelled = true;
@@ -134,12 +140,13 @@ export function MapView({
   // the charger chosen in the carousel: the map glides to it, between the header and the cards
   const fLat = focus?.lat;
   const fLng = focus?.lng;
+  const fKey = focus?.key;
   React.useEffect(() => {
     const m = map.current;
     if (!ready || !m || fLat === undefined || fLng === undefined) return;
     fitted.current = true;
     m.easeTo({ center: [fLng, fLat], zoom: Math.max(m.getZoom(), 14), padding: { top: padTop, bottom: padBottom + 20, left: 0, right: 0 }, duration: 700 });
-  }, [fLat, fLng, ready, padTop, padBottom]);
+  }, [fLat, fLng, fKey, ready, padTop, padBottom]);
 
   // the driver's dot
   React.useEffect(() => {
