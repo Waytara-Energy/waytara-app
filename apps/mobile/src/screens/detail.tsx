@@ -19,6 +19,7 @@ const FACILITY: Record<Facility, [LucideIcon, string]> = {
 
 interface Props {
   c: Charger;
+  km: number;
   top: number;
   bottom: number;
   fav: boolean;
@@ -37,7 +38,7 @@ interface Props {
 }
 
 /** One charger in full. Nothing scrolls under this card, so it is a plain surface and not glass. */
-export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onCharge, onBook, told, onTell, charging, onDirections, onProfile }: Props) {
+export function Detail({ c, km, top, bottom, fav, onFav, onBack, onPrev, onNext, onCharge, onBook, told, onTell, charging, onDirections, onProfile }: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: top, paddingHorizontal: margin, paddingBottom: bottom }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
@@ -65,7 +66,7 @@ export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onC
               <State c={c} />
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
                 <T s="footnote" c={color.text2}>
-                  {kmText(c.km)} away
+                  {kmText(km)} away
                 </T>
                 <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={44} />
               </View>

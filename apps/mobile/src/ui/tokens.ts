@@ -36,6 +36,8 @@ export const color = {
   green: "#0B8C4C",
   greenTop: "#0F9A55",
   greenText: "#4ADE80",
+  /** where the phone is, on the map */
+  me: "#4C9BFF",
   amber: "#FBBF24",
   red: "#FCA5A5",
   /** behind white text, for ending or removing something */

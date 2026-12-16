@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import type { LucideIcon } from "lucide-react-native";
@@ -42,11 +42,11 @@ export function Press({ onPress, label, disabled, selected, style, children, buz
 }
 
 /** A round button. Over the map it is glass; inside a card it is a plain fill. */
-export function Circle({ icon: Icon, label, onPress, inCard, on, tint, at = size.circle }: { icon: LucideIcon; label: string; onPress?: () => void; inCard?: boolean; on?: boolean; tint?: string; at?: number }) {
+export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, at = size.circle }: { icon: LucideIcon; label: string; onPress?: () => void; inCard?: boolean; on?: boolean; tint?: string; busy?: boolean; at?: number }) {
   // in a view of its own, so a browser also draws it above the glass layers
   const glyph = (
     <View>
-      <Icon size={20} strokeWidth={1.75} color={tint ?? color.text} fill={on ? (tint ?? color.text) : "none"} />
+      {busy ? <ActivityIndicator size="small" color={tint ?? color.text} /> : <Icon size={20} strokeWidth={1.75} color={tint ?? color.text} fill={on ? (tint ?? color.text) : "none"} />}
     </View>
   );
   const box: ViewStyle = { width: at, height: at, alignItems: "center", justifyContent: "center" };

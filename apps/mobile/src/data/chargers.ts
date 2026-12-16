@@ -43,7 +43,7 @@ export const CHARGERS: Charger[] = [
 ];
 
 export { rupees } from "./money";
-export const kmText = (km: number) => `${km.toFixed(1)} km`;
+export const kmText = (km: number) => (km < 0.95 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : km < 100 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString("en-IN")} km`);
 export const stateText = (c: Charger) => (c.state === "off" ? "Offline" : c.state === "busy" ? (c.freeInMin ? `Free in ${c.freeInMin} min` : "In use") : "Available");
 
 /** kWh for an amount at a price, rounded down to one decimal so the driver is never promised more than they get. */
@@ -67,10 +67,10 @@ export const FILTERS: [Filter, string][] = [
 ];
 
 /** Every word typed has to be in the site, the charger or the area; all chosen filters have to fit. Nearest first. */
-export function findChargers(q: string, on: Filter[], list = CHARGERS): Charger[] {
+export function findChargers(q: string, on: Filter[], list = CHARGERS, km = (c: Charger) => c.km): Charger[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   return list
     .filter((c) => words.every((w) => `${c.site} ${c.label} ${c.area}`.toLowerCase().includes(w)))
     .filter((c) => on.every((f) => (f === "free" ? c.state === "free" : f === "fast" ? c.kw >= 22 : f === "offers" ? !!c.offer : !!c.private)))
-    .sort((a, b) => a.km - b.km);
+    .sort((a, b) => km(a) - km(b));
 }

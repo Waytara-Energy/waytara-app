@@ -14,10 +14,10 @@ import { color, margin, space } from "@/ui/tokens";
 
 export default function Search() {
   const router = useRouter();
-  const { setAsk, favs } = useStore();
+  const { setAsk, favs, km } = useStore();
   const [q, setQ] = React.useState("");
   const [on, setOn] = React.useState<Filter[]>([]);
-  const list = findChargers(q, on);
+  const list = findChargers(q, on, undefined, km);
   const mine = q || on.length ? [] : list.filter((c) => favs.includes(c.id));
   const open = (c: Charger) => {
     setAsk({ charger: c.id });
@@ -60,8 +60,9 @@ export default function Search() {
 }
 
 function Found({ c, onPress }: { c: Charger; onPress: () => void }) {
+  const { km } = useStore();
   return (
-    <Press label={`${c.site}, ${c.label}, ${kmText(c.km)}`} onPress={onPress} buzz={false}>
+    <Press label={`${c.site}, ${c.label}, ${kmText(km(c))}`} onPress={onPress} buzz={false}>
       <View style={{ paddingHorizontal: space.l, paddingVertical: space.m, gap: space.xs }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {c.private ? <Lock size={14} color={color.text2} /> : null}
@@ -81,7 +82,7 @@ function Found({ c, onPress }: { c: Charger; onPress: () => void }) {
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
           <State c={c} />
           <T s="footnote" c={color.text2}>
-            · {kmText(c.km)} · {c.kw} kW
+            · {kmText(km(c))} · {c.kw} kW
           </T>
         </View>
       </View>

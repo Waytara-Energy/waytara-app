@@ -1,4 +1,5 @@
 import * as React from "react";
+import { kmTo, type Here } from "./here";
 import { afterAdding, AUTO_OFF, spendable, type AutoPay } from "./autopay";
 import { canStart, clockText, holdEnd, kwhUntil, MIN, nextTaken, sampleTaken, upcoming, type Booking, type Span } from "./booking";
 import { CHARGERS, type Charger } from "./chargers";
@@ -97,10 +98,12 @@ function useStoreValue() {
     { id: "m2", name: "Arun", phone: "9999900003", day: null, week: null, month: null, ...NO_EXTRAS, used: { day: 0, week: 6.4, month: 22.8 } },
   ]);
   const [favs, setFavs] = React.useState<string[]>([]);
+  /** where the phone is, while the app may know it */
+  const [here, setHere] = React.useState<Here | null>(null);
   const [tell, setTell] = React.useState<string[]>([]);
   const [notices, setNotices] = React.useState<Record<Notice, boolean>>(ALL_ON);
   /** what was explained before the phone asked for it */
-  const [explained, setExplained] = React.useState({ location: false, notify: false, tap: false });
+  const [explained, setExplained] = React.useState({ location: false, rough: false, notify: false, tap: false });
   /** holding the phone to a charger; stays on this phone */
   const [tap, setTap] = React.useState<TapSet>(TAP_OFF);
   const [auto, setAuto] = React.useState<AutoPay>(AUTO_OFF);
@@ -274,7 +277,7 @@ function useStoreValue() {
     setAsk({ step: "phone" });
   };
 
-  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, moveBooking, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notices, setNotices, explained, setExplained, tap, setTap, auto, setAuto, tryAuto, reports, addReport, writeReport, closeReport, readReport, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live, "you"), tryBreak, startFails, setStartFails, notStarted, rate, ask, setAsk, payFails, setPayFails, signOut };
+  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, moveBooking, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), here, setHere, km: (c: Charger) => kmTo(here, c), tell, tellMe: flip(setTell), notices, setNotices, explained, setExplained, tap, setTap, auto, setAuto, tryAuto, reports, addReport, writeReport, closeReport, readReport, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live, "you"), tryBreak, startFails, setStartFails, notStarted, rate, ask, setAsk, payFails, setPayFails, signOut };
 }
 
 const Store = React.createContext<ReturnType<typeof useStoreValue> | null>(null);

@@ -3,6 +3,8 @@
 import * as React from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as ml from "maplibre-gl";
+import { ring, type Here } from "@/data/here";
+import { color } from "@/ui/tokens";
 import { mapStyle } from "./style";
 import { WORKER_CODE } from "./worker-code";
 
@@ -19,7 +21,7 @@ export interface Pin {
 
 const TONE = { free: "#16a862", busy: "#f59e0b", off: "#7c8782" };
 
-export default function ChargeMap({ pins, selected, focus, padTop, padBottom, onPin }: { pins: Pin[]; selected: string | null; focus: { lat: number; lng: number; key: number } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
+export default function ChargeMap({ pins, selected, me, focus, padTop, padBottom, onPin }: { pins: Pin[]; selected: string | null; me: Here | null; focus: { lat: number; lng: number; zoom: number; key: number } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<ml.Map | null>(null);
   const marks = React.useRef(new Map<string, { m: ml.Marker; el: HTMLElement }>());
@@ -81,14 +83,43 @@ export default function ChargeMap({ pins, selected, focus, padTop, padBottom, on
     }
   }, [pins, selected]);
 
+  // where the phone is: a blue dot, and a circle as large as the phone is unsure
+  const dot = React.useRef<ml.Marker | null>(null);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (!me) {
+      dot.current?.remove();
+      dot.current = null;
+    } else if (dot.current) dot.current.setLngLat([me.lng, me.lat]);
+    else {
+      const el = document.createElement("div");
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", "You are here");
+      el.style.cssText = "width:20px;height:20px;pointer-events:none;z-index:2";
+      el.innerHTML = `<span class="me-wave"></span><span style="position:absolute;inset:0;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.6)"></span>`;
+      dot.current = new ml.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(m);
+    }
+    const draw = () => {
+      const data = { type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: me ? [ring(me)] : [] } };
+      const src = m.getSource("me") as ml.GeoJSONSource | undefined;
+      if (src) return void src.setData(data);
+      m.addSource("me", { type: "geojson", data });
+      m.addLayer({ id: "me", type: "fill", source: "me", paint: { "fill-color": color.me, "fill-opacity": 0.14 } });
+    };
+    if (m.isStyleLoaded() || m.getSource("me")) draw();
+    else m.once("load", draw);
+    return () => void m.off("load", draw);
+  }, [me]);
+
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   React.useEffect(() => {
-    if (focus) map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: 15.4, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: still ? 0 : 800 });
+    if (focus) map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: still ? 0 : 800 });
   }, [focus, padTop, padBottom, still]);
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0a0f0c" }}>
-      <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.maplibregl-ctrl-top-left{top:${padTop - 6}px;left:6px;opacity:.55}`}</style>
+      <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.maplibregl-ctrl-top-left{top:${padTop - 6}px;left:6px;opacity:.55}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
       <div ref={box} style={{ width: "100%", height: "100%" }} />
     </div>
   );

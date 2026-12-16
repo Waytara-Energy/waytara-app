@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { afterAdding, AUTO_OFF, owedOf, spendable, type AutoPay } from "./autopay";
 import { reportOk } from "./help";
-import { CHARGERS, findChargers, kwhFor, typeKey } from "./chargers";
+import { CHARGERS, findChargers, kmText, kwhFor, typeKey } from "./chargers";
 import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees } from "./money";
 import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, nextTaken, phaseOf, startsOf, whenText } from "./booking";
+import { kmBetween, kmTo, nearest, ring, zoomFor } from "./here";
 import { inHours, leftOf, minuteText, NO_LIMITS, readLimit, stepMinute, todayLimit, usedOf } from "./limits";
 import { WORDING } from "./notices";
 import { readScan } from "./scan";
@@ -193,5 +194,28 @@ describe("tap to charge", () => {
   it("takes whole numbers in the range only", () => {
     expect([readTap("amount", "9"), readTap("amount", "10"), readTap("amount", "10001"), readTap("units", "1.5"), readTap("units", ""), readTap("most", "500")]).toEqual([null, 10, null, null, null, 500]);
     expect(tapText({ ...TAP_OFF, how: "full" })).toBe("Until full, at most ₹1,000");
+  });
+});
+
+describe("where the phone is", () => {
+  const central = { lat: 13.0827, lng: 80.2757, acc: 12 };
+  const airport = { lat: 12.9941, lng: 80.1709, acc: 12 };
+  it("measures distances and finds the nearest charger", () => {
+    expect(kmBetween(central, airport)).toBeCloseTo(15.04, 0);
+    expect(kmBetween(central, central)).toBe(0);
+    const [office] = CHARGERS;
+    expect(kmTo(null, office)).toBe(1.6);
+    expect(CHARGERS[nearest({ lat: office.lat + 0.0002, lng: office.lng, acc: 5 }, CHARGERS)].id).toBe("office");
+    expect(findChargers("", [], CHARGERS, (c) => kmTo(central, c))[0].id).toBe("mall");
+  });
+  it("writes distances", () => {
+    expect([0.004, 0.28, 0.96, 2.14, 1745.3].map(kmText)).toEqual(["10 m", "280 m", "1.0 km", "2.1 km", "1,745 km"]);
+  });
+  it("shows a rough position from further away, with its circle in view", () => {
+    expect(zoomFor(central)).toBe(15.4);
+    expect(zoomFor({ ...central, acc: 3000 })).toBeLessThan(13);
+    const r = ring({ ...central, acc: 1000 });
+    expect(r[0]).toEqual(r[r.length - 1]);
+    for (const [lng, lat] of r) expect(kmBetween(central, { lat, lng })).toBeCloseTo(1, 1);
   });
 });

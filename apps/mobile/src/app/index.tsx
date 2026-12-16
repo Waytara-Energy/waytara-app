@@ -22,6 +22,7 @@ import { NoChargers, NoInternet, NoLocation } from "@/screens/trouble";
 import { VehicleStep } from "@/screens/vehicle";
 import { MIN, upcoming } from "@/data/booking";
 import { CHARGERS, type Charger } from "@/data/chargers";
+import { CLOSE_ZOOM, nearest, ROUGH, zoomFor, type Here } from "@/data/here";
 import { TAP_OFF, tapJob } from "@/data/tap";
 import { emailOk, nameOk } from "@/data/person";
 import { carName } from "@/data/vehicles";
@@ -30,7 +31,9 @@ import { Circle, Press } from "@/ui/buttons";
 import { BlurTarget, Glass } from "@/ui/glass";
 import { haptic } from "@/ui/haptics";
 import { Header } from "@/ui/header";
+import { locate, useFollow } from "@/ui/locate";
 import { MorphCard } from "@/ui/morph-card";
+import { offer, say } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, margin, size, space, spring } from "@/ui/tokens";
 
@@ -59,6 +62,10 @@ export default function Home() {
   const [at, setAt] = React.useState(Math.min(CHARGERS.length - 1, Number((__DEV__ && params.at) || 0)));
   const [open, setOpen] = React.useState(__DEV__ && params.open === "1");
   const [key, setKey] = React.useState(0);
+  /** the map shows where the phone is, until another charger is chosen */
+  const [aim, setAim] = React.useState<{ here: Here; at: number; t: number } | null>(null);
+  const [locating, setLocating] = React.useState(false);
+  const [again, setAgain] = React.useState(0);
   const [cardH, setCardH] = React.useState(0);
   const [amount, setAmount] = React.useState("500");
   const [plugged, setPlugged] = React.useState(false);
@@ -232,9 +239,56 @@ export default function Home() {
   );
 
   const pins = React.useMemo(() => (chosen ? CHARGERS.map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen]);
-  const focus = React.useMemo(() => (chosen ? { lat: c.lat, lng: c.lng, key } : null), [chosen, c, key]);
   const browsing = step === "chargers";
-  const onPin = React.useCallback(async (id: string) => (browsing ? setAt(CHARGERS.findIndex((x) => x.id === id)) : undefined), [browsing]);
+  const onMe = browsing && aim?.at === at ? aim.here : null;
+  const focus = React.useMemo(() => (onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen ? { lat: c.lat, lng: c.lng, zoom: CLOSE_ZOOM, key } : null), [onMe, chosen, c, key]);
+  const onPin = React.useCallback(
+    async (id: string) => {
+      if (!browsing) return;
+      setAim(null);
+      setAt(CHARGERS.findIndex((x) => x.id === id));
+      setKey((k) => k + 1);
+    },
+    [browsing],
+  );
+  const mapNeedsMe = chosen || step === "finding" || step === "nolocation";
+  useFollow(mapNeedsMe, again, s.setHere);
+  const show = (here: Here) => {
+    setAim({ here, at, t: Date.now() });
+    setKey((k) => k + 1);
+  };
+  /** The location button: moves the map to where the phone is, or says why that is not possible. */
+  const findMe = async () => {
+    if (locating) return;
+    // known already: the map moves at once, and again when the phone has a better position
+    if (s.here) show(s.here);
+    setLocating(true);
+    const r = await locate();
+    setLocating(false);
+    const settings = () => void Linking.openSettings();
+    if ("problem" in r) {
+      haptic.bad();
+      if (r.problem === "refused") return offer("Your location is not allowed", "Allow it for this app in Settings, then press the button again.", "Open Settings", settings);
+      if (r.problem === "off") return offer("Location is off", "Turn on Location Services in Settings, then press the button again.", "Open Settings", settings);
+      return say("Your location was not found", "Go outside or near a window, then press the button again.");
+    }
+    s.setHere(r.here);
+    setAgain((n) => n + 1);
+    show(r.here);
+    if (r.here.acc > ROUGH && !s.explained.rough) {
+      s.setExplained((x) => ({ ...x, rough: true }));
+      offer("This is only a rough area", "The blue circle shows where you can be. For the exact place, turn on Precise Location for this app in Settings.", "Open Settings", settings);
+    }
+  };
+  const better = React.useEffectEvent(() => {
+    const h = s.here;
+    if (!h) return;
+    // allowed in Settings meanwhile
+    if (step === "nolocation") return setStep("finding");
+    // the first seconds bring better positions: the map follows them
+    if (aim && Date.now() - aim.t < 15_000 && h.acc < aim.here.acc * 0.7) setAim({ ...aim, here: h });
+  });
+  React.useEffect(() => better(), [s.here]);
   const toCharge = (i = at) => {
     setPlugged(false);
     setFailed(false);
@@ -355,7 +409,14 @@ export default function Home() {
           <AskLocation
             onNext={() => {
               s.setExplained((x) => ({ ...x, location: true }));
-              setStep("finding");
+              // the phone asks now; the nearest charger is shown first. Refused: the chargers are shown all the same
+              void locate().then((r) => {
+                if ("here" in r) {
+                  s.setHere(r.here);
+                  setAt(nearest(r.here, CHARGERS));
+                }
+                setStep("finding");
+              });
             }}
           />
         );
@@ -372,7 +433,7 @@ export default function Home() {
       case "finding":
         return <FindingStep />;
       case "chargers":
-        return <ChargersStep list={CHARGERS} at={at} onAt={setAt} width={width - margin * 2} favs={s.favs} onFav={s.fav} onOpen={() => setOpen(true)} onCharge={charge} onBook={() => go("book")} told={s.tell} onTell={s.tellMe} onDirections={directions} />;
+        return <ChargersStep list={CHARGERS} at={at} onAt={setAt} km={s.km} width={width - margin * 2} favs={s.favs} onFav={s.fav} onOpen={() => setOpen(true)} onCharge={charge} onBook={() => go("book")} told={s.tell} onTell={s.tellMe} onDirections={directions} />;
       case "tap": {
         const job = tapJob(s.tap, c, s.spendable);
         return (
@@ -535,7 +596,7 @@ export default function Home() {
     }
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} selected={chosen ? c.id : null} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} selected={chosen ? c.id : null} me={mapNeedsMe ? s.here : null} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {Platform.OS === "android" ? (
@@ -550,7 +611,7 @@ export default function Home() {
         <Header top={top} actions={step === "finding" || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} />
         {step === "chargers" ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: margin, alignItems: "flex-end", gap: space.m }, ride]}>
-            <Circle icon={LocateFixed} label="Back to this charger" onPress={() => setKey((k) => k + 1)} />
+            <Circle icon={LocateFixed} label="Show my location" busy={locating} tint={onMe ? color.me : undefined} onPress={() => void findMe()} />
             <View style={{ flexDirection: "row", gap: space.m }}>
               <Circle icon={ArrowLeft} label="Previous charger" onPress={() => setAt((i) => (i + CHARGERS.length - 1) % CHARGERS.length)} />
               <Circle icon={ArrowRight} label="Next charger" onPress={() => setAt((i) => (i + 1) % CHARGERS.length)} />
@@ -584,6 +645,7 @@ export default function Home() {
         <Animated.View entering={SlideInDown.springify().duration(480).dampingRatio(1)} exiting={SlideOutDown.duration(260)} style={StyleSheet.absoluteFill}>
           <Detail
             c={CHARGERS[at]}
+            km={s.km(CHARGERS[at])}
             top={top}
             bottom={Math.max(inset.bottom, margin)}
             fav={s.favs.includes(CHARGERS[at].id)}

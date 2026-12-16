@@ -41,6 +41,16 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Your location shows the chargers near you and how far they are. It is used while the app is open and is not kept.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "The camera reads the code on a charger, so you can charge there at once. No pictures are taken.",

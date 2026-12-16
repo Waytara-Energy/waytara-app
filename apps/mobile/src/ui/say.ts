@@ -6,6 +6,16 @@ export function say(title: string, text?: string) {
   else Alert.alert(title, text);
 }
 
+/** Says what is wrong, with a button that helps. */
+export function offer(title: string, text: string, action: string, run: () => void) {
+  if (Platform.OS === "web") window.alert(`${title}\n${text}`);
+  else
+    Alert.alert(title, text, [
+      { text: "Not now", style: "cancel" },
+      { text: action, onPress: run },
+    ]);
+}
+
 /** Asks before something that cannot be taken back. */
 export function sure(title: string, text: string, action: string, run: () => void) {
   if (Platform.OS === "web") {
