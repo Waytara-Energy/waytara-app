@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { ChargerAvailability } from "@/lib/ev";
 import type { BoardCharger, SiteBoard } from "./board-types";
 import type { ChargeAccount, ChargeHistory, ChargeUse, ChargeView, FamilyList, FamilyMember, FamilyUse, FoundCharger, Profile, SitePlace, Wallet, WalletHistory } from "./driver";
+import type { Registered } from "./registered";
 import { isScenario, SAMPLE_COOKIE, type Scenario } from "./sample-scenarios";
 
 // The server side of the sample data (see sample-scenarios.ts). While it is on, the driver's sign-in is swapped for a sample token; every
@@ -689,9 +690,17 @@ const km = (aLat: number, aLng: number, bLat: number, bLng: number) => {
   return 12_742 * Math.asin(Math.sqrt(x));
 };
 
-export function sampleFind(lat: number | null, lng: number | null, q: string | null, limit: number): FoundCharger[] {
+export async function sampleFind(lat: number | null, lng: number | null, q: string | null, limit: number): Promise<FoundCharger[]> {
+  const s = await sampleScenario();
+  const p = s && s !== "visitor" ? persona(s) : null;
+  const reg = (c: SampleCharger): Registered | null => {
+    const own = p ? accessFor(p, c) : null;
+    const fam = p?.memberOf?.owner_access;
+    const a = own ?? (fam && fam.site === c.site && fam.chargers.includes(c.id) ? fam : null);
+    return a ? { family: !own, billing: a.billing, daily_kwh: a.daily, monthly_kwh: a.monthly, after_limit: "stop" } : null;
+  };
   const words = (q ?? "").toLowerCase().trim();
-  return CHARGERS.filter((c) => c.public)
+  return CHARGERS.filter((c) => c.public || reg(c))
     .filter((c) => !words || `${SITES[c.site].name} ${c.label} ${c.address}`.toLowerCase().includes(words))
     .map((c) => ({
       id: c.id,
@@ -706,7 +715,9 @@ export function sampleFind(lat: number | null, lng: number | null, q: string | n
       discount_pct: c.discount,
       offer: c.offer,
       free_kwh_day: c.free,
-      price_now: priceNow(c),
+      price_now: (p && accessFor(p, c)?.price) || priceNow(c),
+      private: !c.public,
+      registered: reg(c),
       busy: c.availability === "in_use",
       availability: c.availability,
       power: SITES[c.site].power,

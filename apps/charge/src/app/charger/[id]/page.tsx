@@ -4,7 +4,7 @@ import { ChargerDetail } from "@/components/charge/app/charger-detail";
 import { driverHistory, driverToken, findChargers } from "@/lib/charge/driver";
 import { isUuid } from "@/lib/hub";
 
-// A public charger (phase 3): where it is with the road from the driver, its price, offers and free kWh, the driver's own past charges
+// A charger (public, or private and the driver is registered for it; else not found): where it is with the road from the driver, its price, offers and free kWh, the driver's own past charges
 // there, and "Charge here" (the charge screen, /c/<id>).
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Charger" };

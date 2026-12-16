@@ -3,7 +3,7 @@ import { findChargers } from "@/lib/charge/driver";
 import { chargersNow } from "@/lib/hub";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
 
-// Public chargers for the map and the search page (signed out too): nearest first when lat/lng are given, matching q (site, charger or address).
+// Chargers for the map and the search page (public ones signed out too, and the private ones a signed-in driver is registered for): nearest first when lat/lng are given, matching q (site, charger or address).
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const num = (k: string, min: number, max: number) => {

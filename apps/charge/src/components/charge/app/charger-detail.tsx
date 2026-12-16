@@ -3,11 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Clock3, Coins, Gift, MapPin, Navigation, PlugZap, Tag } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Navigation, PlugZap, Tag } from "lucide-react";
 import { kwhText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
 import { kwText } from "@/lib/charge/board-types";
 import type { ChargeHistory, FoundCharger } from "@/lib/charge/driver";
+import { registeredNote, registeredTitle } from "@/lib/charge/registered";
 import { distanceText, durationText, googleMapsUrl, type Route } from "@/lib/charge/route";
 import { chargeCost } from "./history-model";
 import { priceLine } from "./found-row";
@@ -33,8 +34,10 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
 
   const place = c.place ?? null;
   const cashback = cashbackText(place, c.id);
-  const gst = place?.gst_pct && c.price_now !== null ? `incl. ${place.gst_pct}% GST` : null;
-  const discounted = (c.discount_pct ?? 0) > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
+  const own = registeredTitle(c);
+  const note = registeredNote(c);
+  const gst = !own && place?.gst_pct && c.price_now !== null ? `incl. ${place.gst_pct}% GST` : null;
+  const discounted = !own && (c.discount_pct ?? 0) > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
 
   return (
     <div className="min-h-dvh bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
@@ -53,10 +56,13 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-[24px] font-semibold leading-tight tracking-tight">{c.label}</h1>
-            <p className="mt-0.5 truncate text-sm text-zinc-500">{[c.site_name, c.address].filter(Boolean).join(" · ")}</p>
+            <p className="mt-0.5 truncate text-sm text-zinc-500">
+              {c.private ? <Lock className="mr-1 inline size-3.5 -translate-y-px" aria-label="Private" /> : null}
+              {[c.site_name, c.address].filter(Boolean).join(" · ")}
+            </p>
           </div>
           <span className={c.busy ? "shrink-0 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700" : "shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700"}>
-            {c.busy ? "In use" : "Free now"}
+            {c.busy ? "In use" : "Available"}
           </span>
         </div>
 
@@ -78,12 +84,17 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
               {discounted ? <s className="mr-1.5 text-sm font-normal text-zinc-400">{rupeeText(c.price_per_kwh!)}</s> : null}
               {priceLine(c)}
             </p>
-            <p className="text-[11px] text-zinc-500">{[discounted ? `${c.discount_pct}% off` : "Price", gst].filter(Boolean).join(" · ")}</p>
+            <p className="text-[11px] text-zinc-500">{[own ? "For your number" : discounted ? `${c.discount_pct}% off` : "Price", gst].filter(Boolean).join(" · ")}</p>
           </Card>
         </div>
 
-        {c.offer || cashback || (c.free_kwh_day ?? 0) > 0 ? (
+        {note || c.offer || cashback || (c.free_kwh_day ?? 0) > 0 ? (
           <Card className="mt-2 space-y-2">
+            {note ? (
+              <p className="flex items-center gap-2 text-sm">
+                <BadgeCheck className="size-4 shrink-0 text-emerald-500" /> {note}
+              </p>
+            ) : null}
             {c.offer ? (
               <p className="flex items-center gap-2 text-sm">
                 <Tag className="size-4 text-emerald-500" /> {c.offer}
