@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { findChargers, kwhFor, typeKey } from "./chargers";
+import { CHARGERS, findChargers, kwhFor, typeKey } from "./chargers";
 import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees } from "./money";
+import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, nextTaken, phaseOf, startsOf, whenText } from "./booking";
+import { leftOf, NO_LIMITS, readLimit, usedOf } from "./limits";
 import { findVehicles } from "./vehicles";
 
 describe("amount", () => {
@@ -55,5 +57,56 @@ describe("charger search", () => {
     expect(findChargers("waytara zev", []).map((c) => c.id)).toEqual(["office"]);
     expect(findChargers("", ["free", "fast"]).map((c) => c.id)).toEqual(["hub"]);
     expect(findChargers("", ["mine"]).map((c) => c.id)).toEqual(["home"]);
+  });
+});
+
+describe("booking", () => {
+  const at = (h: number, m = 0, d = 16) => new Date(2026, 11, d, h, m).getTime();
+  const [office, mall] = [CHARGERS[0], CHARGERS[3]];
+  const span = { start: at(18, 30), end: at(19, 30) };
+  it("holds the charger for 5 minutes after the booked time, not a second longer", () => {
+    expect(holdEnd(span)).toBe(at(18, 35));
+    expect(phaseOf(span, at(18, 29))).toBe("before");
+    expect(phaseOf(span, at(18, 30))).toBe("hold");
+    expect(phaseOf(span, at(18, 35) - 1)).toBe("hold");
+    expect(phaseOf(span, at(18, 35))).toBe("over");
+    expect([at(18, 14), at(18, 15), at(18, 34), at(18, 35)].map((t) => canStart(span, t))).toEqual([false, true, true, false]);
+  });
+  it("offers half hours from now on, and not the taken ones", () => {
+    const list = startsOf(office, at(0), 60, [{ start: at(19), end: at(20) }], at(17, 10));
+    expect(list[0].at).toBe(at(17, 30));
+    expect(list.filter((x) => !x.free).map((x) => x.at)).toEqual([at(18, 30), at(19), at(19, 30)]);
+    expect(list.at(-1)!.at).toBe(at(23, 30));
+  });
+  it("keeps to the opening hours", () => {
+    const list = startsOf(mall, at(0, 0, 17), 120, [], at(17, 10));
+    expect([list[0].at, list.at(-1)!.at]).toEqual([at(10, 0, 17), at(20, 0, 17)]);
+  });
+  it("ends a charge when the next booking starts", () => {
+    const taken = [{ start: at(22), end: at(23) }, span, { start: at(8), end: at(9) }];
+    expect(nextTaken(taken, at(17))).toBe(span);
+    expect(kwhUntil(7.4, at(17), at(18, 30))).toBe(11.1);
+  });
+  it("writes days and times, and counts down", () => {
+    expect(daysFrom(at(17))).toHaveLength(7);
+    expect(whenText(at(18, 30), at(17))).toBe("Today, 6:30 pm");
+    expect(whenText(at(9, 0, 17), at(17))).toBe("Tomorrow, 9 am");
+    expect([5 * MIN, 4 * MIN + 31_200, 900, -5].map(countText)).toEqual(["5:00", "4:32", "0:01", "0:00"]);
+  });
+});
+
+describe("limits", () => {
+  const now = new Date(2026, 11, 16, 12).getTime(); // a Wednesday
+  const c = (d: number, kwh: number, by = "gpay") => ({ end: new Date(2026, 11, d, 9).getTime(), kwh, by });
+  it("adds up what was paid for since midnight, Monday and the first", () => {
+    expect(usedOf([c(16, 4), c(16, 9, "free"), c(14, 3.3), c(13, 10), c(1, 2), { ...c(1, 50), end: new Date(2026, 10, 30).getTime() }], now)).toEqual({ day: 4, week: 7.3, month: 19.3 });
+  });
+  it("leaves the smallest rest, never less than nothing", () => {
+    expect(leftOf(NO_LIMITS, { day: 9, week: 9, month: 9 })).toBeNull();
+    expect(leftOf({ day: 10, week: null, month: 20 }, { day: 4, week: 7, month: 19.3 })).toBe(0.7);
+    expect(leftOf({ day: 3, week: null, month: null }, { day: 4, week: 7, month: 19 })).toBe(0);
+  });
+  it("reads what is typed", () => {
+    expect(["", "12,5", "0", "x", "7"].map(readLimit)).toEqual([null, 12.5, undefined, undefined, 7]);
   });
 });

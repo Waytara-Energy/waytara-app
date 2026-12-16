@@ -1,13 +1,15 @@
 import * as React from "react";
+import { canStart, clockText, holdEnd, kwhUntil, MIN, nextTaken, sampleTaken, upcoming, type Booking, type Span } from "./booking";
 import { CHARGERS, type Charger } from "./chargers";
+import { leftOf, NO_LIMITS, usedOf, type Limits, type Used } from "./limits";
 import { billedKwh, billOf } from "./money";
-import type { Vehicle } from "./vehicles";
+import { carName, type Vehicle } from "./vehicles";
 import { haptic } from "@/ui/haptics";
 
 // The sample account behind the design: who is signed in, the wallet, past charges and the charge that is running. It lives above the pages,
 // so a charge goes on while another page is open. The real app fills the same fields from the server.
 
-export const STEPS = ["phone", "code", "you", "vehicle", "finding", "chargers", "amount", "allowance", "pay", "paying", "charging", "done", "nolocation", "nointernet", "empty"] as const;
+export const STEPS = ["phone", "code", "you", "vehicle", "finding", "chargers", "amount", "allowance", "pay", "paying", "charging", "done", "book", "booked", "booking", "missed", "nolocation", "nointernet", "empty"] as const;
 export type Step = (typeof STEPS)[number];
 
 export type PayKey = "wallet" | "gpay" | "phonepe" | "paytm" | "bhim" | "card" | "free";
@@ -16,6 +18,7 @@ export const PAY_NAME: Record<PayKey, string> = { wallet: "Wallet", gpay: "Googl
 export interface Charge {
   id: string;
   c: Charger;
+  car?: Vehicle;
   kwh: number;
   by: PayKey;
   /** paid before the charge, or set aside in the wallet; 0 for a free one */
@@ -28,6 +31,7 @@ export interface Charge {
 }
 export interface Live {
   c: Charger;
+  car?: Vehicle;
   by: PayKey;
   paid: number;
   target: number;
@@ -40,6 +44,15 @@ export interface Entry {
   at: number;
   amount: number;
 }
+
+/** Somebody who charges on this account, with limits of their own. */
+export interface Member extends Limits {
+  id: string;
+  name: string;
+  phone: string;
+  used: Used;
+}
+export const MEMBERS_MAX = 3;
 
 const DAY = 86_400_000;
 const past = (id: string, at: number, days: number, hour: number, kwh: number, by: PayKey, paid: number): Charge => {
@@ -58,7 +71,21 @@ function useStoreValue() {
   const [phone, setPhone] = React.useState("");
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
-  const [car, setCar] = React.useState<Vehicle | null>(null);
+  const [cars, setCars] = React.useState<Vehicle[]>([]);
+  const [carAt, setCarAt] = React.useState("");
+  const [bookings, setBookings] = React.useState<Booking[]>([]);
+  const [others] = React.useState(() => sampleTaken(Date.now()));
+  /** the booking that ended because nobody came */
+  const [missed, setMissed] = React.useState<string | null>(null);
+  /** a payment is under way: the booking is not cancelled until it is clear how it ended */
+  const [inPay, setInPay] = React.useState(false);
+  const [limits, setLimits] = React.useState<Limits>(NO_LIMITS);
+  /** stop at the own limit, or only show it */
+  const [limitStops, setLimitStops] = React.useState(true);
+  const [members, setMembers] = React.useState<Member[]>([
+    { id: "m1", name: "Priya", phone: "9999900002", day: 10, week: null, month: 120, used: { day: 4.2, week: 18.6, month: 41.3 } },
+    { id: "m2", name: "Arun", phone: "9999900003", day: null, week: null, month: null, used: { day: 0, week: 6.4, month: 22.8 } },
+  ]);
   const [favs, setFavs] = React.useState<string[]>([]);
   const [tell, setTell] = React.useState<string[]>([]);
   const [notify, setNotify] = React.useState(true);
@@ -75,20 +102,72 @@ function useStoreValue() {
   const [live, setLive] = React.useState<Live | null>(null);
   const [last, setLast] = React.useState<Charge | null>(null);
   /** what another page asks of the map page: show this charger, or this step */
-  const [ask, setAsk] = React.useState<{ charger?: string; step?: Step } | null>(null);
+  const [ask, setAsk] = React.useState<{ charger?: string; step?: Step; booking?: string } | null>(null);
   /** design only: let the next payment fail */
   const [payFails, setPayFails] = React.useState(false);
 
-  const start = React.useCallback((c: Charger, by: PayKey, paid: number, target: number) => {
+  // the first vehicle is used until another one is chosen
+  const car = cars.find((v) => carName(v) === carAt) ?? cars[0] ?? null;
+  const pickCar = (v: Vehicle) => setCarAt(carName(v));
+  const addCar = (v: Vehicle) => {
+    setCars((x) => (x.some((y) => carName(y).toLowerCase() === carName(v).toLowerCase()) ? x : [...x, v]));
+    pickCar(v);
+  };
+  const removeCar = (v: Vehicle) => setCars((x) => (x.length > 1 ? x.filter((y) => y !== v) : x));
+
+  const used = usedOf(charges, Date.now());
+  /** What ends a charge here before the money does: somebody else's booking, or the own limit. */
+  const capOf = (c: Charger, free: boolean): { kwh: number; text: string } | null => {
+    const now = Date.now();
+    const next = nextTaken(others[c.id] ?? [], now);
+    const byTime = next ? { kwh: kwhUntil(c.kw, now, next.start), text: `Booked by others from ${clockText(next.start)}: up to ${kwhUntil(c.kw, now, next.start)} kWh.` } : null;
+    const left = free || !limitStops ? null : leftOf(limits, used);
+    const byLimit = left === null ? null : { kwh: left, text: left > 0 ? `Your own limit leaves ${left} kWh.` : "Your own limit is used up." };
+    return byLimit && (!byTime || byLimit.kwh < byTime.kwh) ? byLimit : byTime;
+  };
+
+  const start = (c: Charger, by: PayKey, paid: number, want: number) => {
+    const cap = capOf(c, by === "free");
+    const now = Date.now();
     setLast(null);
-    setLive({ c, by, paid, target, kwh: 0 });
-  }, []);
+    setLive({ c, car: car ?? undefined, by, paid, target: cap ? Math.min(want, cap.kwh) : want, kwh: 0 });
+    setBookings((x) => x.map((b) => (b.state === "booked" && b.c.id === c.id && (inPay || canStart(b, now)) && b.start - now < 15 * MIN ? { ...b, state: "used" } : b)));
+  };
+
+  /** Times that cannot be booked at a charger: other drivers', and the own bookings for another vehicle. */
+  const takenAt = (c: Charger): Span[] => [...(others[c.id] ?? []), ...upcoming(bookings).filter((b) => b.c.id === c.id)];
+  const book = (c: Charger, v: Vehicle, span: Span) => {
+    const id = Date.now().toString(36);
+    setBookings((x) => [{ id, c, car: v, ...span, state: "booked" }, ...x]);
+    return id;
+  };
+  const cancelBooking = (id: string) => setBookings((x) => x.map((b) => (b.id === id ? { ...b, state: "cancelled" } : b)));
+  const soon = upcoming(bookings)[0];
+  /** Design only: moves the next booking so that this much of the 5 minutes is left, or makes one. */
+  const tryBooking = (leftMs: number) => {
+    const begin = Date.now() + leftMs - 5 * MIN;
+    const b: Booking = soon ?? { id: Date.now().toString(36), c: CHARGERS[0], car: car ?? { brand: "Tata", model: "Nexon EV" }, start: 0, end: 0, state: "booked" };
+    const moved = { ...b, start: begin, end: begin + (b.end - b.start || 60 * MIN) };
+    setBookings((x) => [moved, ...x.filter((y) => y.id !== b.id)]);
+    setAsk({ booking: b.id });
+  };
+
+  // Nobody started within 5 minutes of the booked time: the booking is cancelled. The server does this in the real app.
+  React.useEffect(() => {
+    if (!soon || inPay) return;
+    const t = setTimeout(() => {
+      setBookings((x) => x.map((b) => (b.id === soon.id ? { ...b, state: "missed" } : b)));
+      setMissed(soon.id);
+      haptic.bad();
+    }, Math.max(0, holdEnd(soon) - Date.now()));
+    return () => clearTimeout(t);
+  }, [soon, inPay]);
 
   const finish = React.useCallback((run: Live) => {
     const l = { ...run, kwh: billedKwh(run.kwh) };
     const bill = l.by === "free" ? { cost: 0, back: 0 } : billOf(l.paid, l.kwh, l.c.price);
     const end = Date.now();
-    const done: Charge = { id: end.toString(16).slice(-6).toUpperCase(), c: l.c, kwh: l.kwh, by: l.by, paid: l.paid, ...bill, start: end - (l.kwh / l.c.kw) * 3_600_000, end };
+    const done: Charge = { id: end.toString(16).slice(-6).toUpperCase(), c: l.c, car: l.car, kwh: l.kwh, by: l.by, paid: l.paid, ...bill, start: end - (l.kwh / l.c.kw) * 3_600_000, end };
     setLive(null);
     setLast(done);
     setCharges((x) => [done, ...x]);
@@ -126,7 +205,7 @@ function useStoreValue() {
     setAsk({ step: "phone" });
   };
 
-  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, car, setCar, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notify, setNotify, payLater, setPayLater, balance, held, entries, move, charges, live, last, start, stop: () => live && finish(live), rate, ask, setAsk, payFails, setPayFails, signOut };
+  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notify, setNotify, payLater, setPayLater, balance, held, entries, move, charges, live, last, start, stop: () => live && finish(live), rate, ask, setAsk, payFails, setPayFails, signOut };
 }
 
 const Store = React.createContext<ReturnType<typeof useStoreValue> | null>(null);

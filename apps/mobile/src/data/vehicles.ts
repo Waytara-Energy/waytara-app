@@ -5,6 +5,7 @@ export interface Vehicle {
   brand: string;
   model: string;
 }
+export const carName = (v: Vehicle) => `${v.brand} ${v.model}`;
 
 const LIST: Record<string, string[]> = {
   Tata: ["Nexon EV", "Punch EV", "Tiago EV", "Tigor EV", "Curvv EV", "Harrier EV"],

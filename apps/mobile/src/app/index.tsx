@@ -8,6 +8,7 @@ import { ArrowLeft, ArrowRight, LocateFixed } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep } from "@/screens/amount";
+import { BookedStep, BookingPill, BookingStep, BookStep, MissedStep } from "@/screens/book";
 import { ChargersStep } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
 import { Detail } from "@/screens/detail";
@@ -16,7 +17,10 @@ import { PayingStep, PayStep } from "@/screens/pay";
 import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
 import { NoChargers, NoInternet, NoLocation } from "@/screens/trouble";
 import { VehicleStep } from "@/screens/vehicle";
+import { MIN, upcoming } from "@/data/booking";
 import { CHARGERS, type Charger } from "@/data/chargers";
+import { emailOk, nameOk } from "@/data/person";
+import { carName } from "@/data/vehicles";
 import { STEPS, useStore, type PayKey, type Step } from "@/data/store";
 import { Circle } from "@/ui/buttons";
 import { BlurTarget } from "@/ui/glass";
@@ -25,14 +29,16 @@ import { Header } from "@/ui/header";
 import { MorphCard } from "@/ui/morph-card";
 import { margin, space, spring } from "@/ui/tokens";
 
-// The whole flow over one map: sign in, code, details (first time), vehicle, finding, chargers, amount, payment, charging, finished. One glass
+// The whole flow over one map: sign in, code, details and vehicle (first time, both required), finding, chargers, amount, payment, charging, finished. One glass
 // card changes from step to step. A charger in full slides over it; search, profile, wallet and history are pages of their own.
 // Design stage: sample data, nothing is sent anywhere.
 
 /** Steps where a charger is chosen: the map shows it. */
-const CHOSEN: Step[] = ["chargers", "amount", "allowance", "pay", "paying", "charging", "done"];
+const CHOSEN: Step[] = ["chargers", "amount", "allowance", "pay", "paying", "charging", "done", "book", "booked", "booking", "missed"];
+/** Steps under the reminder of the next booking. */
+const REMIND: Step[] = ["chargers", "amount", "allowance", "pay"];
 const TROUBLE: Step[] = ["nolocation", "nointernet", "empty"];
-const BACK: Partial<Record<Step, Step>> = { code: "phone", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers" };
+const BACK: Partial<Record<Step, Step>> = { code: "phone", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers", book: "chargers", booked: "chargers", booking: "chargers", missed: "chargers" };
 
 const directions = (c: Charger) => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}&travelmode=driving`);
 
@@ -51,15 +57,20 @@ export default function Home() {
   const [plugged, setPlugged] = React.useState(false);
   const [by, setBy] = React.useState<PayKey>("gpay");
   const [failed, setFailed] = React.useState(false);
-  /** pressed Charge before signing in: go there afterwards */
-  const [want, setWant] = React.useState(false);
+  /** pressed Charge or Book before signing in: go there afterwards */
+  const [want, setWant] = React.useState<"charge" | "book" | null>(null);
+  /** the booking that is shown */
+  const [shown, setShown] = React.useState<string | null>(null);
 
   const { width, height } = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const top = Math.max(inset.top, margin);
   const bottom = margin;
   const mapView = React.useRef(null);
-  const c = s.live && step === "charging" ? s.live.c : s.last && step === "done" ? s.last.c : CHARGERS[at];
+  const booking = s.bookings.find((b) => b.id === (step === "missed" ? s.missed : shown));
+  const c = s.live && step === "charging" ? s.live.c : s.last && step === "done" ? s.last.c : booking && ["booked", "booking", "missed"].includes(step) ? booking.c : CHARGERS[at];
+  /** where closing something leads: to the charge while one runs */
+  const home: Step = s.live ? "charging" : "chargers";
   const chosen = CHOSEN.includes(step);
   const paying = Number(amount) || 0;
 
@@ -67,6 +78,13 @@ export default function Home() {
     if (!dev || dev === "phone" || dev === "code") return;
     s.setSignedIn(true);
     s.setPhone("9999900001");
+    if (dev !== "you" && dev !== "vehicle") {
+      s.setName("Asha Rao");
+      s.setEmail("asha@example.com");
+      s.addCar({ brand: "Tata", model: "Nexon EV" });
+    }
+    if (dev === "booked" || dev === "booking") setShown(s.book(c, { brand: "Tata", model: "Nexon EV" }, { start: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 60 * MIN, end: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 120 * MIN }));
+    if (dev === "missed") s.tryBooking(0);
     if (dev === "charging" || dev === "done") s.start(c, "gpay", 500, 500 / c.price);
     if (dev === "done") setStep("charging");
   });
@@ -108,6 +126,18 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [step]);
 
+  const setInPay = s.setInPay;
+  React.useEffect(() => setInPay(step === "paying"), [step, setInPay]);
+
+  // the 5 minutes went by: say so, unless the driver is busy with another charger
+  const late = React.useEffectEvent(() => {
+    const b = s.bookings.find((x) => x.id === s.missed);
+    if (!b || !s.signedIn || s.live || (["amount", "allowance", "pay", "paying", "book"].includes(step) && b.c.id !== c.id)) return;
+    setOpen(false);
+    setStep("missed");
+  });
+  React.useEffect(() => late(), [s.missed]);
+
   // the charge ended by itself, or was stopped
   const over = step === "charging" && !s.live && !!s.last;
   React.useEffect(() => {
@@ -126,6 +156,9 @@ export default function Home() {
       setAt(CHARGERS.findIndex((x) => x.id === a.charger));
       if (s.live) setOpen(true);
       else setStep("chargers");
+    } else if (a.booking) {
+      setShown(a.booking);
+      setStep("booking");
     } else if (a.step) setStep(a.step);
   });
   React.useEffect(() => asked(), [s.ask]);
@@ -137,7 +170,7 @@ export default function Home() {
       return true;
     }
     const to = BACK[step];
-    if (to) setStep(to);
+    if (to) setStep(to === "chargers" ? home : to);
     return !!to;
   });
   useFocusEffect(
@@ -156,12 +189,29 @@ export default function Home() {
     setFailed(false);
     setStep(CHARGERS[at].free ? "allowance" : "amount");
   };
-  const charge = () => {
+  /** Name, email and a vehicle are needed first; what was wanted is opened afterwards. */
+  const go = (what: "charge" | "book") => {
     setOpen(false);
-    if (s.signedIn) return toCharge();
-    setWant(true);
-    setStep("phone");
+    const missing: Step | null = !s.signedIn ? "phone" : !nameOk(s.name) || !emailOk(s.email) ? "you" : !s.car ? "vehicle" : null;
+    if (!missing) return what === "book" ? setStep("book") : toCharge();
+    setWant(what);
+    setStep(missing);
   };
+  const charge = () => go("charge");
+  const see = (id: string) => {
+    setOpen(false);
+    setShown(id);
+    setStep("booking");
+  };
+  const startBooking = () => {
+    if (!booking) return;
+    s.pickCar(booking.car);
+    setAt(CHARGERS.indexOf(booking.c));
+    setPlugged(false);
+    setFailed(false);
+    setStep(booking.c.free ? "allowance" : "amount");
+  };
+  const toCars = () => router.push("/vehicles");
   /** the wallet first when it covers the amount */
   const toPay = () => {
     setFailed(false);
@@ -172,14 +222,15 @@ export default function Home() {
   const toProfile = () => {
     if (s.signedIn) return router.push("/profile");
     setOpen(false);
-    setWant(false);
+    setWant(null);
     setStep("phone");
   };
-  /** signed in, and the vehicle is known or skipped */
+  /** signed in, with name, email and a vehicle */
   const enter = () => {
     if (!want) return setStep("finding");
-    setWant(false);
-    toCharge();
+    setWant(null);
+    if (want === "book") setStep("book");
+    else toCharge();
   };
   const toVehicle = () => (s.car ? enter() : setStep("vehicle"));
 
@@ -193,10 +244,17 @@ export default function Home() {
   const body = () => {
     switch (step) {
       case "phone":
-        return <PhoneStep phone={s.phone} setPhone={s.setPhone} onNext={() => setStep("code")} onBrowse={() => {
-              setWant(false);
+        return (
+          <PhoneStep
+            phone={s.phone}
+            setPhone={s.setPhone}
+            onNext={() => setStep("code")}
+            onBrowse={() => {
+              setWant(null);
               setStep("finding");
-            }} />;
+            }}
+          />
+        );
       case "code":
         return (
           <CodeStep
@@ -204,7 +262,7 @@ export default function Home() {
             onBack={() => setStep("phone")}
             onDone={() => {
               s.setSignedIn(true);
-              if (s.name) toVehicle();
+              if (nameOk(s.name) && emailOk(s.email)) toVehicle();
               else setStep("you");
             }}
           />
@@ -222,10 +280,8 @@ export default function Home() {
       case "vehicle":
         return (
           <VehicleStep
-            picked={s.car}
-            onPick={s.setCar}
             onNext={(v) => {
-              s.setCar(v);
+              s.addCar(v);
               enter();
             }}
           />
@@ -233,13 +289,16 @@ export default function Home() {
       case "finding":
         return <FindingStep />;
       case "chargers":
-        return <ChargersStep list={CHARGERS} at={at} onAt={setAt} width={width - margin * 2} favs={s.favs} onFav={s.fav} onOpen={() => setOpen(true)} onCharge={charge} told={s.tell} onTell={s.tellMe} onDirections={directions} />;
+        return <ChargersStep list={CHARGERS} at={at} onAt={setAt} width={width - margin * 2} favs={s.favs} onFav={s.fav} onOpen={() => setOpen(true)} onCharge={charge} onBook={() => go("book")} told={s.tell} onTell={s.tellMe} onDirections={directions} />;
       case "amount":
-        return <AmountStep c={c} text={amount} setText={setAmount} plugged={plugged} onClose={() => setStep("chargers")} onNext={toPay} onWallet={() => router.push("/wallet")} />;
+        return <AmountStep c={c} car={s.car} cap={s.capOf(c, false)} onCar={toCars} text={amount} setText={setAmount} plugged={plugged} onClose={() => setStep("chargers")} onNext={toPay} onWallet={() => router.push("/wallet")} />;
       case "allowance":
         return (
           <AllowanceStep
             c={c}
+            car={s.car}
+            cap={s.capOf(c, true)}
+            onCar={toCars}
             plugged={plugged}
             onClose={() => setStep("chargers")}
             onStart={(kwh) => {
@@ -276,6 +335,54 @@ export default function Home() {
         return s.live ? <ChargingStep live={s.live} onStop={s.stop} /> : null;
       case "done":
         return s.last ? <DoneStep x={s.last} onRate={(n) => s.rate(s.last!.id, n)} onReceipt={() => router.push(`/receipt/${s.last!.id}`)} onDone={() => setStep("chargers")} /> : null;
+      case "book":
+        return (
+          <BookStep
+            key={c.id}
+            c={c}
+            car={s.car}
+            taken={s.takenAt(c)}
+            has={upcoming(s.bookings).find((b) => s.car && carName(b.car) === carName(s.car))}
+            onCar={toCars}
+            onClose={() => setStep(home)}
+            onSee={() => {
+              const b = upcoming(s.bookings).find((x) => s.car && carName(x.car) === carName(s.car));
+              if (b) see(b.id);
+            }}
+            onBook={(span) => {
+              if (!s.car) return;
+              setShown(s.book(c, s.car, span));
+              haptic.good();
+              setStep("booked");
+            }}
+          />
+        );
+      case "booked":
+        return booking ? <BookedStep b={booking} onDirections={() => directions(booking.c)} onDone={() => setStep(home)} /> : null;
+      case "booking":
+        return booking?.state === "booked" ? (
+          <BookingStep
+            b={booking}
+            onClose={() => setStep(home)}
+            onStart={startBooking}
+            onDirections={() => directions(booking.c)}
+            onCancel={() => {
+              s.cancelBooking(booking.id);
+              setStep(home);
+            }}
+          />
+        ) : null;
+      case "missed":
+        return booking ? (
+          <MissedStep
+            b={booking}
+            onDone={() => setStep(home)}
+            onAgain={() => {
+              setAt(CHARGERS.indexOf(booking.c));
+              setStep("book");
+            }}
+          />
+        ) : null;
       case "nolocation":
         return <NoLocation onSettings={() => (Platform.OS === "web" ? setStep("finding") : void Linking.openSettings())} onSearch={() => router.push("/search")} />;
       case "nointernet":
@@ -307,7 +414,12 @@ export default function Home() {
             </View>
           </Animated.View>
         ) : null}
-        <MorphCard step={step} bottom={bottom} fill={step === "vehicle" ? height - top - 60 - bottom : undefined} onHeight={setCardH}>
+        {s.soon && s.signedIn && REMIND.includes(step) && !(step === "amount" && height < 740) ? (
+          <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={{ position: "absolute", top: top + 48 + space.m, left: margin + 36, right: margin, alignItems: "flex-end" }}>
+            <BookingPill b={s.soon} onPress={() => s.soon && see(s.soon.id)} />
+          </Animated.View>
+        ) : null}
+        <MorphCard step={step} bottom={bottom} fill={step === "vehicle" || step === "book" ? height - top - 60 - bottom : undefined} onHeight={setCardH}>
           {body()}
         </MorphCard>
       </BlurTarget.Provider>
@@ -323,6 +435,7 @@ export default function Home() {
             onPrev={at > 0 ? () => setAt(at - 1) : undefined}
             onNext={at < CHARGERS.length - 1 ? () => setAt(at + 1) : undefined}
             onCharge={charge}
+            onBook={() => go("book")}
             told={s.tell.includes(CHARGERS[at].id)}
             onTell={() => s.tellMe(CHARGERS[at].id)}
             charging={!!s.live}

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
+import { emailOk, nameOk } from "@/data/person";
 import { useStore } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
 import { Button } from "@/ui/buttons";
@@ -9,15 +10,13 @@ import { Page } from "@/ui/page";
 import { T } from "@/ui/text";
 import { color, space } from "@/ui/tokens";
 
-export const emailOk = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim());
-
 /** Name and email, and the number that signs in (it cannot be changed here). */
 export default function Details() {
   const router = useRouter();
   const s = useStore();
   const [name, setName] = React.useState(s.name);
   const [email, setEmail] = React.useState(s.email);
-  const ok = name.trim().length > 1 && (!email.trim() || emailOk(email));
+  const ok = nameOk(name) && emailOk(email);
   return (
     <Page
       title="Your details"

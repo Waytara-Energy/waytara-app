@@ -1,4 +1,3 @@
-import * as React from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowLeft } from "lucide-react-native";
@@ -8,21 +7,21 @@ import { VehicleStep } from "@/screens/vehicle";
 import { Circle } from "@/ui/buttons";
 import { color, margin, radius } from "@/ui/tokens";
 
-/** Changing the vehicle later: the same list as at the start, in a page of its own. */
-export default function VehiclePage() {
+/** Adding one more vehicle: the same list as at the start, in a page of its own. */
+export default function AddVehicle() {
   const router = useRouter();
   const inset = useSafeAreaInsets();
-  const { car, setCar } = useStore();
-  const [picked, setPicked] = React.useState(car);
+  const { addCar } = useStore();
   return (
     <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: Math.max(inset.top, margin), paddingHorizontal: margin, paddingBottom: Math.max(inset.bottom, margin), gap: margin }}>
       <Circle icon={ArrowLeft} label="Back" onPress={() => router.back()} inCard />
       <View style={{ flex: 1, borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
         <VehicleStep
-          picked={picked}
-          onPick={setPicked}
+          title="Add a vehicle"
+          sub="Choose it from the list, or write it yourself."
+          action="Add"
           onNext={(v) => {
-            setCar(v);
+            addCar(v);
             router.back();
           }}
         />

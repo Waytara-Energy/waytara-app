@@ -9,7 +9,7 @@ import { T } from "./text";
 import { color, size, spring } from "./tokens";
 
 /** Anything that can be pressed: it gives way under the finger and springs back. */
-export function Press({ onPress, label, disabled, selected, style, children, buzz = true }: { onPress?: () => void; label: string; disabled?: boolean; selected?: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode; buzz?: boolean }) {
+export function Press({ onPress, label, disabled, selected, style, children, buzz = true, slop }: { onPress?: () => void; label: string; disabled?: boolean; selected?: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode; buzz?: boolean; slop?: number }) {
   const down = useSharedValue(0);
   const a = useAnimatedStyle(() => ({ transform: [{ scale: 1 - down.value * 0.04 }], opacity: 1 - down.value * 0.12 }));
   return (
@@ -18,6 +18,7 @@ export function Press({ onPress, label, disabled, selected, style, children, buz
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled, selected }}
       disabled={disabled}
+      hitSlop={slop}
       onPressIn={() => {
         down.value = withSpring(1, spring.press);
       }}

@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { ReceiptText, Share as ShareIcon } from "lucide-react-native";
 import { gstIn, minutesFor, minutesText, rupees } from "@/data/money";
 import { PAY_NAME, timeText, useStore, type Charge } from "@/data/store";
+import { carName } from "@/data/vehicles";
 import { Button } from "@/ui/buttons";
 import { Logo } from "@/ui/header";
 import { Empty, Page } from "@/ui/page";
@@ -39,6 +40,7 @@ export default function Receipt() {
         <Cut />
         <Line k="Site" v={x.c.site} />
         <Line k="Charger" v={`${x.c.label}, ${x.c.kw} kW`} />
+        {x.car ? <Line k="Vehicle" v={carName(x.car)} /> : null}
         <Line k="Started" v={timeText(x.start)} />
         <Line k="Ended" v={timeText(x.end)} />
         <Cut />

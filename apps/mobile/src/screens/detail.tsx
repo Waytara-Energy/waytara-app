@@ -1,8 +1,8 @@
 import { ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import Svg, { Circle as Dot, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { ArrowLeft, ArrowRight, Car, Clock3, Coffee, Heart, Lock, MapPin, Navigation, ShoppingCart, Toilet, UserRound, Utensils, Wifi, type LucideIcon } from "lucide-react-native";
-import { Circle } from "@/ui/buttons";
+import { ArrowLeft, ArrowRight, CalendarPlus, Car, Clock3, Coffee, Heart, Lock, MapPin, Navigation, ShoppingCart, Toilet, UserRound, Utensils, Wifi, type LucideIcon } from "lucide-react-native";
+import { Button, Circle } from "@/ui/buttons";
 import { T } from "@/ui/text";
 import { color, margin, pad, radius, space } from "@/ui/tokens";
 import { kmText, type Charger, type Facility } from "@/data/chargers";
@@ -27,6 +27,7 @@ interface Props {
   onPrev?: () => void;
   onNext?: () => void;
   onCharge: () => void;
+  onBook: () => void;
   told: boolean;
   onTell: () => void;
   /** a charge of this driver is running somewhere */
@@ -36,7 +37,7 @@ interface Props {
 }
 
 /** One charger in full. Nothing scrolls under this card, so it is a plain surface and not glass. */
-export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onCharge, told, onTell, charging, onDirections, onProfile }: Props) {
+export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onCharge, onBook, told, onTell, charging, onDirections, onProfile }: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: top, paddingHorizontal: margin, paddingBottom: bottom }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
@@ -73,6 +74,7 @@ export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onC
             <Price c={c} />
             <View style={{ height: space.s }} />
             <Extras c={c} />
+            {c.state === "off" ? null : <Button title="Book a time" icon={CalendarPlus} quiet onPress={onBook} style={{ marginTop: space.l }} />}
             <View style={{ flexDirection: "row", justifyContent: "center", gap: space.l, marginTop: pad }}>
               {c.facilities.map((f) => {
                 const [Icon, name] = FACILITY[f];

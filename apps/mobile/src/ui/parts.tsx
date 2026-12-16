@@ -1,6 +1,7 @@
 import * as React from "react";
 import { View } from "react-native";
-import { PlugZap, type LucideIcon } from "lucide-react-native";
+import { Car, ChevronRight, PlugZap, type LucideIcon } from "lucide-react-native";
+import { carName, type Vehicle } from "@/data/vehicles";
 import { Press } from "./buttons";
 import { haptic } from "./haptics";
 import { T } from "./text";
@@ -36,6 +37,25 @@ export function PlugIn() {
       </View>
       <T s="headline">Plug in your car</T>
     </View>
+  );
+}
+
+/** The vehicle this is for; pressing it opens the list to choose another. */
+export function CarLine({ car, onPress }: { car: Vehicle; onPress: () => void }) {
+  return (
+    <Press label={`Vehicle: ${carName(car)}. Change`} onPress={onPress} buzz={false} slop={12} style={{ alignSelf: "flex-start", marginTop: space.xs }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 20 }}>
+        <View>
+          <Car size={16} color={color.greenText} />
+        </View>
+        <T s="footnote" c={color.greenText} numberOfLines={1} style={{ flexShrink: 1 }}>
+          {carName(car)}
+        </T>
+        <View>
+          <ChevronRight size={14} color={color.greenText} />
+        </View>
+      </View>
+    </Press>
   );
 }
 

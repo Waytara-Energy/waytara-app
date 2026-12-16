@@ -86,7 +86,7 @@ function Pulse() {
   );
 }
 
-function Progress({ at, share }: { at: number; share: number }) {
+export function Progress({ at, share, warn }: { at: number; share: number; warn?: boolean }) {
   const w = 14;
   const r = (at - w) / 2;
   const round = 2 * Math.PI * r;
@@ -100,7 +100,7 @@ function Progress({ at, share }: { at: number; share: number }) {
           </LinearGradient>
         </Defs>
         <Ring cx={at / 2} cy={at / 2} r={r} stroke="#FFFFFF" strokeOpacity={0.1} strokeWidth={w} fill="none" />
-        <Ring cx={at / 2} cy={at / 2} r={r} stroke="url(#ring)" strokeWidth={w} strokeLinecap="round" fill="none" strokeDasharray={[Math.max(0.005, share) * round, round]} />
+        <Ring cx={at / 2} cy={at / 2} r={r} stroke={warn ? color.amber : "url(#ring)"} strokeWidth={w} strokeLinecap="round" fill="none" strokeDasharray={[Math.max(0.005, share) * round, round]} />
       </Svg>
     </View>
   );

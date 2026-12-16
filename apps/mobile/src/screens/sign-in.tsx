@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react-native";
 import { Button, Circle, Link } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { haptic } from "@/ui/haptics";
+import { emailOk, nameOk } from "@/data/person";
 import { T } from "@/ui/text";
 import { color, pad, radius, space } from "@/ui/tokens";
 
@@ -144,10 +145,10 @@ export function YouStep({ onNext }: { onNext: (name: string, email: string) => v
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const mail = React.useRef<React.ComponentRef<typeof TextInput>>(null);
-  const ok = name.trim().length > 1 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const ok = nameOk(name) && emailOk(email);
   const next = () => onNext(name.trim(), email.trim());
   return (
-    <View style={{ padding: pad, paddingBottom: space.m }}>
+    <View style={{ padding: pad }}>
       <T s="title2">Your details</T>
       <T s="subhead" c={color.text2} style={{ marginTop: space.xs }}>
         For your invoices and updates about your charges.
@@ -157,8 +158,6 @@ export function YouStep({ onNext }: { onNext: (name: string, email: string) => v
         <Field ref={mail} label="Email" placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => ok && next()} />
         <Button title="Continue" onPress={next} disabled={!ok} />
       </View>
-      <View style={{ height: space.xs }} />
-      <Link title="Skip for now" onPress={() => onNext("", "")} />
     </View>
   );
 }

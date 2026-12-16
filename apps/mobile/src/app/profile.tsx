@@ -1,7 +1,10 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Bell, Car, CreditCard, FileText, Gauge, Headset, LogOut, MapPinOff, ReceiptText, LocateOff, Trash2, Users, Wallet, WifiOff } from "lucide-react-native";
+import { Bell, CalendarCheck, CalendarClock, CalendarX, Car, CreditCard, FileText, Gauge, Headset, LogOut, MapPinOff, ReceiptText, LocateOff, Trash2, Users, Wallet, WifiOff } from "lucide-react-native";
+import { whenText } from "@/data/booking";
+import { limitsText } from "@/data/limits";
 import { rupees } from "@/data/money";
+import { carName } from "@/data/vehicles";
 import { useStore, type Step } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
 import { Press } from "@/ui/buttons";
@@ -34,7 +37,7 @@ export default function Profile() {
               +91 {phoneText(s.phone)}
             </T>
             <T s="footnote" c={color.text2} numberOfLines={1}>
-              {s.email || "Add your email for invoices"}
+              {s.email || "Add your email"}
             </T>
           </View>
           <T s="subhead" c={color.greenText}>
@@ -44,13 +47,14 @@ export default function Profile() {
       </Press>
 
       <Group>
-        <Row icon={Car} title="Vehicle" sub={s.car ? `${s.car.brand} ${s.car.model}` : "Not chosen yet"} onPress={() => router.push("/vehicle")} />
+        <Row icon={Car} title="Vehicles" sub={s.car ? `${carName(s.car)}${s.cars.length > 1 ? ` and ${s.cars.length - 1} more` : ""}` : "Not chosen yet"} onPress={() => router.push("/vehicles")} />
+        <Row icon={CalendarCheck} title="Bookings" sub={s.soon ? `${whenText(s.soon.start, Date.now())}, ${s.soon.c.site}` : "None coming up"} onPress={() => router.push("/bookings")} />
         <Row icon={Wallet} title="Wallet" value={rupees(s.balance)} onPress={() => router.push("/wallet")} />
         <Row icon={ReceiptText} title="My charges" sub="Receipts and refunds" onPress={() => router.push("/history")} />
       </Group>
       <Group>
-        <Row icon={Users} title="Family and friends" sub="Who charges on your account" onPress={() => later("Family and friends")} />
-        <Row icon={Gauge} title="Limits" sub="Your own limits for a day or a month" onPress={() => later("Limits")} />
+        <Row icon={Users} title="Family and friends" sub={s.members.length ? `${s.members.length} ${s.members.length === 1 ? "person charges" : "people charge"} on your account` : "Let others charge on your account"} onPress={() => router.push("/family")} />
+        <Row icon={Gauge} title="Limits" sub={limitsText(s.limits)} onPress={() => router.push("/limits")} />
         <Row icon={Bell} title="Notifications" sub="Charge finished, charger free, refunds" toggle={s.notify} onToggle={s.setNotify} />
       </Group>
       <Group>
@@ -81,6 +85,24 @@ export default function Profile() {
 
       {__DEV__ ? (
         <Group title="Design preview" note="Only here while we design. Not in the finished app.">
+          <Row
+            icon={CalendarClock}
+            title="Booking: it is time now"
+            sub="The 5 minutes start"
+            onPress={() => {
+              s.tryBooking(5 * 60_000);
+              router.back();
+            }}
+          />
+          <Row
+            icon={CalendarX}
+            title="Booking: 10 seconds left"
+            sub="Then it is cancelled"
+            onPress={() => {
+              s.tryBooking(10_000);
+              router.back();
+            }}
+          />
           <Row icon={LocateOff} title="Location is off" onPress={() => show("nolocation")} />
           <Row icon={WifiOff} title="No internet" onPress={() => show("nointernet")} />
           <Row icon={MapPinOff} title="No chargers near you" onPress={() => show("empty")} />

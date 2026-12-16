@@ -1,5 +1,5 @@
 import * as React from "react";
-import { FlatList, ScrollView, View } from "react-native";
+import { FlatList, ScrollView, TextInput, View } from "react-native";
 import { Check, Search } from "lucide-react-native";
 import { Button, Link, Press } from "@/ui/buttons";
 import { Field } from "@/ui/field";
@@ -7,20 +7,22 @@ import { haptic } from "@/ui/haptics";
 import { Chip } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, radius, space } from "@/ui/tokens";
-import { BRANDS, findVehicles, type Vehicle } from "@/data/vehicles";
+import { BRANDS, carName as keyOf, findVehicles, type Vehicle } from "@/data/vehicles";
 
-const keyOf = (v: Vehicle) => `${v.brand} ${v.model}`;
-
-export function VehicleStep({ picked, onPick, onNext }: { picked: Vehicle | null; onPick: (v: Vehicle | null) => void; onNext: (v: Vehicle | null) => void }) {
+/** Choosing a vehicle. It cannot be skipped: one that is not in the list is typed in. */
+export function VehicleStep({ title = "Select your vehicle", sub = "You can add more vehicles later in your profile.", action = "Continue with", onNext }: { title?: string; sub?: string; action?: string; onNext: (v: Vehicle) => void }) {
+  const [picked, onPick] = React.useState<Vehicle | null>(null);
+  const [own, setOwn] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [brand, setBrand] = React.useState<string | null>(null);
   const list = React.useMemo(() => findVehicles(q, brand), [q, brand]);
+  if (own) return <OwnVehicle onBack={() => setOwn(false)} onNext={onNext} />;
   return (
     <View style={{ flex: 1, paddingTop: pad }}>
       <View style={{ paddingHorizontal: pad }}>
-        <T s="title2">Select your vehicle</T>
+        <T s="title2">{title}</T>
         <T s="subhead" c={color.text2} style={{ marginTop: space.xs, marginBottom: space.l }}>
-          We show the chargers that fit it.
+          {sub}
         </T>
         <Field label="Search" icon={Search} pill placeholder="Brand or model" value={q} onChangeText={setQ} autoCorrect={false} returnKeyType="search" />
       </View>
@@ -39,7 +41,7 @@ export function VehicleStep({ picked, onPick, onNext }: { picked: Vehicle | null
         contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: space.l }}
         ListEmptyComponent={
           <T s="subhead" c={color.text2} center style={{ paddingVertical: space.xxl }}>
-            No vehicle matches. Check the spelling, or continue without it.
+            No vehicle matches. Check the spelling, or add it yourself below.
           </T>
         }
         renderItem={({ item }) => {
@@ -68,15 +70,31 @@ export function VehicleStep({ picked, onPick, onNext }: { picked: Vehicle | null
         }}
       />
       <View style={{ paddingHorizontal: pad, paddingTop: space.m, paddingBottom: space.s, borderTopWidth: 1, borderTopColor: color.line }}>
-        <Button title={picked ? `Continue with ${picked.model}` : "Continue"} disabled={!picked} onPress={() => onNext(picked)} />
-        <Link
-          title="My vehicle is not listed"
-          onPress={() => {
-            onPick(null);
-            onNext(null);
-          }}
-        />
+        <Button title={picked ? `${action} ${picked.model}` : "Choose a vehicle"} disabled={!picked} onPress={() => picked && onNext(picked)} />
+        <Link title="My vehicle is not listed" onPress={() => setOwn(true)} />
       </View>
+    </View>
+  );
+}
+
+function OwnVehicle({ onBack, onNext }: { onBack: () => void; onNext: (v: Vehicle) => void }) {
+  const [brand, setBrand] = React.useState("");
+  const [model, setModel] = React.useState("");
+  const next = React.useRef<React.ComponentRef<typeof TextInput>>(null);
+  const ok = brand.trim().length > 1 && model.trim().length > 0;
+  const go = () => onNext({ brand: brand.trim(), model: model.trim() });
+  return (
+    <View style={{ padding: pad, paddingBottom: space.s }}>
+      <T s="title2">Add your vehicle</T>
+      <T s="subhead" c={color.text2} style={{ marginTop: space.xs }}>
+        Write the brand and model as on your registration certificate (RC).
+      </T>
+      <View style={{ gap: space.m, marginTop: space.xl }}>
+        <Field label="Brand" placeholder="Brand" value={brand} onChangeText={setBrand} maxLength={30} autoFocus autoCapitalize="words" autoCorrect={false} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => next.current?.focus()} />
+        <Field ref={next} label="Model" placeholder="Model" value={model} onChangeText={setModel} maxLength={30} autoCapitalize="words" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => ok && go()} />
+        <Button title="Continue" disabled={!ok} onPress={go} />
+      </View>
+      <Link title="Back to the list" onPress={onBack} />
     </View>
   );
 }

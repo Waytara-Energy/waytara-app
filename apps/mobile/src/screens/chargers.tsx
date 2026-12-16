@@ -1,10 +1,10 @@
 import * as React from "react";
 import { ScrollView, View } from "react-native";
-import { Bell, BellRing, Heart, Lock, Navigation, Star } from "lucide-react-native";
+import { Bell, BellRing, CalendarPlus, Heart, Lock, Navigation, Star } from "lucide-react-native";
 import { Button, Circle, Press } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
 import { T } from "@/ui/text";
-import { color, pad, space } from "@/ui/tokens";
+import { color, pad, size, space } from "@/ui/tokens";
 import { kmText, rupees, stateText, type Charger } from "@/data/chargers";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
@@ -83,7 +83,7 @@ export function ChargeButton({ c, told, charging, onTell, onCharge }: { c: Charg
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
-export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCharge, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
+export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCharge, onBook, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: () => void; onBook: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   const pager = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const seen = React.useRef(at);
   React.useEffect(() => {
@@ -124,7 +124,7 @@ export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCha
         {list.map((x) => (
           <Press key={x.id} label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)} style={{ width }}>
             <View style={{ padding: pad, paddingBottom: space.l }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 36 }}>
                 {x.private ? <Lock size={16} color={color.text2} /> : null}
                 <T s="title3" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {x.site}
@@ -147,8 +147,15 @@ export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCha
           </Press>
         ))}
       </ScrollView>
+      <View style={{ position: "absolute", top: pad - 10, right: pad - 12 }}>
+        <Press label={fav ? "Remove from favourites" : "Add to favourites"} selected={fav} onPress={() => onFav(c.id)}>
+          <View style={{ width: size.tap, height: size.tap, alignItems: "center", justifyContent: "center" }}>
+            <Heart size={22} strokeWidth={1.75} color={fav ? "#FB7185" : color.text} fill={fav ? "#FB7185" : "none"} />
+          </View>
+        </Press>
+      </View>
       <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l }}>
-        <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={() => onFav(c.id)} inCard at={52} />
+        {c.state === "off" ? null : <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} inCard at={52} />}
         <ChargeButton c={c} told={told.includes(c.id)} onTell={() => onTell(c.id)} onCharge={onCharge} />
         <Circle icon={Navigation} label="Directions" onPress={() => onDirections(c)} inCard at={52} />
       </View>
