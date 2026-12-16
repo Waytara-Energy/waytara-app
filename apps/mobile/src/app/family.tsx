@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { UserPlus, Users } from "lucide-react-native";
+import { inHours, minuteText } from "@/data/limits";
 import { MEMBERS_MAX, useStore } from "@/data/store";
 import { LimitBars } from "@/screens/limit-fields";
 import { phoneText } from "@/screens/sign-in";
@@ -44,7 +45,13 @@ export default function Family() {
                 Edit
               </T>
             </View>
-            <LimitBars limits={m} used={m.used} />
+            <LimitBars limits={m} used={m.used} extras={m} />
+            {m.hours ? (
+              <T s="footnote" c={inHours(m.hours, Date.now()) ? color.text2 : color.amber}>
+                Charges {minuteText(m.hours.from)} to {minuteText(m.hours.to)}
+                {inHours(m.hours, Date.now()) ? "" : ". Not at this hour"}
+              </T>
+            ) : null}
           </View>
         </Press>
       ))}

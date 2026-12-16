@@ -4,7 +4,9 @@ import { reportOk } from "./help";
 import { CHARGERS, findChargers, kwhFor, typeKey } from "./chargers";
 import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees } from "./money";
 import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, nextTaken, phaseOf, startsOf, whenText } from "./booking";
-import { leftOf, NO_LIMITS, readLimit, usedOf } from "./limits";
+import { inHours, leftOf, minuteText, NO_LIMITS, readLimit, stepMinute, todayLimit, usedOf } from "./limits";
+import { WORDING } from "./notices";
+import { readScan } from "./scan";
 import { findVehicles } from "./vehicles";
 
 describe("amount", () => {
@@ -128,5 +130,48 @@ describe("limits", () => {
   });
   it("reads what is typed", () => {
     expect(["", "12,5", "0", "x", "7"].map(readLimit)).toEqual([null, 12.5, undefined, undefined, 7]);
+  });
+});
+
+describe("scanning a charger", () => {
+  it("knows the sticker's address and the typed number", () => {
+    expect(readScan("https://charge.waytaraenergy.com/c/office")).toMatchObject({ kind: "charger", c: { id: "office" } });
+    expect(readScan("https://charge.waytaraenergy.com/c/hub/?src=sticker")).toMatchObject({ c: { id: "hub" } });
+    expect(readScan(" 1004 ")).toMatchObject({ c: { id: "mall" } });
+  });
+  it("does not open other codes", () => {
+    expect(readScan("9999").kind).toBe("unknown");
+    expect(readScan("https://charge.waytaraenergy.com/c/nothing").kind).toBe("unknown");
+    for (const t of ["", "upi://pay?pa=x@y", "https://charge.waytaraenergy.com.evil.in/c/office", "http://charge.waytaraenergy.com/c/office", "https://evil.in/?https://charge.waytaraenergy.com/c/office"]) expect(readScan(t).kind).toBe("other");
+  });
+});
+
+describe("family extras", () => {
+  const wed = new Date(2026, 11, 16, 12).getTime();
+  it("carries the rest of the day's limit forward from Monday", () => {
+    expect(todayLimit(10, false, { day: 2, week: 18, month: 18 }, wed)).toBe(10);
+    // three days of 10 with 16 before today: 14 for today
+    expect(todayLimit(10, true, { day: 2, week: 18, month: 18 }, wed)).toBe(14);
+    expect(todayLimit(10, true, { day: 0, week: 35, month: 35 }, wed)).toBe(0);
+  });
+  it("knows the hours, over midnight too", () => {
+    const at = (h: number, m = 0) => new Date(2026, 11, 16, h, m).getTime();
+    expect(inHours(null, at(3))).toBe(true);
+    expect([inHours({ from: 360, to: 1320 }, at(6)), inHours({ from: 360, to: 1320 }, at(22))]).toEqual([true, false]);
+    expect([inHours({ from: 1320, to: 360 }, at(23)), inHours({ from: 1320, to: 360 }, at(5, 59)), inHours({ from: 1320, to: 360 }, at(12))]).toEqual([true, true, false]);
+  });
+  it("writes the hours and steps around the clock", () => {
+    expect([minuteText(0), minuteText(630), minuteText(720), minuteText(1410)]).toEqual(["12 am", "10:30 am", "12 pm", "11:30 pm"]);
+    expect([stepMinute(0, -30), stepMinute(1410, 30)]).toEqual([1410, 0]);
+  });
+});
+
+describe("notifications", () => {
+  it("fit on a lock screen", () => {
+    const all = [WORDING.done("Green Park Residency", "33.3 kWh", "₹499.50"), WORDING.early("Green Park Residency", "the power went off"), WORDING.nostart("Green Park Residency"), WORDING.soon("Green Park Residency", "10:30 am"), WORDING.hold("Green Park Residency"), WORDING.missed("Green Park Residency"), WORDING.free("Green Park Residency"), WORDING.refund("₹1,114"), WORDING.refused("₹1,185"), WORDING.answer("Q1OVSV")];
+    for (const n of all) {
+      expect(n.title.length).toBeLessThanOrEqual(32);
+      expect(n.body.length).toBeLessThanOrEqual(120);
+    }
   });
 });

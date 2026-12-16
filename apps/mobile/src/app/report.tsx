@@ -27,14 +27,19 @@ export default function ReportPage() {
 
   if (sent)
     return (
-      <Page title="Report a problem" foot={<Button title="Done" onPress={() => router.back()} />}>
+      <Page title="Report a problem" foot={
+          <View style={{ flexDirection: "row", gap: space.m }}>
+            <Button title="See the report" quiet onPress={() => router.replace(`/ticket?id=${sent}`)} style={{ flex: 1 }} />
+            <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
+          </View>
+        }>
         <View accessibilityLiveRegion="polite" style={{ alignItems: "center", padding: pad, paddingTop: 72 }}>
           <Badge icon={Check} at={56} bg={color.green} />
           <T s="title2" center style={{ marginTop: space.l }}>
             We have your report
           </T>
           <T s="subhead" c={color.text2} center style={{ marginTop: space.xs }}>
-            Number {sent}. We look into it and answer to {s.email || "your email"}.
+            Number {sent}. We look into it. The answer comes here, under Help, and by email.
           </T>
         </View>
       </Page>
@@ -49,10 +54,8 @@ export default function ReportPage() {
           disabled={!ok}
           onPress={() => {
             if (!problem) return;
-            const id = Date.now().toString(36).slice(-6).toUpperCase();
-            s.setReports((x) => [{ id, problem, text: text.trim(), charge: charge || undefined, at: Date.now() }, ...x]);
             haptic.good();
-            setSent(id);
+            setSent(s.addReport(problem, text.trim(), charge || undefined));
           }}
         />
       }
@@ -65,7 +68,7 @@ export default function ReportPage() {
       {list.length ? (
         <Group title="Which charge?">
           {list.map((c) => (
-            <Choice key={c.id} title={c.c.site} sub={`${timeText(c.end)} · ${kwhText(c.kwh)}`} on={charge === c.id} onPress={() => setCharge(c.id)} />
+            <Choice key={c.id} title={c.c.site} sub={`${timeText(c.end)} · ${c.why === "nostart" ? "did not start" : kwhText(c.kwh)}`} on={charge === c.id} onPress={() => setCharge(c.id)} />
           ))}
           <Choice title="Not about one of these" on={!charge} onPress={() => setCharge("")} />
         </Group>

@@ -2,13 +2,14 @@ import * as React from "react";
 import { View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import Svg, { Circle as Ring, Defs, LinearGradient, Stop } from "react-native-svg";
-import { Check, ReceiptText, Star } from "lucide-react-native";
-import { Button, Press } from "@/ui/buttons";
+import { Check, CircleAlert, ReceiptText, Star } from "lucide-react-native";
+import { Button, Link, Press } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
 import { useShort } from "@/ui/keypad";
 import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, pad, size, space } from "@/ui/tokens";
+import { color, pad, radius, size, space } from "@/ui/tokens";
+import { broke, WHY_TEXT } from "@/data/ending";
 import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { PAY_NAME, type Charge, type Live } from "@/data/store";
 import { Top } from "./amount";
@@ -23,7 +24,7 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => void 
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
       <Top c={live.c}>
-        <Pulse />
+        <Pulse lost={live.lost} />
       </Top>
       <View accessible accessibilityLabel={`${live.kwh.toFixed(1)} of ${kwhText(live.target)}`} style={{ width: at, height: at, alignSelf: "center", alignItems: "center", justifyContent: "center", marginVertical: short ? space.l : space.xl }}>
         <Progress at={at} share={live.kwh / live.target} />
@@ -40,16 +41,16 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => void 
         <Stat label="So far" value={live.by === "free" ? "Free" : rupees(cost)} line />
       </View>
       <T s="footnote" c={color.text2} center style={{ marginTop: space.l, minHeight: 36 }}>
-        {!sure ? "You can leave the app. We tell you when it is done." : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "wallet" ? `Only ${rupees(cost)} is taken from your wallet.` : `${rupees(back)} goes back to where you paid from.`}
+        {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? "You can leave the app. We tell you when it is done." : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "wallet" ? `Only ${rupees(cost)} is taken from your wallet.` : `${rupees(back)} goes back to where you paid from.`}
       </T>
       <View style={{ flexDirection: "row", gap: space.m, marginTop: space.m, marginHorizontal: space.l - pad }}>
-        {sure ? (
+        {sure && !live.lost ? (
           <>
             <Button title="Keep charging" quiet onPress={() => setSure(false)} style={{ flex: 1 }} />
             <Button title="Stop now" danger onPress={onStop} style={{ flex: 1 }} />
           </>
         ) : (
-          <Button title="Stop charging" quiet onPress={() => setSure(true)} style={{ flex: 1 }} />
+          <Button title="Stop charging" quiet disabled={live.lost} onPress={() => setSure(true)} style={{ flex: 1 }} />
         )}
       </View>
     </View>
@@ -69,18 +70,19 @@ function Stat({ label, value, line }: { label: string; value: string; line?: boo
   );
 }
 
-function Pulse() {
+function Pulse({ lost }: { lost?: boolean }) {
   const a = useSharedValue(1);
   const still = useReducedMotion();
   React.useEffect(() => {
-    if (!still) a.value = withRepeat(withTiming(0.25, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
-  }, [a, still]);
+    if (!still && !lost) a.value = withRepeat(withTiming(0.25, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
+    else a.value = 1;
+  }, [a, still, lost]);
   const dot = useAnimatedStyle(() => ({ opacity: a.value }));
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: color.greenText }, dot]} />
-      <T s="footnote" c={color.greenText}>
-        Charging
+      <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: lost ? color.amber : color.greenText }, dot]} />
+      <T s="footnote" c={lost ? color.amber : color.greenText}>
+        {lost ? "No connection" : "Charging"}
       </T>
     </View>
   );
@@ -107,13 +109,15 @@ export function Progress({ at, share, warn }: { at: number; share: number; warn?
 }
 
 /** The charge is over: what went in, what it cost, where the rest goes, and the stars. */
-export function DoneStep({ x, onRate, onReceipt, onDone }: { x: Charge; onRate: (n: number) => void; onReceipt: () => void; onDone: () => void }) {
+export function DoneStep({ x, onRate, onReceipt, onReport, onDone }: { x: Charge; onRate: (n: number) => void; onReceipt: () => void; onReport: () => void; onDone: () => void }) {
+  const bad = broke(x.why);
+  const why = x.why && WHY_TEXT[x.why];
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
       <View style={{ alignItems: "center" }}>
-        <Badge icon={Check} at={56} bg={color.green} />
+        {bad ? <Badge icon={CircleAlert} at={56} ink={color.amber} /> : <Badge icon={Check} at={56} bg={color.green} />}
         <T s="title2" center style={{ marginTop: space.m }}>
-          Charging finished
+          {bad ? "Charging stopped early" : "Charging finished"}
         </T>
         <T s="footnote" c={color.text2} center>
           {x.c.site}, {x.c.label}
@@ -131,7 +135,15 @@ export function DoneStep({ x, onRate, onReceipt, onDone }: { x: Charge; onRate: 
           </T>
         ) : null}
       </View>
-      <View style={{ alignItems: "center", marginTop: space.xl }}>
+      {why ? (
+        <View accessibilityLiveRegion="polite" style={{ marginTop: space.l, padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: bad ? "rgba(251,191,36,0.10)" : "rgba(255,255,255,0.06)" }}>
+          <T s="subhead" center>
+            {why}
+            {bad ? (x.by === "free" ? " Only what went into your car counts towards your free kWh." : " You pay only for what went into your car.") : ""}
+          </T>
+        </View>
+      ) : null}
+      {bad ? null : <View style={{ alignItems: "center", marginTop: why ? space.l : space.xl }}>
         <T s="footnote" c={color.text2}>
           {x.stars ? "Thank you" : "How was this charger?"}
         </T>
@@ -156,11 +168,12 @@ export function DoneStep({ x, onRate, onReceipt, onDone }: { x: Charge; onRate: 
             );
           })}
         </View>
-      </View>
+      </View>}
       <View style={{ flexDirection: "row", gap: space.m, marginTop: space.l, marginHorizontal: space.l - pad }}>
         <Button title="Receipt" icon={ReceiptText} quiet onPress={onReceipt} style={{ flex: 1 }} />
         <Button title="Done" onPress={onDone} style={{ flex: 1 }} />
       </View>
+      {bad ? <Link title="Report a problem" onPress={onReport} /> : null}
     </View>
   );
 }

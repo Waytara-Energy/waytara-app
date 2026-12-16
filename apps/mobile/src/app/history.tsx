@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { ReceiptText, Zap } from "lucide-react-native";
+import { broke } from "@/data/ending";
 import { kwhText, rupees } from "@/data/money";
 import { monthText, timeText, useStore, type Charge } from "@/data/store";
 import { Empty, Group, Page, Row } from "@/ui/page";
@@ -24,7 +25,7 @@ export default function History() {
       {charges.length ? (
         <View style={{ flexDirection: "row", paddingVertical: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
           {[
-            [String(charges.length), "Charges"],
+            [String(charges.filter((c) => c.why !== "nostart").length), "Charges"],
             [kwhText(sum(charges, (c) => c.kwh)), "Charged"],
             [rupees(Math.round(sum(charges, (c) => c.cost) * 100) / 100), "Paid"],
           ].map(([v, t], i) => (
@@ -44,7 +45,7 @@ export default function History() {
       {months.map(([m, list]) => (
         <Group key={m} title={m}>
           {list.map((c) => (
-            <Row key={c.id} icon={Zap} title={c.c.site} sub={`${timeText(c.end)} · ${kwhText(c.kwh)}`} value={c.by === "free" ? "Free" : rupees(c.cost)} valueTint={color.text} onPress={() => router.push(`/receipt/${c.id}`)} />
+            <Row key={c.id} icon={Zap} title={c.c.site} sub={c.why === "nostart" ? `${timeText(c.end)} · Did not start, ${rupees(c.back)} went back` : `${timeText(c.end)} · ${kwhText(c.kwh)}${broke(c.why) ? ", stopped early" : ""}`} value={c.by === "free" ? "Free" : rupees(c.cost)} valueTint={color.text} onPress={() => router.push(`/receipt/${c.id}`)} />
           ))}
         </Group>
       ))}

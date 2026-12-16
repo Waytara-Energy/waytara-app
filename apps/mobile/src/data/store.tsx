@@ -2,16 +2,18 @@ import * as React from "react";
 import { afterAdding, AUTO_OFF, spendable, type AutoPay } from "./autopay";
 import { canStart, clockText, holdEnd, kwhUntil, MIN, nextTaken, sampleTaken, upcoming, type Booking, type Span } from "./booking";
 import { CHARGERS, type Charger } from "./chargers";
-import type { Report } from "./help";
-import { leftOf, NO_LIMITS, usedOf, type Limits, type Used } from "./limits";
+import type { Why } from "./ending";
+import { SAMPLE_ANSWER, SAMPLE_FOLLOW_UP, type Problem, type Report } from "./help";
+import { leftOf, NO_EXTRAS, NO_LIMITS, usedOf, type Extras, type Limits, type Used } from "./limits";
 import { billedKwh, billOf } from "./money";
+import { ALL_ON, type Notice } from "./notices";
 import { carName, type Vehicle } from "./vehicles";
 import { haptic } from "@/ui/haptics";
 
 // The sample account behind the design: who is signed in, the wallet, past charges and the charge that is running. It lives above the pages,
 // so a charge goes on while another page is open. The real app fills the same fields from the server.
 
-export const STEPS = ["phone", "code", "you", "vehicle", "finding", "chargers", "amount", "allowance", "pay", "paying", "charging", "done", "book", "booked", "booking", "missed", "nolocation", "nointernet", "empty"] as const;
+export const STEPS = ["phone", "code", "you", "vehicle", "asklocation", "finding", "chargers", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed", "nolocation", "nointernet", "empty"] as const;
 export type Step = (typeof STEPS)[number];
 
 export type PayKey = "wallet" | "gpay" | "phonepe" | "paytm" | "bhim" | "card" | "free";
@@ -29,6 +31,7 @@ export interface Charge {
   back: number;
   start: number;
   end: number;
+  why?: Why;
   stars?: number;
 }
 export interface Live {
@@ -38,6 +41,10 @@ export interface Live {
   paid: number;
   target: number;
   kwh: number;
+  /** what it ends for when nothing happens before */
+  ends: Why;
+  /** the charger has no connection: it charges on, but the numbers stand still */
+  lost?: boolean;
 }
 export interface Entry {
   id: string;
@@ -48,7 +55,7 @@ export interface Entry {
 }
 
 /** Somebody who charges on this account, with limits of their own. */
-export interface Member extends Limits {
+export interface Member extends Limits, Extras {
   id: string;
   name: string;
   phone: string;
@@ -85,12 +92,14 @@ function useStoreValue() {
   /** stop at the own limit, or only show it */
   const [limitStops, setLimitStops] = React.useState(true);
   const [members, setMembers] = React.useState<Member[]>([
-    { id: "m1", name: "Priya", phone: "9999900002", day: 10, week: null, month: 120, used: { day: 4.2, week: 18.6, month: 41.3 } },
-    { id: "m2", name: "Arun", phone: "9999900003", day: null, week: null, month: null, used: { day: 0, week: 6.4, month: 22.8 } },
+    { id: "m1", name: "Priya", phone: "9999900002", day: 10, week: null, month: 120, ...NO_EXTRAS, hours: { from: 360, to: 1320 }, carry: true, extra: 10, extraUsed: 3, used: { day: 4.2, week: 18.6, month: 41.3 } },
+    { id: "m2", name: "Arun", phone: "9999900003", day: null, week: null, month: null, ...NO_EXTRAS, used: { day: 0, week: 6.4, month: 22.8 } },
   ]);
   const [favs, setFavs] = React.useState<string[]>([]);
   const [tell, setTell] = React.useState<string[]>([]);
-  const [notify, setNotify] = React.useState(true);
+  const [notices, setNotices] = React.useState<Record<Notice, boolean>>(ALL_ON);
+  /** what was explained before the phone asked for it */
+  const [explained, setExplained] = React.useState({ location: false, notify: false });
   const [auto, setAuto] = React.useState<AutoPay>(AUTO_OFF);
   const [reports, setReports] = React.useState<Report[]>([]);
   const [balance, setBalance] = React.useState(240);
@@ -104,10 +113,12 @@ function useStoreValue() {
   ]);
   const [live, setLive] = React.useState<Live | null>(null);
   const [last, setLast] = React.useState<Charge | null>(null);
-  /** what another page asks of the map page: show this charger, or this step */
-  const [ask, setAsk] = React.useState<{ charger?: string; step?: Step; booking?: string } | null>(null);
+  /** what another page asks of the map page: show this charger (and charge there), or this step */
+  const [ask, setAsk] = React.useState<{ charger?: string; charge?: boolean; step?: Step; booking?: string } | null>(null);
   /** design only: let the next payment fail */
   const [payFails, setPayFails] = React.useState(false);
+  /** design only: the next charge does not start */
+  const [startFails, setStartFails] = React.useState(false);
 
   // the first vehicle is used until another one is chosen
   const car = cars.find((v) => carName(v) === carAt) ?? cars[0] ?? null;
@@ -120,12 +131,12 @@ function useStoreValue() {
 
   const used = usedOf(charges, Date.now());
   /** What ends a charge here before the money does: somebody else's booking, or the own limit. */
-  const capOf = (c: Charger, free: boolean): { kwh: number; text: string } | null => {
+  const capOf = (c: Charger, free: boolean): { kwh: number; text: string; why: Why } | null => {
     const now = Date.now();
     const next = nextTaken(others[c.id] ?? [], now);
-    const byTime = next ? { kwh: kwhUntil(c.kw, now, next.start), text: `Booked by others from ${clockText(next.start)}: up to ${kwhUntil(c.kw, now, next.start)} kWh.` } : null;
+    const byTime = next ? { why: "booking" as const, kwh: kwhUntil(c.kw, now, next.start), text: `Booked by others from ${clockText(next.start)}: up to ${kwhUntil(c.kw, now, next.start)} kWh.` } : null;
     const left = free || !limitStops ? null : leftOf(limits, used);
-    const byLimit = left === null ? null : { kwh: left, text: left > 0 ? `Your own limit leaves ${left} kWh.` : "Your own limit is used up." };
+    const byLimit = left === null ? null : { why: "limit" as const, kwh: left, text: left > 0 ? `Your own limit leaves ${left} kWh.` : "Your own limit is used up." };
     return byLimit && (!byTime || byLimit.kwh < byTime.kwh) ? byLimit : byTime;
   };
 
@@ -133,17 +144,19 @@ function useStoreValue() {
     const cap = capOf(c, by === "free");
     const now = Date.now();
     setLast(null);
-    setLive({ c, car: car ?? undefined, by, paid, target: cap ? Math.min(want, cap.kwh) : want, kwh: 0 });
+    setLive({ c, car: car ?? undefined, by, paid, target: cap ? Math.min(want, cap.kwh) : want, kwh: 0, ends: cap && cap.kwh < want ? cap.why : "paid" });
     setBookings((x) => x.map((b) => (b.state === "booked" && b.c.id === c.id && (inPay || canStart(b, now)) && b.start - now < 15 * MIN ? { ...b, state: "used" } : b)));
   };
 
   /** Times that cannot be booked at a charger: other drivers', and the own bookings for another vehicle. */
-  const takenAt = (c: Charger): Span[] => [...(others[c.id] ?? []), ...upcoming(bookings).filter((b) => b.c.id === c.id)];
+  const takenAt = (c: Charger, except?: string): Span[] => [...(others[c.id] ?? []), ...upcoming(bookings).filter((b) => b.c.id === c.id && b.id !== except)];
   const book = (c: Charger, v: Vehicle, span: Span) => {
     const id = Date.now().toString(36);
     setBookings((x) => [{ id, c, car: v, ...span, state: "booked" }, ...x]);
     return id;
   };
+  /** Another time for a booking; the charger and the vehicle stay. */
+  const moveBooking = (id: string, span: Span) => setBookings((x) => x.map((b) => (b.id === id ? { ...b, ...span } : b)));
   const cancelBooking = (id: string) => setBookings((x) => x.map((b) => (b.id === id ? { ...b, state: "cancelled" } : b)));
   const soon = upcoming(bookings)[0];
   /** Design only: moves the next booking so that this much of the 5 minutes is left, or makes one. */
@@ -166,11 +179,11 @@ function useStoreValue() {
     return () => clearTimeout(t);
   }, [soon, inPay]);
 
-  const finish = React.useCallback((run: Live) => {
+  const finish = React.useCallback((run: Live, why: Why) => {
     const l = { ...run, kwh: billedKwh(run.kwh) };
     const bill = l.by === "free" ? { cost: 0, back: 0 } : billOf(l.paid, l.kwh, l.c.price);
     const end = Date.now();
-    const done: Charge = { id: end.toString(16).slice(-6).toUpperCase(), c: l.c, car: l.car, kwh: l.kwh, by: l.by, paid: l.paid, ...bill, start: end - (l.kwh / l.c.kw) * 3_600_000, end };
+    const done: Charge = { id: end.toString(16).slice(-6).toUpperCase(), c: l.c, car: l.car, kwh: l.kwh, by: l.by, paid: l.paid, ...bill, why, start: end - (l.kwh / l.c.kw) * 3_600_000, end };
     setLive(null);
     setLast(done);
     setCharges((x) => [done, ...x]);
@@ -178,18 +191,60 @@ function useStoreValue() {
       setBalance((b) => Math.round((b - bill.cost) * 100) / 100);
       setEntries((x) => [{ id: done.id, kind: "charge", text: l.c.site, at: end, amount: -bill.cost }, ...x]);
     }
-    haptic.good();
+    if (why === "you" || why === "paid" || why === "limit" || why === "booking") haptic.good();
+    else haptic.bad();
   }, []);
 
   React.useEffect(() => {
     if (!live) return;
+    if (live.lost) {
+      // design only: the connection is back after a while, and the numbers catch up
+      const t = setTimeout(() => setLive({ ...live, lost: false, kwh: Math.min(live.target, live.kwh + live.target / 6) }), 10_000);
+      return () => clearTimeout(t);
+    }
     const t = setTimeout(() => {
       const kwh = Math.min(live.target, live.kwh + live.target / (SECONDS * 2));
-      if (kwh >= live.target - 1e-6) finish({ ...live, kwh: live.target });
+      if (kwh >= live.target - 1e-6) finish({ ...live, kwh: live.target }, live.ends);
       else setLive({ ...live, kwh });
     }, 500);
     return () => clearTimeout(t);
   }, [live, finish]);
+
+  /** Paid, but the charger did not start: everything goes back. In the wallet nothing was taken yet. */
+  const notStarted = (c: Charger, by: PayKey, paid: number) => {
+    if (by === "wallet" || by === "free") return;
+    const now = Date.now();
+    setCharges((x) => [{ id: now.toString(16).slice(-6).toUpperCase(), c, car: car ?? undefined, kwh: 0, by, paid, cost: 0, back: paid, start: now, end: now, why: "nostart" }, ...x]);
+  };
+  /** Design only: something happens to the charge that runs, or to a sample one. */
+  const tryBreak = (how: "power" | "fault" | "unplugged" | "lost") => {
+    const run: Live = live ?? { c: CHARGERS[0], car: car ?? undefined, by: "gpay", paid: 500, target: 33.3, kwh: 8.2, ends: "paid" };
+    if (how === "lost") setLive({ ...run, lost: true });
+    else finish(run, how);
+    setAsk({ step: how === "lost" ? "charging" : "done" });
+  };
+
+  const addReport = (problem: Problem, text: string, charge?: string) => {
+    const at = Date.now();
+    const id = at.toString(36).slice(-6).toUpperCase();
+    setReports((x) => [{ id, problem, charge, at, state: "sent", seen: true, messages: text ? [{ me: true, text, at }] : [] }, ...x]);
+    return id;
+  };
+  const changeReport = (id: string, f: (r: Report) => Report) => setReports((x) => x.map((r) => (r.id === id ? f(r) : r)));
+  const writeReport = (id: string, text: string) => changeReport(id, (r) => ({ ...r, state: "sent", messages: [...r.messages, { me: true, text, at: Date.now() }] }));
+  const closeReport = (id: string) => changeReport(id, (r) => ({ ...r, state: "closed" }));
+  const readReport = (id: string) => changeReport(id, (r) => (r.seen ? r : { ...r, seen: true }));
+  // Design only: WayTara answers after some seconds.
+  const waiting = reports.find((r) => r.state === "sent");
+  React.useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => {
+      const again = waiting.messages.some((m) => !m.me);
+      setReports((x) => x.map((r) => (r.id === waiting.id ? { ...r, state: "answered", seen: false, messages: [...r.messages, { me: false, text: again ? SAMPLE_FOLLOW_UP : SAMPLE_ANSWER[r.problem], at: Date.now() }] } : r)));
+      haptic.good();
+    }, 8000);
+    return () => clearTimeout(t);
+  }, [waiting]);
 
   const move = (kind: "add" | "out", amount: number, text: string) => {
     if (kind === "add") setAuto((a) => afterAdding(a, balance + amount));
@@ -216,7 +271,7 @@ function useStoreValue() {
     setAsk({ step: "phone" });
   };
 
-  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notify, setNotify, auto, setAuto, tryAuto, reports, setReports, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live), rate, ask, setAsk, payFails, setPayFails, signOut };
+  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, moveBooking, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notices, setNotices, explained, setExplained, auto, setAuto, tryAuto, reports, addReport, writeReport, closeReport, readReport, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live, "you"), tryBreak, startFails, setStartFails, notStarted, rate, ask, setAsk, payFails, setPayFails, signOut };
 }
 
 const Store = React.createContext<ReturnType<typeof useStoreValue> | null>(null);

@@ -45,11 +45,14 @@ export const PROBLEMS = [
 export type Problem = (typeof PROBLEMS)[number]["key"];
 export const PROBLEM_NAME = Object.fromEntries(PROBLEMS.map((p) => [p.key, p.title])) as Record<Problem, string>;
 
-/** What was reported. The real app makes a support ticket of it. */
+/** What was reported, and what was written since. The real app makes a support ticket of it. */
 export interface Report {
   id: string;
   problem: Problem;
-  text: string;
+  state: "sent" | "answered" | "closed";
+  /** the last answer was read */
+  seen: boolean;
+  messages: { me: boolean; text: string; at: number }[];
   /** the receipt number of the charge it is about */
   charge?: string;
   at: number;
@@ -57,3 +60,16 @@ export interface Report {
 
 /** "Something else" says nothing without words. */
 export const reportOk = (problem: Problem | null, text: string) => !!problem && (problem !== "other" || text.trim().length >= 10);
+
+export const STATE_NAME: Record<Report["state"], string> = { sent: "Sent", answered: "Answered", closed: "Solved" };
+
+/** Design only: what WayTara answers. */
+export const SAMPLE_ANSWER: Record<Problem, string> = {
+  start: "Thank you for telling us. The charger had lost its connection for a moment. It works again. The whole amount is on its way back to you.",
+  stop: "Thank you for telling us. The power at the site went off for 10 minutes. You paid only for what went into your car.",
+  broken: "Thank you for telling us. We have switched the charger off and a technician is on the way. Please use another charger until then.",
+  amount: "We have checked the charger's record and your payment. Could you tell us what you expected to pay?",
+  refund: "Your refund was sent on the day of the charge. Your bank can take up to 7 working days to show it.",
+  other: "Thank you for telling us. We have passed it on to the owner of the site.",
+};
+export const SAMPLE_FOLLOW_UP = "Thank you. We look into it and write to you here.";

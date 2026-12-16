@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import Animated, { FadeIn, useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { ChevronDown, CircleAlert, Mail, MessageCircle, Phone, TriangleAlert, type LucideIcon } from "lucide-react-native";
 import { CONTACT } from "@/data/contact";
-import { PROBLEM_NAME, QUESTIONS, type Question } from "@/data/help";
+import { PROBLEM_NAME, QUESTIONS, STATE_NAME, type Question } from "@/data/help";
 import { timeText, useStore } from "@/data/store";
 import { Press } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
@@ -44,9 +44,9 @@ export default function Help() {
         </View>
       </View>
       {reports.length ? (
-        <Group title="Your reports" note="We answer by email.">
+        <Group title="Your reports" note="We answer here and by email.">
           {reports.map((r) => (
-            <Row key={r.id} title={PROBLEM_NAME[r.problem]} sub={`${timeText(r.at)} · No. ${r.id}`} value="Sent" />
+            <Row key={r.id} title={PROBLEM_NAME[r.problem]} sub={`${timeText(r.at)} · No. ${r.id}`} value={r.seen ? STATE_NAME[r.state] : "New answer"} valueTint={r.seen ? undefined : color.greenText} onPress={() => router.push(`/ticket?id=${r.id}`)} />
           ))}
         </Group>
       ) : null}

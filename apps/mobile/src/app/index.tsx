@@ -4,10 +4,11 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { BlurTargetView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { ArrowLeft, ArrowRight, LocateFixed } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep } from "@/screens/amount";
+import { AskLocation, AskNotify } from "@/screens/ask";
 import { BookedStep, BookingPill, BookingStep, BookStep, MissedStep } from "@/screens/book";
 import { ChargersStep } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
@@ -15,6 +16,7 @@ import { Detail } from "@/screens/detail";
 import { FindingStep } from "@/screens/finding";
 import { PayingStep, payingText, PayStep } from "@/screens/pay";
 import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
+import { NoStartStep, StartingStep, type Job } from "@/screens/start";
 import { NoChargers, NoInternet, NoLocation } from "@/screens/trouble";
 import { VehicleStep } from "@/screens/vehicle";
 import { MIN, upcoming } from "@/data/booking";
@@ -22,19 +24,22 @@ import { CHARGERS, type Charger } from "@/data/chargers";
 import { emailOk, nameOk } from "@/data/person";
 import { carName } from "@/data/vehicles";
 import { STEPS, useStore, type PayKey, type Step } from "@/data/store";
-import { Circle } from "@/ui/buttons";
-import { BlurTarget } from "@/ui/glass";
+import { Circle, Press } from "@/ui/buttons";
+import { BlurTarget, Glass } from "@/ui/glass";
 import { haptic } from "@/ui/haptics";
 import { Header } from "@/ui/header";
 import { MorphCard } from "@/ui/morph-card";
-import { margin, space, spring } from "@/ui/tokens";
+import { T } from "@/ui/text";
+import { color, margin, size, space, spring } from "@/ui/tokens";
 
 // The whole flow over one map: sign in, code, details and vehicle (first time, both required), finding, chargers, amount, payment, charging, finished. One glass
 // card changes from step to step. A charger in full slides over it; search, profile, wallet and history are pages of their own.
 // Design stage: sample data, nothing is sent anywhere.
 
 /** Steps where a charger is chosen: the map shows it. */
-const CHOSEN: Step[] = ["chargers", "amount", "allowance", "pay", "paying", "charging", "done", "book", "booked", "booking", "missed"];
+const CHOSEN: Step[] = ["chargers", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed"];
+/** Steps where money is on its way or has just been paid: a booking is not cancelled meanwhile. */
+const IN_PAY: Step[] = ["paying", "starting", "nostart"];
 /** Steps under the reminder of the next booking. */
 const REMIND: Step[] = ["chargers", "amount", "allowance", "pay"];
 const TROUBLE: Step[] = ["nolocation", "nointernet", "empty"];
@@ -61,6 +66,12 @@ export default function Home() {
   const [want, setWant] = React.useState<"charge" | "book" | null>(null);
   /** the booking that is shown */
   const [shown, setShown] = React.useState<string | null>(null);
+  /** it gets another time, in the booking card */
+  const [moving, setMoving] = React.useState(false);
+  /** paid for, not started yet */
+  const [job, setJob] = React.useState<Job | null>(null);
+  /** the card before the phone's question was opened by a charge, not by a booking */
+  const [askFor, setAskFor] = React.useState<"charge" | "booking">("charge");
 
   const { width, height } = useWindowDimensions();
   const inset = useSafeAreaInsets();
@@ -68,7 +79,7 @@ export default function Home() {
   const bottom = margin;
   const mapView = React.useRef(null);
   const booking = s.bookings.find((b) => b.id === (step === "missed" ? s.missed : shown));
-  const c = s.live && step === "charging" ? s.live.c : s.last && step === "done" ? s.last.c : booking && ["booked", "booking", "missed"].includes(step) ? booking.c : CHARGERS[at];
+  const c = s.live && step === "charging" ? s.live.c : s.last && step === "done" ? s.last.c : booking && (["booked", "booking", "missed"].includes(step) || (step === "book" && moving)) ? booking.c : CHARGERS[at];
   /** where closing something leads: to the charge while one runs */
   const home: Step = s.live ? "charging" : "chargers";
   const chosen = CHOSEN.includes(step);
@@ -87,6 +98,7 @@ export default function Home() {
     if (dev === "missed") s.tryBooking(0);
     if (dev === "charging" || dev === "done") s.start(c, "gpay", 500, 500 / c.price);
     if (dev === "done") setStep("charging");
+    if (dev === "starting" || dev === "nostart") setJob({ by: "gpay", paid: 500, kwh: 500 / c.price });
   });
   React.useEffect(() => devStart(), []);
 
@@ -108,6 +120,30 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [waits]);
 
+  /** Paid, or free: the charger is told to start. */
+  const begin = (j: Job) => {
+    setJob(j);
+    setStep("starting");
+  };
+  // for the design: the charger answers after some seconds, or it does not
+  const answer = React.useEffectEvent(() => {
+    if (!job) return;
+    if (s.startFails) {
+      s.setStartFails(false);
+      haptic.bad();
+      return setStep("nostart");
+    }
+    haptic.good();
+    s.start(c, job.by, job.paid, job.kwh);
+    setAskFor("charge");
+    setStep(s.explained.notify ? "charging" : "asknotify");
+  });
+  React.useEffect(() => {
+    if (step !== "starting") return;
+    const t = setTimeout(answer, 3000);
+    return () => clearTimeout(t);
+  }, [step]);
+
   // for the design: the payment comes in by itself
   const paid = React.useEffectEvent(() => {
     if (s.payFails) {
@@ -117,8 +153,7 @@ export default function Home() {
       return haptic.bad();
     }
     haptic.good();
-    s.start(c, by, paying, paying / c.price);
-    setStep("charging");
+    begin({ by, paid: paying, kwh: paying / c.price });
   });
   React.useEffect(() => {
     if (step !== "paying") return;
@@ -127,19 +162,19 @@ export default function Home() {
   }, [step]);
 
   const setInPay = s.setInPay;
-  React.useEffect(() => setInPay(step === "paying"), [step, setInPay]);
+  React.useEffect(() => setInPay(IN_PAY.includes(step)), [step, setInPay]);
 
   // the 5 minutes went by: say so, unless the driver is busy with another charger
   const late = React.useEffectEvent(() => {
     const b = s.bookings.find((x) => x.id === s.missed);
-    if (!b || !s.signedIn || s.live || (["amount", "allowance", "pay", "paying", "book"].includes(step) && b.c.id !== c.id)) return;
+    if (!b || !s.signedIn || s.live || (["amount", "allowance", "pay", "paying", "starting", "nostart", "book"].includes(step) && b.c.id !== c.id)) return;
     setOpen(false);
     setStep("missed");
   });
   React.useEffect(() => late(), [s.missed]);
 
   // the charge ended by itself, or was stopped
-  const over = step === "charging" && !s.live && !!s.last;
+  const over = (step === "charging" || (step === "asknotify" && askFor === "charge")) && !s.live && !!s.last;
   React.useEffect(() => {
     if (!over) return;
     setPlugged(false);
@@ -153,11 +188,16 @@ export default function Home() {
     s.setAsk(null);
     setOpen(false);
     if (a.charger) {
-      setAt(CHARGERS.findIndex((x) => x.id === a.charger));
-      if (s.live) setOpen(true);
-      else setStep("chargers");
+      const i = CHARGERS.findIndex((x) => x.id === a.charger);
+      setAt(i);
+      if (s.live) return setOpen(true);
+      setStep("chargers");
+      // scanned: whoever stands there wants to charge; one that cannot be used now is opened to see why
+      if (a.charge && CHARGERS[i].state === "free") go("charge", i);
+      else if (a.charge) setOpen(true);
     } else if (a.booking) {
       setShown(a.booking);
+      setMoving(false);
       setStep("booking");
     } else if (a.step) setStep(a.step);
   });
@@ -170,7 +210,7 @@ export default function Home() {
       return true;
     }
     const to = BACK[step];
-    if (to) setStep(to === "chargers" ? home : to);
+    if (to) setStep(step === "book" && moving ? "booking" : to === "chargers" ? home : to);
     return !!to;
   });
   useFocusEffect(
@@ -184,22 +224,24 @@ export default function Home() {
   const focus = React.useMemo(() => (chosen ? { lat: c.lat, lng: c.lng, key } : null), [chosen, c, key]);
   const browsing = step === "chargers";
   const onPin = React.useCallback(async (id: string) => (browsing ? setAt(CHARGERS.findIndex((x) => x.id === id)) : undefined), [browsing]);
-  const toCharge = () => {
+  const toCharge = (i = at) => {
     setPlugged(false);
     setFailed(false);
-    setStep(CHARGERS[at].free ? "allowance" : "amount");
+    setStep(CHARGERS[i].free ? "allowance" : "amount");
   };
   /** Name, email and a vehicle are needed first; what was wanted is opened afterwards. */
-  const go = (what: "charge" | "book") => {
+  const go = (what: "charge" | "book", i = at) => {
     setOpen(false);
+    setMoving(false);
     const missing: Step | null = !s.signedIn ? "phone" : !nameOk(s.name) || !emailOk(s.email) ? "you" : !s.car ? "vehicle" : null;
-    if (!missing) return what === "book" ? setStep("book") : toCharge();
+    if (!missing) return what === "book" ? setStep("book") : toCharge(i);
     setWant(what);
     setStep(missing);
   };
   const charge = () => go("charge");
   const see = (id: string) => {
     setOpen(false);
+    setMoving(false);
     setShown(id);
     setStep("booking");
   };
@@ -225,9 +267,11 @@ export default function Home() {
     setWant(null);
     setStep("phone");
   };
+  /** Looking for chargers; the first time after saying why the phone will ask for the location. */
+  const find = () => setStep(s.explained.location ? "finding" : "asklocation");
   /** signed in, with name, email and a vehicle */
   const enter = () => {
-    if (!want) return setStep("finding");
+    if (!want) return find();
     setWant(null);
     if (want === "book") setStep("book");
     else toCharge();
@@ -252,7 +296,7 @@ export default function Home() {
             onDoc={(doc) => router.push(`/terms?doc=${doc}`)}
             onBrowse={() => {
               setWant(null);
-              setStep("finding");
+              find();
             }}
           />
         );
@@ -287,6 +331,25 @@ export default function Home() {
             }}
           />
         );
+      case "asklocation":
+        return (
+          <AskLocation
+            onNext={() => {
+              s.setExplained((x) => ({ ...x, location: true }));
+              setStep("finding");
+            }}
+          />
+        );
+      case "asknotify":
+        return (
+          <AskNotify
+            charging={askFor === "charge"}
+            onNext={() => {
+              s.setExplained((x) => ({ ...x, notify: true }));
+              setStep(home);
+            }}
+          />
+        );
       case "finding":
         return <FindingStep />;
       case "chargers":
@@ -304,8 +367,7 @@ export default function Home() {
             onClose={() => setStep("chargers")}
             onStart={(kwh) => {
               haptic.good();
-              s.start(c, "free", 0, kwh);
-              setStep("charging");
+              begin({ by: "free", paid: 0, kwh });
             }}
           />
         );
@@ -326,41 +388,58 @@ export default function Home() {
                 if (by === "wallet") setBy("gpay");
                 return setStep("paying");
               }
-              s.start(c, "wallet", paying, paying / c.price);
-              setStep("charging");
+              begin({ by: "wallet", paid: paying, kwh: paying / c.price });
             }}
           />
         );
       case "paying":
         return <PayingStep text={payingText(paying, by)} onCancel={() => setStep("pay")} />;
+      case "starting":
+        return <StartingStep c={c} />;
+      case "nostart":
+        return job ? <NoStartStep c={c} job={job} onAgain={() => setStep("starting")} onBack={() => s.notStarted(c, job.by, job.paid)} onDone={() => setStep("chargers")} onHelp={() => router.push("/help")} /> : null;
       case "charging":
         return s.live ? <ChargingStep live={s.live} onStop={s.stop} /> : null;
       case "done":
-        return s.last ? <DoneStep x={s.last} onRate={(n) => s.rate(s.last!.id, n)} onReceipt={() => router.push(`/receipt/${s.last!.id}`)} onDone={() => setStep("chargers")} /> : null;
+        return s.last ? <DoneStep x={s.last} onRate={(n) => s.rate(s.last!.id, n)} onReceipt={() => router.push(`/receipt/${s.last!.id}`)} onReport={() => router.push(`/report?charge=${s.last!.id}`)} onDone={() => setStep("chargers")} /> : null;
       case "book":
         return (
           <BookStep
             key={c.id}
             c={c}
-            car={s.car}
-            taken={s.takenAt(c)}
-            has={upcoming(s.bookings).find((b) => s.car && carName(b.car) === carName(s.car))}
+            car={moving && booking ? booking.car : s.car}
+            move={moving ? booking : undefined}
+            taken={s.takenAt(c, moving ? booking?.id : undefined)}
+            has={moving ? undefined : upcoming(s.bookings).find((b) => s.car && carName(b.car) === carName(s.car))}
             onCar={toCars}
-            onClose={() => setStep(home)}
+            onClose={() => setStep(moving ? "booking" : home)}
             onSee={() => {
               const b = upcoming(s.bookings).find((x) => s.car && carName(x.car) === carName(s.car));
               if (b) see(b.id);
             }}
             onBook={(span) => {
-              if (!s.car) return;
-              setShown(s.book(c, s.car, span));
+              if (moving && booking) s.moveBooking(booking.id, span);
+              else if (s.car) setShown(s.book(c, s.car, span));
+              else return;
               haptic.good();
               setStep("booked");
             }}
           />
         );
       case "booked":
-        return booking ? <BookedStep b={booking} onDirections={() => directions(booking.c)} onDone={() => setStep(home)} /> : null;
+        return booking ? (
+          <BookedStep
+            b={booking}
+            moved={moving}
+            onDirections={() => directions(booking.c)}
+            onDone={() => {
+              setMoving(false);
+              if (s.explained.notify) return setStep(home);
+              setAskFor("booking");
+              setStep("asknotify");
+            }}
+          />
+        ) : null;
       case "booking":
         return booking?.state === "booked" ? (
           <BookingStep
@@ -368,6 +447,10 @@ export default function Home() {
             onClose={() => setStep(home)}
             onStart={startBooking}
             onDirections={() => directions(booking.c)}
+            onMove={() => {
+              setMoving(true);
+              setStep("book");
+            }}
             onCancel={() => {
               s.cancelBooking(booking.id);
               setStep(home);
@@ -381,6 +464,7 @@ export default function Home() {
             onDone={() => setStep(home)}
             onAgain={() => {
               setAt(CHARGERS.indexOf(booking.c));
+              setMoving(false);
               setStep("book");
             }}
           />
@@ -414,6 +498,20 @@ export default function Home() {
               <Circle icon={ArrowLeft} label="Previous charger" onPress={() => setAt((i) => (i + CHARGERS.length - 1) % CHARGERS.length)} />
               <Circle icon={ArrowRight} label="Next charger" onPress={() => setAt((i) => (i + 1) % CHARGERS.length)} />
             </View>
+          </Animated.View>
+        ) : null}
+        {step === "chargers" ? (
+          <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", left: margin }, ride]}>
+            <Press label="Scan the code on a charger" onPress={() => router.push("/scan")}>
+              <Glass radius={size.circle / 2} interactive style={{ height: size.circle, flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.l }}>
+                <View>
+                  <ScanQrCode size={22} strokeWidth={1.75} color={color.text} />
+                </View>
+                <T s="subhead" maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                  Scan
+                </T>
+              </Glass>
+            </Press>
           </Animated.View>
         ) : null}
         {s.soon && s.signedIn && REMIND.includes(step) && !(step === "amount" && height < 740) ? (

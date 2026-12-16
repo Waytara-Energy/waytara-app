@@ -19,15 +19,16 @@ import { Progress } from "./charging";
 const WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
 const held = `Start charging within ${HOLD_MIN} minutes of your time. After that the booking is cancelled.`;
 
-/** Choosing a day, how long, and a start. One booking for each vehicle, so nobody holds several chargers. */
-export function BookStep({ c, car, taken, has, onCar, onClose, onSee, onBook }: { c: Charger; car: Vehicle | null; taken: Span[]; has?: Booking; onCar: () => void; onClose: () => void; onSee: () => void; onBook: (s: Span) => void }) {
+/** Choosing a day, how long, and a start; with `move` another time for that booking. One booking for each vehicle, so nobody holds several chargers. */
+export function BookStep({ c, car, move, taken, has, onCar, onClose, onSee, onBook }: { c: Charger; car: Vehicle | null; move?: Booking; taken: Span[]; has?: Booking; onCar: () => void; onClose: () => void; onSee: () => void; onBook: (s: Span) => void }) {
   const now = useNow(30_000);
   const days = daysFrom(now);
-  const [day, setDay] = React.useState(0);
-  const [long, setLong] = React.useState(60);
-  const [at, setAt] = React.useState<number | null>(null);
+  const [day, setDay] = React.useState(() => Math.max(0, days.findLastIndex((d) => !!move && d <= move.start)));
+  const [long, setLong] = React.useState(() => (move ? (move.end - move.start) / MIN : 60));
+  const [at, setAt] = React.useState<number | null>(move?.start ?? null);
   const starts = startsOf(c, days[day], long, taken, now);
   const start = starts.find((x) => x.at === at && x.free)?.at;
+  const same = !!move && start === move.start && long * MIN === move.end - move.start;
   const kwh = Math.round(((c.kw * long) / 60) * 10) / 10;
   return (
     <View style={{ flex: 1, paddingTop: pad }}>
@@ -35,7 +36,13 @@ export function BookStep({ c, car, taken, has, onCar, onClose, onSee, onBook }: 
         <Top c={c}>
           <Circle icon={X} label="Close" onPress={onClose} inCard />
         </Top>
-        {car ? <CarLine car={car} onPress={onCar} /> : null}
+        {move ? (
+          <T s="footnote" c={color.text2} style={{ marginTop: space.xs }}>
+            Now {whenText(move.start, now).replace(/^To/, "to")} to {clockText(move.end)}, {carName(move.car)}
+          </T>
+        ) : car ? (
+          <CarLine car={car} onPress={onCar} />
+        ) : null}
       </View>
       <ScrollView indicatorStyle="white" style={{ flex: 1, marginTop: space.s }} contentContainerStyle={{ paddingBottom: space.l }}>
         <Label text="Day" />
@@ -115,7 +122,7 @@ export function BookStep({ c, car, taken, has, onCar, onClose, onSee, onBook }: 
             Booking is free. You pay when you charge, up to {kwh} kWh at {rupees(c.price)}/kWh. {HOLD_MIN} minutes late and the booking is cancelled.
           </T>
         )}
-        {has ? <Button title="See that booking" quiet onPress={onSee} /> : <Button title={start ? `Book for ${whenText(start, now).replace(/^To/, "to")}` : "Choose a start time"} disabled={!start} onPress={() => start && onBook({ start, end: start + long * MIN })} />}
+        {has ? <Button title="See that booking" quiet onPress={onSee} /> : <Button title={same ? "Choose another time" : start ? `${move ? "Change to" : "Book for"} ${whenText(start, now).replace(/^To/, "to")}` : "Choose a start time"} disabled={!start || same} onPress={() => start && onBook({ start, end: start + long * MIN })} />}
       </View>
     </View>
   );
@@ -128,13 +135,13 @@ const Label = ({ text }: { text: string }) => (
 );
 
 /** Right after booking. */
-export function BookedStep({ b, onDirections, onDone }: { b: Booking; onDirections: () => void; onDone: () => void }) {
+export function BookedStep({ b, moved, onDirections, onDone }: { b: Booking; moved?: boolean; onDirections: () => void; onDone: () => void }) {
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
       <View style={{ alignItems: "center" }}>
         <Badge icon={CalendarCheck} at={56} bg={color.green} />
         <T s="title2" center style={{ marginTop: space.m }}>
-          Charger booked
+          {moved ? "Time changed" : "Charger booked"}
         </T>
         <T s="title3" center style={{ marginTop: space.l }}>
           {whenText(b.start, Date.now())} to {clockText(b.end)}
@@ -164,7 +171,7 @@ const Note = ({ text }: { text: string }) => (
 );
 
 /** The booking until it starts, and then the minutes the charger is held. */
-export function BookingStep({ b, onClose, onStart, onDirections, onCancel }: { b: Booking; onClose: () => void; onStart: () => void; onDirections: () => void; onCancel: () => void }) {
+export function BookingStep({ b, onClose, onStart, onDirections, onMove, onCancel }: { b: Booking; onClose: () => void; onStart: () => void; onDirections: () => void; onMove: () => void; onCancel: () => void }) {
   const now = useNow();
   const short = useShort();
   const [sure, setSure] = React.useState(false);
@@ -217,7 +224,14 @@ export function BookingStep({ b, onClose, onStart, onDirections, onCancel }: { b
           <Button title="Directions" icon={Navigation} onPress={onDirections} style={{ flex: 1 }} />
         )}
       </View>
-      {sure ? <View style={{ height: space.s }} /> : <Link title="Cancel booking" onPress={() => setSure(true)} />}
+      {sure ? (
+        <View style={{ height: space.s }} />
+      ) : (
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: space.l }}>
+          {hold ? null : <Link title="Change time" onPress={onMove} />}
+          <Link title="Cancel booking" onPress={() => setSure(true)} />
+        </View>
+      )}
     </View>
   );
 }

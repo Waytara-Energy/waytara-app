@@ -47,3 +47,38 @@ export function readLimit(text: string): number | null | undefined {
   const n = Number(t);
   return Number.isFinite(n) && n > 0 && n <= 10_000 ? round1(n) || undefined : undefined;
 }
+
+/** What an account's owner can set for a person besides limits. */
+export interface Extras {
+  /** minutes of the day between which they may charge; from after to goes over midnight */
+  hours: { from: number; to: number } | null;
+  /** kWh left over on one day count for the next days, until Sunday */
+  carry: boolean;
+  /** kWh on top of the limits, used once a limit is reached, and what is used of them */
+  extra: number;
+  extraUsed: number;
+}
+export const NO_EXTRAS: Extras = { hours: null, carry: false, extra: 0, extraUsed: 0 };
+export const extraLeft = (x: Extras) => Math.max(0, round1(x.extra - x.extraUsed));
+
+/** The day's limit. With carry forward it counts from Monday: three days of 10 kWh with 18 used leaves 12 today. The same sum as on the server. */
+export function todayLimit(day: number, carry: boolean, used: Used, now: number): number {
+  if (!carry) return day;
+  const days = ((new Date(now).getDay() + 6) % 7) + 1;
+  return round1(Math.max(0, day * days - used.week) + used.day);
+}
+
+export function inHours(h: Extras["hours"], now: number): boolean {
+  if (!h) return true;
+  const d = new Date(now);
+  const m = d.getHours() * 60 + d.getMinutes();
+  return h.from < h.to ? m >= h.from && m < h.to : m >= h.from || m < h.to;
+}
+
+/** 6 am, 10:30 pm: for minutes of a day. */
+export function minuteText(m: number): string {
+  const h = Math.floor(m / 60) % 24;
+  return `${h % 12 || 12}${m % 60 ? `:${String(m % 60).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+}
+/** Half an hour earlier or later, around the clock. */
+export const stepMinute = (m: number, by: -30 | 30) => (m + by + 1440) % 1440;

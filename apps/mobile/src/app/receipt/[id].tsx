@@ -1,6 +1,7 @@
 import { Platform, Share, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { ReceiptText, Share as ShareIcon } from "lucide-react-native";
+import { broke, WHY } from "@/data/ending";
 import { gstIn, minutesFor, minutesText, rupees } from "@/data/money";
 import { PAY_NAME, timeText, useStore, type Charge } from "@/data/store";
 import { carName } from "@/data/vehicles";
@@ -28,29 +29,37 @@ export default function Receipt() {
     else void Share.share({ message: asText(x) });
   };
   const free = x.by === "free";
+  const none = x.why === "nostart";
   return (
     <Page title="Receipt" foot={<Button title="Share receipt" icon={ShareIcon} quiet onPress={share} />}>
       <View style={{ padding: pad, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
         <Logo />
         <T s="hero" center style={{ marginTop: pad }}>
-          {free ? "Free" : rupees(x.cost)}
+          {none ? "₹0" : free ? "Free" : rupees(x.cost)}
         </T>
         <T s="subhead" center c={color.text2}>
-          {x.kwh.toFixed(2)} kWh in {minutesText(minutesFor(x.kwh, x.c.kw))}
+          {none ? "Charging did not start" : `${x.kwh.toFixed(2)} kWh in ${minutesText(minutesFor(x.kwh, x.c.kw))}`}
         </T>
         <Cut />
         <Line k="Site" v={x.c.site} />
         <Line k="Charger" v={`${x.c.label}, ${x.c.kw} kW`} />
         {x.car ? <Line k="Vehicle" v={carName(x.car)} /> : null}
-        <Line k="Started" v={timeText(x.start)} />
-        <Line k="Ended" v={timeText(x.end)} />
+        {none ? (
+          <Line k="Tried" v={timeText(x.start)} />
+        ) : (
+          <>
+            <Line k="Started" v={timeText(x.start)} />
+            <Line k="Ended" v={timeText(x.end)} />
+            {broke(x.why) ? <Line k="Stopped early" v={WHY[x.why!]} tint={color.amber} /> : null}
+          </>
+        )}
         <Cut />
         {free ? (
           <Line k="Paid with" v="Your free kWh" />
         ) : (
           <>
             <Line k="Price" v={`${rupees(x.c.price)}/kWh`} />
-            <Line k="GST in it (18%)" v={rupees(gstIn(x.cost))} />
+            {none ? null : <Line k="GST in it (18%)" v={rupees(gstIn(x.cost))} />}
             <Line k="Paid with" v={PAY_NAME[x.by]} />
             {x.by === "wallet" ? null : <Line k="Paid" v={rupees(x.paid)} />}
             {x.by !== "wallet" && x.back > 0 ? <Line k="Back to you" v={rupees(x.back)} tint={color.greenText} /> : null}

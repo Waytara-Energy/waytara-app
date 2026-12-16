@@ -1,5 +1,7 @@
 import { View } from "react-native";
-import { LIMIT_NAME, limitsText, readLimit, type Limits, type Used } from "@/data/limits";
+import { Minus, Plus } from "lucide-react-native";
+import { LIMIT_NAME, limitsText, minuteText, readLimit, stepMinute, todayLimit, type Extras, type Limits, type Used } from "@/data/limits";
+import { Circle } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { Bar } from "@/ui/parts";
 import { T } from "@/ui/text";
@@ -35,7 +37,7 @@ export function LimitFields({ value, onChange }: { value: LimitTexts; onChange: 
 }
 
 /** How much of each limit is used; a line of text without any. */
-export function LimitBars({ limits, used }: { limits: Limits; used: Used }) {
+export function LimitBars({ limits, used, extras }: { limits: Limits; used: Used; extras?: Extras }) {
   const set = LIMIT_NAME.filter(([k]) => limits[k] !== null);
   if (!set.length)
     return (
@@ -46,8 +48,38 @@ export function LimitBars({ limits, used }: { limits: Limits; used: Used }) {
   return (
     <View style={{ gap: space.l }}>
       {set.map(([k, , now]) => (
-        <Bar key={k} label={now} used={used[k]} of={limits[k]!} />
+        <Bar key={k} label={k === "day" && extras?.carry ? "Today and left over" : now} used={used[k]} of={k === "day" ? todayLimit(limits.day!, !!extras?.carry, used, Date.now()) : limits[k]!} />
       ))}
+      {extras?.extra ? <Bar label="Extra" used={extras.extraUsed} of={extras.extra} /> : null}
+    </View>
+  );
+}
+
+/** The hours somebody may charge between, in half hours. */
+export function HoursFields({ value, onChange }: { value: { from: number; to: number }; onChange: (v: { from: number; to: number }) => void }) {
+  const step = (k: "from" | "to", by: -30 | 30) => {
+    const next = { ...value, [k]: stepMinute(value[k], by) };
+    if (next.from !== next.to) onChange(next);
+  };
+  return (
+    <View style={{ padding: space.l, gap: space.m }}>
+      {(["from", "to"] as const).map((k) => (
+        <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+          <T s="body" style={{ flex: 1 }}>
+            {k === "from" ? "From" : "Until"}
+          </T>
+          <Circle icon={Minus} label={`${k === "from" ? "From" : "Until"}: half an hour earlier`} onPress={() => step(k, -30)} inCard at={44} />
+          <T s="headline" center accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2} style={{ width: 96, fontVariant: ["tabular-nums"] }}>
+            {minuteText(value[k])}
+          </T>
+          <Circle icon={Plus} label={`${k === "from" ? "From" : "Until"}: half an hour later`} onPress={() => step(k, 30)} inCard at={44} />
+        </View>
+      ))}
+      {value.to < value.from ? (
+        <T s="footnote" c={color.text2}>
+          Until {minuteText(value.to)} on the next day.
+        </T>
+      ) : null}
     </View>
   );
 }

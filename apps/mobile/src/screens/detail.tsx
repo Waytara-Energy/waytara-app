@@ -1,12 +1,12 @@
 import { ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import Svg, { Circle as Dot, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { ArrowLeft, ArrowRight, CalendarPlus, Car, Clock3, Coffee, Heart, Lock, MapPin, Navigation, ShoppingCart, Toilet, UserRound, Utensils, Wifi, type LucideIcon } from "lucide-react-native";
 import { Button, Circle } from "@/ui/buttons";
 import { T } from "@/ui/text";
 import { color, margin, pad, radius, space } from "@/ui/tokens";
 import { kmText, type Charger, type Facility } from "@/data/chargers";
 import { ChargeButton, Extras, Price, State } from "./chargers";
+import { Photos } from "./photos";
 
 const FACILITY: Record<Facility, [LucideIcon, string]> = {
   restroom: [Toilet, "Restroom"],
@@ -60,7 +60,7 @@ export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onC
       <View style={{ flex: 1, marginVertical: space.l, borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
         <ScrollView key={c.id} indicatorStyle="white" contentContainerStyle={{ padding: space.l, paddingBottom: pad }}>
           <Animated.View entering={FadeIn.duration(260)}>
-            <Scene />
+            <Photos c={c} />
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: space.s, marginTop: space.m }}>
               <State c={c} />
               <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
@@ -115,36 +115,3 @@ const Line = ({ icon: Icon, text }: { icon: LucideIcon; text: string }) => (
     </T>
   </View>
 );
-
-/** Stands in until the site has a photo: a charging bay at dusk. */
-function Scene() {
-  return (
-    <View accessible accessibilityLabel="No photo of this station yet" style={{ height: 176, borderRadius: radius.card - space.l, borderCurve: "continuous", overflow: "hidden" }}>
-      <Svg width="100%" height="100%" viewBox="0 0 340 176" preserveAspectRatio="xMidYMid slice">
-        <Defs>
-          <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#101C2B" />
-            <Stop offset="0.6" stopColor="#2A4148" />
-            <Stop offset="1" stopColor="#6B6A52" />
-          </LinearGradient>
-        </Defs>
-        <Rect width="340" height="176" fill="url(#sky)" />
-        <Path d="M0 112c30-18 52-8 78-20s50 6 84-4 60 8 90-4 60 6 88-2v60H0Z" fill="#12201A" />
-        <Rect y="138" width="340" height="38" fill="#18211D" />
-        <Path d="M34 46h272l10 12H24Z" fill="#0C1210" />
-        <Rect x="40" y="58" width="260" height="3" fill="#4ADE80" />
-        <Rect x="52" y="61" width="6" height="82" fill="#0C1210" />
-        <Rect x="282" y="61" width="6" height="82" fill="#0C1210" />
-        <Rect x="156" y="82" width="28" height="62" rx="6" fill="#E9EFEB" />
-        <Rect x="161" y="88" width="18" height="14" rx="3" fill="#0B8C4C" />
-        <Path d="M156 112c-16 0-12 20-26 18M184 112c16 0 12 20 26 18" stroke="#0C1210" strokeWidth="3" fill="none" />
-        {[66, 206].map((x) => (
-          <Path key={x} d={`M${x} 142v-12c0-5 4-7 10-8l8-12c2-3 5-4 9-4h14c4 0 7 1 9 4l7 12c5 1 8 3 8 8v12Z`} fill="#F4F7F5" />
-        ))}
-        {[80, 116, 220, 256].map((x) => (
-          <Dot key={x} cx={x} cy={143} r={7} fill="#0C1210" stroke="#9AA6A0" strokeWidth={2} />
-        ))}
-      </Svg>
-    </View>
-  );
-}

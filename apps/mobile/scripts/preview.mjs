@@ -6,4 +6,4 @@ import path from "node:path";
 const root = path.join(import.meta.dirname, "..");
 await import("./map-worker.mjs");
 const cli = createRequire(path.join(root, "package.json")).resolve("expo/bin/cli");
-spawn(process.execPath, [cli, "start", "--web", "--port", "8082"], { cwd: root, stdio: "inherit", env: { ...process.env, BROWSER: "none", EXPO_NO_TELEMETRY: "1" } }).on("exit", (c) => process.exit(c ?? 0));
+spawn(process.execPath, [cli, "start", "--web", "--port", process.argv[2] ?? "8082"], { cwd: root, stdio: "inherit", env: { ...process.env, BROWSER: "none", EXPO_NO_TELEMETRY: "1" } }).on("exit", (c) => process.exit(c ?? 0));
