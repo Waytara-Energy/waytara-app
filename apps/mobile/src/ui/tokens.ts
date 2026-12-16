@@ -38,6 +38,8 @@ export const color = {
   greenText: "#4ADE80",
   amber: "#FBBF24",
   red: "#FCA5A5",
+  /** behind white text, for ending or removing something */
+  danger: "#C62828",
 } as const;
 
 /** Apple's text styles at the default size, set in Poppins. */

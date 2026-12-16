@@ -4,13 +4,14 @@ import { Check, Search } from "lucide-react-native";
 import { Button, Link, Press } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { haptic } from "@/ui/haptics";
+import { Chip } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, pad, radius, size, space } from "@/ui/tokens";
+import { color, pad, radius, space } from "@/ui/tokens";
 import { BRANDS, findVehicles, type Vehicle } from "@/data/vehicles";
 
 const keyOf = (v: Vehicle) => `${v.brand} ${v.model}`;
 
-export function VehicleStep({ picked, onPick, onNext }: { picked: Vehicle | null; onPick: (v: Vehicle | null) => void; onNext: () => void }) {
+export function VehicleStep({ picked, onPick, onNext }: { picked: Vehicle | null; onPick: (v: Vehicle | null) => void; onNext: (v: Vehicle | null) => void }) {
   const [q, setQ] = React.useState("");
   const [brand, setBrand] = React.useState<string | null>(null);
   const list = React.useMemo(() => findVehicles(q, brand), [q, brand]);
@@ -24,27 +25,9 @@ export function VehicleStep({ picked, onPick, onNext }: { picked: Vehicle | null
         <Field label="Search" icon={Search} pill placeholder="Brand or model" value={q} onChangeText={setQ} autoCorrect={false} returnKeyType="search" />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 0, marginTop: space.m }} contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }}>
-        {[null, ...BRANDS].map((b) => {
-          const on = b === brand;
-          return (
-            <Press
-              key={b ?? "all"}
-              label={b ?? "All brands"}
-              selected={on}
-              buzz={false}
-              onPress={() => {
-                haptic.pick();
-                setBrand(b);
-              }}
-            >
-              <View style={{ height: size.tap, paddingHorizontal: space.l, borderRadius: size.tap / 2, justifyContent: "center", backgroundColor: on ? color.text : color.fill }}>
-                <T s="subhead" c={on ? "#000000" : color.text} style={{ fontFamily: "Poppins_500Medium" }}>
-                  {b ?? "All"}
-                </T>
-              </View>
-            </Press>
-          );
-        })}
+        {[null, ...BRANDS].map((b) => (
+          <Chip key={b ?? "all"} title={b ?? "All"} label={b ?? "All brands"} on={b === brand} onPress={() => setBrand(b)} />
+        ))}
       </ScrollView>
       <FlatList
         data={list}
@@ -85,12 +68,12 @@ export function VehicleStep({ picked, onPick, onNext }: { picked: Vehicle | null
         }}
       />
       <View style={{ paddingHorizontal: pad, paddingTop: space.m, paddingBottom: space.s, borderTopWidth: 1, borderTopColor: color.line }}>
-        <Button title={picked ? `Continue with ${picked.model}` : "Continue"} disabled={!picked} onPress={onNext} />
+        <Button title={picked ? `Continue with ${picked.model}` : "Continue"} disabled={!picked} onPress={() => onNext(picked)} />
         <Link
           title="My vehicle is not listed"
           onPress={() => {
             onPick(null);
-            onNext();
+            onNext(null);
           }}
         />
       </View>

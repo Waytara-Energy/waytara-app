@@ -6,6 +6,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { useFonts, Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold } from "@expo-google-fonts/poppins";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { StoreProvider } from "@/data/store";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -19,7 +20,9 @@ export default function Root() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#000" }}>
       <SafeAreaProvider>
         <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
+        <StoreProvider>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
+        </StoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

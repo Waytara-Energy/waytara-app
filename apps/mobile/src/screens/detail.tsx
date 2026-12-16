@@ -2,11 +2,11 @@ import { ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import Svg, { Circle as Dot, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { ArrowLeft, ArrowRight, Car, Clock3, Coffee, Heart, Lock, MapPin, Navigation, ShoppingCart, Toilet, UserRound, Utensils, Wifi, type LucideIcon } from "lucide-react-native";
-import { Button, Circle } from "@/ui/buttons";
+import { Circle } from "@/ui/buttons";
 import { T } from "@/ui/text";
 import { color, margin, pad, radius, space } from "@/ui/tokens";
-import { kmText, stateText, type Charger, type Facility } from "@/data/chargers";
-import { Extras, Price, State } from "./chargers";
+import { kmText, type Charger, type Facility } from "@/data/chargers";
+import { ChargeButton, Extras, Price, State } from "./chargers";
 
 const FACILITY: Record<Facility, [LucideIcon, string]> = {
   restroom: [Toilet, "Restroom"],
@@ -27,12 +27,16 @@ interface Props {
   onPrev?: () => void;
   onNext?: () => void;
   onCharge: () => void;
+  told: boolean;
+  onTell: () => void;
+  /** a charge of this driver is running somewhere */
+  charging: boolean;
   onDirections: () => void;
   onProfile: () => void;
 }
 
 /** One charger in full. Nothing scrolls under this card, so it is a plain surface and not glass. */
-export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onCharge, onDirections, onProfile }: Props) {
+export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onCharge, told, onTell, charging, onDirections, onProfile }: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: top, paddingHorizontal: margin, paddingBottom: bottom }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
@@ -94,7 +98,7 @@ export function Detail({ c, top, bottom, fav, onFav, onBack, onPrev, onNext, onC
 
       <View style={{ flexDirection: "row", gap: space.m }}>
         {onPrev ? <Circle icon={ArrowLeft} label="Previous charger" onPress={onPrev} inCard at={52} /> : null}
-        <Button title={c.state === "free" ? `Charge · ${c.kw} kW` : stateText(c)} disabled={c.state !== "free"} onPress={onCharge} style={{ flex: 1 }} />
+        <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
         {onNext ? <Circle icon={ArrowRight} label="Next charger" onPress={onNext} inCard at={52} /> : null}
       </View>
     </View>

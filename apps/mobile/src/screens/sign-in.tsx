@@ -140,11 +140,12 @@ export function CodeStep({ phone, onBack, onDone }: { phone: string; onBack: () 
   );
 }
 
-export function YouStep({ onNext }: { onNext: () => void }) {
+export function YouStep({ onNext }: { onNext: (name: string, email: string) => void }) {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const mail = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const ok = name.trim().length > 1 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const next = () => onNext(name.trim(), email.trim());
   return (
     <View style={{ padding: pad, paddingBottom: space.m }}>
       <T s="title2">Your details</T>
@@ -153,11 +154,11 @@ export function YouStep({ onNext }: { onNext: () => void }) {
       </T>
       <View style={{ gap: space.m, marginTop: space.xl }}>
         <Field label="Name" placeholder="Name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" autoCapitalize="words" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => mail.current?.focus()} />
-        <Field ref={mail} label="Email" placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => ok && onNext()} />
-        <Button title="Continue" onPress={onNext} disabled={!ok} />
+        <Field ref={mail} label="Email" placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => ok && next()} />
+        <Button title="Continue" onPress={next} disabled={!ok} />
       </View>
       <View style={{ height: space.xs }} />
-      <Link title="Skip for now" onPress={onNext} />
+      <Link title="Skip for now" onPress={() => onNext("", "")} />
     </View>
   );
 }

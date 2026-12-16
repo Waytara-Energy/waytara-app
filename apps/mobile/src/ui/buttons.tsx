@@ -57,13 +57,13 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, at = size
   );
 }
 
-/** The main action: green, one per screen. "quiet" is for a second choice or a state that waits. */
-export function Button({ title, icon: Icon, onPress, disabled, quiet, style }: { title: string; icon?: LucideIcon; onPress?: () => void; disabled?: boolean; quiet?: boolean; style?: StyleProp<ViewStyle> }) {
+/** The main action: green, one per screen. "quiet" is for a second choice, "danger" for an action that ends or removes something. */
+export function Button({ title, icon: Icon, onPress, disabled, quiet, danger, style }: { title: string; icon?: LucideIcon; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; style?: StyleProp<ViewStyle> }) {
   const ink = disabled ? color.text3 : color.text;
   return (
     <Press label={title} onPress={onPress} disabled={disabled} style={style}>
-      <View style={[st.button, (quiet || disabled) && { backgroundColor: color.fill, borderColor: color.line }]}>
-        {quiet || disabled ? null : <LinearGradient colors={[color.greenTop, color.green]} style={StyleSheet.absoluteFill} />}
+      <View style={[st.button, (quiet || disabled) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
+        {quiet || disabled || danger ? null : <LinearGradient colors={[color.greenTop, color.green]} style={StyleSheet.absoluteFill} />}
         {Icon ? (
           <View>
             <Icon size={20} strokeWidth={2} color={ink} />

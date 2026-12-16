@@ -1,6 +1,6 @@
 import * as React from "react";
 import { ScrollView, View } from "react-native";
-import { Heart, Lock, Navigation, Star } from "lucide-react-native";
+import { Bell, BellRing, Heart, Lock, Navigation, Star } from "lucide-react-native";
 import { Button, Circle, Press } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
 import { T } from "@/ui/text";
@@ -74,16 +74,28 @@ export function Extras({ c }: { c: Charger }) {
   );
 }
 
+/** What can be done with this charger now: charge, be told when it is free, or nothing while it is offline. */
+export function ChargeButton({ c, told, charging, onTell, onCharge }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void }) {
+  if (charging) return <Button title="You are charging now" disabled style={{ flex: 1 }} />;
+  if (c.state === "free") return <Button title={`Charge · ${c.kw} kW`} onPress={onCharge} style={{ flex: 1 }} />;
+  if (c.state === "busy") return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
+  return <Button title="Offline now" disabled style={{ flex: 1 }} />;
+}
+
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
-export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCharge, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: (c: Charger) => void; onDirections: (c: Charger) => void }) {
+export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCharge, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   const pager = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const seen = React.useRef(at);
   React.useEffect(() => {
     if (seen.current === at) return;
+    // to a neighbour it slides; further away (picked in search) it jumps, so it does not stop at the cards in between
+    const near = Math.abs(seen.current - at) === 1;
     seen.current = at;
-    pager.current?.scrollTo({ x: at * width, animated: true });
+    pager.current?.scrollTo({ x: at * width, animated: near });
   }, [at, width]);
   const [start] = React.useState({ x: at * width, y: 0 });
+  // not every platform takes the first offset from contentOffset, so it is set once the cards are laid out
+  const placed = React.useRef(false);
   const c = list[at];
   const fav = favs.includes(c.id);
   return (
@@ -94,6 +106,11 @@ export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCha
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         contentOffset={start}
+        onContentSizeChange={() => {
+          if (placed.current) return;
+          placed.current = true;
+          pager.current?.scrollTo({ x: seen.current * width, animated: false });
+        }}
         scrollEventThrottle={16}
         onScroll={(e) => {
           const x = e.nativeEvent.contentOffset.x;
@@ -132,7 +149,7 @@ export function ChargersStep({ list, at, onAt, width, favs, onFav, onOpen, onCha
       </ScrollView>
       <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l }}>
         <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={() => onFav(c.id)} inCard at={52} />
-        <Button title={c.state === "free" ? `Charge · ${c.kw} kW` : stateText(c)} disabled={c.state !== "free"} onPress={() => onCharge(c)} style={{ flex: 1 }} />
+        <ChargeButton c={c} told={told.includes(c.id)} onTell={() => onTell(c.id)} onCharge={onCharge} />
         <Circle icon={Navigation} label="Directions" onPress={() => onDirections(c)} inCard at={52} />
       </View>
       <View accessible accessibilityLabel={`Charger ${at + 1} of ${list.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>

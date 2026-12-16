@@ -21,6 +21,8 @@ export interface Charger {
   private?: boolean;
   /** what this number has there */
   allowance?: string;
+  /** kWh free for this number: a day, a month, and what is used of them */
+  free?: { day: number; dayUsed: number; month: number; monthUsed: number };
   facilities: Facility[];
   hours: string;
   note?: string;
@@ -29,11 +31,12 @@ export interface Charger {
 export const CHARGERS: Charger[] = [
   { id: "office", site: "WayTara Office", label: "ZEV Point", area: "Mylapore, Chennai", lat: 13.0435, lng: 80.2649, km: 1.6, kw: 7.4, price: 15, was: 18, offer: "Save ₹3 on every kWh", rating: { avg: 4.6, count: 38 }, state: "free", facilities: ["restroom", "cafe", "shop", "food"], hours: "Open all day", note: "Ground floor parking, next to the gate" },
   { id: "hub", site: "WayTara Hub", label: "DC Fast 1", area: "Thoraipakkam, Chennai", lat: 13.0312, lng: 80.2739, km: 2.1, kw: 30, price: 16.2, was: 18, offer: "10% off before 10 am", rating: { avg: 4.4, count: 21 }, state: "free", facilities: ["restroom", "cafe", "wifi", "parking"], hours: "Open all day" },
-  { id: "home", site: "Green Park Residency", label: "Bay A", area: "Block C basement, Adyar", lat: 13.0502, lng: 80.2561, km: 2.4, kw: 7.4, price: 12, state: "free", private: true, allowance: "10 kWh a day free, then ₹12/kWh", facilities: ["parking"], hours: "Open all day" },
+  { id: "home", site: "Green Park Residency", label: "Bay A", area: "Block C basement, Adyar", lat: 13.0502, lng: 80.2561, km: 2.4, kw: 7.4, price: 12, state: "free", private: true, allowance: "10 kWh a day free, then ₹12/kWh", free: { day: 10, dayUsed: 2.5, month: 100, monthUsed: 42 }, facilities: ["parking"], hours: "Open all day" },
   { id: "mall", site: "Phoenix Mall", label: "Bay 1", area: "Level P2, Velachery", lat: 13.0551, lng: 80.2748, km: 3.8, kw: 11, price: 16, state: "busy", freeInMin: 25, facilities: ["restroom", "food", "shop", "parking"], hours: "10 am to 10 pm" },
+  { id: "lake", site: "Lake View Hotel", label: "Guest bay", area: "Nungambakkam, Chennai", lat: 13.0589, lng: 80.2492, km: 4.3, kw: 7.4, price: 17, rating: { avg: 4.1, count: 9 }, state: "off", facilities: ["restroom", "cafe", "wifi", "parking"], hours: "Open all day" },
 ];
 
-export const rupees = (n: number) => `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
+export { rupees } from "./money";
 export const kmText = (km: number) => `${km.toFixed(1)} km`;
 export const stateText = (c: Charger) => (c.state === "off" ? "Offline" : c.state === "busy" ? (c.freeInMin ? `Free in ${c.freeInMin} min` : "In use") : "Available");
 
@@ -47,4 +50,21 @@ export function typeKey(now: string, key: string): string {
   const next = now === "0" ? key : now + key;
   if (/\.\d{3}$/.test(next) || Number(next) > 10_000) return now;
   return next;
+}
+
+export type Filter = "free" | "fast" | "offers" | "mine";
+export const FILTERS: [Filter, string][] = [
+  ["free", "Available"],
+  ["fast", "Fast (22 kW+)"],
+  ["offers", "Offers"],
+  ["mine", "Private"],
+];
+
+/** Every word typed has to be in the site, the charger or the area; all chosen filters have to fit. Nearest first. */
+export function findChargers(q: string, on: Filter[], list = CHARGERS): Charger[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return list
+    .filter((c) => words.every((w) => `${c.site} ${c.label} ${c.area}`.toLowerCase().includes(w)))
+    .filter((c) => on.every((f) => (f === "free" ? c.state === "free" : f === "fast" ? c.kw >= 22 : f === "offers" ? !!c.offer : !!c.private)))
+    .sort((a, b) => a.km - b.km);
 }
