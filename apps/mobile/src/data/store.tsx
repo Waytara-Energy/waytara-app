@@ -7,13 +7,14 @@ import { SAMPLE_ANSWER, SAMPLE_FOLLOW_UP, type Problem, type Report } from "./he
 import { leftOf, NO_EXTRAS, NO_LIMITS, usedOf, type Extras, type Limits, type Used } from "./limits";
 import { billedKwh, billOf } from "./money";
 import { ALL_ON, type Notice } from "./notices";
+import { TAP_OFF, type TapSet } from "./tap";
 import { carName, type Vehicle } from "./vehicles";
 import { haptic } from "@/ui/haptics";
 
 // The sample account behind the design: who is signed in, the wallet, past charges and the charge that is running. It lives above the pages,
 // so a charge goes on while another page is open. The real app fills the same fields from the server.
 
-export const STEPS = ["phone", "code", "you", "vehicle", "asklocation", "finding", "chargers", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed", "nolocation", "nointernet", "empty"] as const;
+export const STEPS = ["phone", "code", "you", "vehicle", "asklocation", "finding", "chargers", "tap", "tapnew", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed", "nolocation", "nointernet", "empty"] as const;
 export type Step = (typeof STEPS)[number];
 
 export type PayKey = "wallet" | "gpay" | "phonepe" | "paytm" | "bhim" | "card" | "free";
@@ -99,7 +100,9 @@ function useStoreValue() {
   const [tell, setTell] = React.useState<string[]>([]);
   const [notices, setNotices] = React.useState<Record<Notice, boolean>>(ALL_ON);
   /** what was explained before the phone asked for it */
-  const [explained, setExplained] = React.useState({ location: false, notify: false });
+  const [explained, setExplained] = React.useState({ location: false, notify: false, tap: false });
+  /** holding the phone to a charger; stays on this phone */
+  const [tap, setTap] = React.useState<TapSet>(TAP_OFF);
   const [auto, setAuto] = React.useState<AutoPay>(AUTO_OFF);
   const [reports, setReports] = React.useState<Report[]>([]);
   const [balance, setBalance] = React.useState(240);
@@ -114,7 +117,7 @@ function useStoreValue() {
   const [live, setLive] = React.useState<Live | null>(null);
   const [last, setLast] = React.useState<Charge | null>(null);
   /** what another page asks of the map page: show this charger (and charge there), or this step */
-  const [ask, setAsk] = React.useState<{ charger?: string; charge?: boolean; step?: Step; booking?: string } | null>(null);
+  const [ask, setAsk] = React.useState<{ charger?: string; charge?: boolean; tap?: boolean; step?: Step; booking?: string } | null>(null);
   /** design only: let the next payment fail */
   const [payFails, setPayFails] = React.useState(false);
   /** design only: the next charge does not start */
@@ -271,7 +274,7 @@ function useStoreValue() {
     setAsk({ step: "phone" });
   };
 
-  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, moveBooking, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notices, setNotices, explained, setExplained, auto, setAuto, tryAuto, reports, addReport, writeReport, closeReport, readReport, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live, "you"), tryBreak, startFails, setStartFails, notStarted, rate, ask, setAsk, payFails, setPayFails, signOut };
+  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, moveBooking, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notices, setNotices, explained, setExplained, tap, setTap, auto, setAuto, tryAuto, reports, addReport, writeReport, closeReport, readReport, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live, "you"), tryBreak, startFails, setStartFails, notStarted, rate, ask, setAsk, payFails, setPayFails, signOut };
 }
 
 const Store = React.createContext<ReturnType<typeof useStoreValue> | null>(null);

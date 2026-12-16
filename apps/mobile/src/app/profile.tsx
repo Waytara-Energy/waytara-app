@@ -1,11 +1,12 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, Headset, LogOut, ReceiptText, Trash2, Users, Wallet } from "lucide-react-native";
+import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, Headset, LogOut, ReceiptText, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
 import { rupees } from "@/data/money";
 import { NOTICES } from "@/data/notices";
+import { tapText } from "@/data/tap";
 import { carName } from "@/data/vehicles";
 import { useStore } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
@@ -54,6 +55,7 @@ export default function Profile() {
       <Group>
         <Row icon={Users} title="Family and friends" sub={s.members.length ? `${s.members.length} ${s.members.length === 1 ? "person charges" : "people charge"} on your account` : "Let others charge on your account"} onPress={() => router.push("/family")} />
         <Row icon={Gauge} title="Limits" sub={limitsText(s.limits)} onPress={() => router.push("/limits")} />
+        <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />
         <Row icon={Bell} title="Notifications" sub={on === NOTICES.length ? "All on" : on ? `${on} of ${NOTICES.length} on` : "Off"} onPress={() => router.push("/notifications")} />
       </Group>
       <Group>

@@ -16,11 +16,13 @@ import { Detail } from "@/screens/detail";
 import { FindingStep } from "@/screens/finding";
 import { PayingStep, payingText, PayStep } from "@/screens/pay";
 import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
+import { TapNewStep, TapStep } from "@/screens/tap";
 import { NoStartStep, StartingStep, type Job } from "@/screens/start";
 import { NoChargers, NoInternet, NoLocation } from "@/screens/trouble";
 import { VehicleStep } from "@/screens/vehicle";
 import { MIN, upcoming } from "@/data/booking";
 import { CHARGERS, type Charger } from "@/data/chargers";
+import { TAP_OFF, tapJob } from "@/data/tap";
 import { emailOk, nameOk } from "@/data/person";
 import { carName } from "@/data/vehicles";
 import { STEPS, useStore, type PayKey, type Step } from "@/data/store";
@@ -37,13 +39,13 @@ import { color, margin, size, space, spring } from "@/ui/tokens";
 // Design stage: sample data, nothing is sent anywhere.
 
 /** Steps where a charger is chosen: the map shows it. */
-const CHOSEN: Step[] = ["chargers", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed"];
+const CHOSEN: Step[] = ["chargers", "tap", "tapnew", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed"];
 /** Steps where money is on its way or has just been paid: a booking is not cancelled meanwhile. */
 const IN_PAY: Step[] = ["paying", "starting", "nostart"];
 /** Steps under the reminder of the next booking. */
 const REMIND: Step[] = ["chargers", "amount", "allowance", "pay"];
 const TROUBLE: Step[] = ["nolocation", "nointernet", "empty"];
-const BACK: Partial<Record<Step, Step>> = { code: "phone", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers", book: "chargers", booked: "chargers", booking: "chargers", missed: "chargers" };
+const BACK: Partial<Record<Step, Step>> = { code: "phone", tap: "chargers", tapnew: "chargers", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers", book: "chargers", booked: "chargers", booking: "chargers", missed: "chargers" };
 
 const directions = (c: Charger) => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}&travelmode=driving`);
 
@@ -63,7 +65,7 @@ export default function Home() {
   const [by, setBy] = React.useState<PayKey>("gpay");
   const [failed, setFailed] = React.useState(false);
   /** pressed Charge or Book before signing in: go there afterwards */
-  const [want, setWant] = React.useState<"charge" | "book" | null>(null);
+  const [want, setWant] = React.useState<"charge" | "book" | "tap" | null>(null);
   /** the booking that is shown */
   const [shown, setShown] = React.useState<string | null>(null);
   /** it gets another time, in the booking card */
@@ -95,6 +97,7 @@ export default function Home() {
       s.addCar({ brand: "Tata", model: "Nexon EV" });
     }
     if (dev === "booked" || dev === "booking") setShown(s.book(c, { brand: "Tata", model: "Nexon EV" }, { start: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 60 * MIN, end: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 120 * MIN }));
+    if (dev === "tap") s.setTap({ ...TAP_OFF, on: true });
     if (dev === "missed") s.tryBooking(0);
     if (dev === "charging" || dev === "done") s.start(c, "gpay", 500, 500 / c.price);
     if (dev === "done") setStep("charging");
@@ -110,7 +113,7 @@ export default function Home() {
   }, [step, charging]);
 
   // for the design: the car is "plugged in" after a few seconds; the real app hears it from the charger
-  const waits = (step === "amount" || step === "allowance") && !plugged;
+  const waits = (step === "tap" || step === "amount" || step === "allowance") && !plugged;
   React.useEffect(() => {
     if (!waits) return;
     const t = setTimeout(() => {
@@ -167,7 +170,7 @@ export default function Home() {
   // the 5 minutes went by: say so, unless the driver is busy with another charger
   const late = React.useEffectEvent(() => {
     const b = s.bookings.find((x) => x.id === s.missed);
-    if (!b || !s.signedIn || s.live || (["amount", "allowance", "pay", "paying", "starting", "nostart", "book"].includes(step) && b.c.id !== c.id)) return;
+    if (!b || !s.signedIn || s.live || (["tap", "amount", "allowance", "pay", "paying", "starting", "nostart", "book"].includes(step) && b.c.id !== c.id)) return;
     setOpen(false);
     setStep("missed");
   });
@@ -190,10 +193,12 @@ export default function Home() {
     if (a.charger) {
       const i = CHARGERS.findIndex((x) => x.id === a.charger);
       setAt(i);
+      // held to the charger while charging: show the charge
+      if (s.live && a.tap) return setStep("charging");
       if (s.live) return setOpen(true);
       setStep("chargers");
       // scanned: whoever stands there wants to charge; one that cannot be used now is opened to see why
-      if (a.charge && CHARGERS[i].state === "free") go("charge", i);
+      if (a.charge && CHARGERS[i].state === "free") go(a.tap ? "tap" : "charge", i);
       else if (a.charge) setOpen(true);
     } else if (a.booking) {
       setShown(a.booking);
@@ -202,6 +207,12 @@ export default function Home() {
     } else if (a.step) setStep(a.step);
   });
   React.useEffect(() => asked(), [s.ask]);
+
+  // set up from the card: go on with it
+  const set = step === "tapnew" && s.tap.on;
+  React.useEffect(() => {
+    if (set) setStep("tap");
+  }, [set]);
 
   // Android's back button goes one step back; on the first step and while charging it leaves the app as usual
   const goBack = React.useEffectEvent(() => {
@@ -229,12 +240,19 @@ export default function Home() {
     setFailed(false);
     setStep(CHARGERS[i].free ? "allowance" : "amount");
   };
+  /** Held to the charger: what was chosen for it, or the first time an offer to choose. */
+  const toTap = (i = at) => {
+    if (!s.tap.on && s.explained.tap) return toCharge(i);
+    setPlugged(false);
+    setFailed(false);
+    setStep(s.tap.on ? "tap" : "tapnew");
+  };
   /** Name, email and a vehicle are needed first; what was wanted is opened afterwards. */
-  const go = (what: "charge" | "book", i = at) => {
+  const go = (what: "charge" | "book" | "tap", i = at) => {
     setOpen(false);
     setMoving(false);
     const missing: Step | null = !s.signedIn ? "phone" : !nameOk(s.name) || !emailOk(s.email) ? "you" : !s.car ? "vehicle" : null;
-    if (!missing) return what === "book" ? setStep("book") : toCharge(i);
+    if (!missing) return what === "book" ? setStep("book") : what === "tap" ? toTap(i) : toCharge(i);
     setWant(what);
     setStep(missing);
   };
@@ -274,6 +292,7 @@ export default function Home() {
     if (!want) return find();
     setWant(null);
     if (want === "book") setStep("book");
+    else if (want === "tap") toTap();
     else toCharge();
   };
   const toVehicle = () => (s.car ? enter() : setStep("vehicle"));
@@ -354,6 +373,44 @@ export default function Home() {
         return <FindingStep />;
       case "chargers":
         return <ChargersStep list={CHARGERS} at={at} onAt={setAt} width={width - margin * 2} favs={s.favs} onFav={s.fav} onOpen={() => setOpen(true)} onCharge={charge} onBook={() => go("book")} told={s.tell} onTell={s.tellMe} onDirections={directions} />;
+      case "tap": {
+        const job = tapJob(s.tap, c, s.spendable);
+        return (
+          <TapStep
+            key={c.id}
+            c={c}
+            car={s.car}
+            set={s.tap}
+            job={job}
+            can={s.spendable}
+            cap={s.capOf(c, job.by === "free")}
+            plugged={plugged}
+            onCar={toCars}
+            onClose={() => setStep("chargers")}
+            onStart={() => begin(job)}
+            onOther={() => {
+              setAmount(String(job.paid));
+              setStep("amount");
+            }}
+            onPay={() => {
+              setAmount(String(job.paid));
+              setBy("gpay");
+              setStep("pay");
+            }}
+          />
+        );
+      }
+      case "tapnew":
+        return (
+          <TapNewStep
+            c={c}
+            onSet={() => router.push("/tap")}
+            onNot={() => {
+              s.setExplained((x) => ({ ...x, tap: true }));
+              toCharge();
+            }}
+          />
+        );
       case "amount":
         return <AmountStep c={c} car={s.car} cap={s.capOf(c, false)} onCar={toCars} text={amount} setText={setAmount} plugged={plugged} onClose={() => setStep("chargers")} onNext={toPay} onWallet={() => router.push("/wallet")} />;
       case "allowance":
@@ -519,7 +576,7 @@ export default function Home() {
             <BookingPill b={s.soon} onPress={() => s.soon && see(s.soon.id)} />
           </Animated.View>
         ) : null}
-        <MorphCard step={step} bottom={bottom} fill={step === "vehicle" || step === "book" ? height - top - 60 - bottom : undefined} onHeight={setCardH}>
+        <MorphCard step={step} bottom={bottom} fill={step === "vehicle" || step === "book"} max={height - top - 60 - bottom} onHeight={setCardH}>
           {body()}
         </MorphCard>
       </BlurTarget.Provider>

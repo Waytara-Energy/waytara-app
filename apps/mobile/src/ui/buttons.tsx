@@ -8,9 +8,14 @@ import { haptic } from "./haptics";
 import { T } from "./text";
 import { color, size, spring } from "./tokens";
 
-/** Anything that can be pressed: it gives way under the finger and springs back. */
+/**
+ * Anything that can be pressed: it gives way under the finger and springs back. Only one with a size of its own (flex, height) is filled by its
+ * content. Without one, a child that grows makes the phone's layout (not the browser's) as tall as the screen or more.
+ */
 export function Press({ onPress, label, disabled, selected, style, children, buzz = true, slop }: { onPress?: () => void; label: string; disabled?: boolean; selected?: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode; buzz?: boolean; slop?: number }) {
   const down = useSharedValue(0);
+  const own = StyleSheet.flatten(style);
+  const fill = own?.flex !== undefined || own?.height !== undefined;
   const a = useAnimatedStyle(() => ({ transform: [{ scale: 1 - down.value * 0.04 }], opacity: 1 - down.value * 0.12 }));
   return (
     <Pressable
@@ -31,7 +36,7 @@ export function Press({ onPress, label, disabled, selected, style, children, buz
       }}
       style={style}
     >
-      <Animated.View style={[{ flexGrow: 1 }, a]}>{children}</Animated.View>
+      <Animated.View style={[fill && { flexGrow: 1 }, a]}>{children}</Animated.View>
     </Pressable>
   );
 }

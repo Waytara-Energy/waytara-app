@@ -12,6 +12,7 @@ export const QUESTIONS: { title: string; list: Question[] }[] = [
       { q: "Charging does not start", a: "Check that the plug is all the way in, at the car and at the charger. Lock the car, wait a few seconds and try again. Still nothing? Try another charger, or tell us. If a charge does not start within 10 minutes, the whole amount goes back to you." },
       { q: "The plug does not come out", a: "Stop the charge in the app first, then unlock the car. Most cars hold the plug until they are unlocked. Never pull with force." },
       { q: "Why did my charge stop?", a: "Your battery may be full, the amount you paid is used up, your own limit is reached, or the next person's booking starts. The receipt shows how many kWh you got." },
+      { q: "Can I start with a tap?", a: "Yes. Turn on Tap to charge in your profile and choose how much, and whether your phone asks first. Then plug in and hold the top of your phone to the WayTara sign on the charger. It is paid from your wallet." },
       { q: "Can I leave the app?", a: "Yes. Charging goes on, and we tell you when it is done." },
     ],
   },

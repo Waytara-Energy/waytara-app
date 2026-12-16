@@ -5,11 +5,11 @@ import { Check } from "lucide-react-native";
 import { PROBLEMS, reportOk, type Problem } from "@/data/help";
 import { kwhText } from "@/data/money";
 import { timeText, useStore } from "@/data/store";
-import { Button, Press } from "@/ui/buttons";
+import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { haptic } from "@/ui/haptics";
-import { Group, Page } from "@/ui/page";
-import { Badge, Tick } from "@/ui/parts";
+import { Choice, Group, Page } from "@/ui/page";
+import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 
@@ -80,31 +80,5 @@ export default function ReportPage() {
         <Field label="Tell us more" placeholder="What happened?" value={text} onChangeText={setText} multiline maxLength={1000} textAlignVertical="top" style={{ height: 112, paddingTop: 14, paddingBottom: 14 }} />
       </View>
     </Page>
-  );
-}
-
-function Choice({ title, sub, on, onPress }: { title: string; sub?: string; on: boolean; onPress: () => void }) {
-  return (
-    <Press
-      label={sub ? `${title}, ${sub}` : title}
-      selected={on}
-      buzz={false}
-      onPress={() => {
-        haptic.pick();
-        onPress();
-      }}
-    >
-      <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m - 2 }}>
-        <View style={{ flex: 1 }}>
-          <T s="body">{title}</T>
-          {sub ? (
-            <T s="footnote" c={color.text2}>
-              {sub}
-            </T>
-          ) : null}
-        </View>
-        <Tick on={on} />
-      </View>
-    </Press>
   );
 }

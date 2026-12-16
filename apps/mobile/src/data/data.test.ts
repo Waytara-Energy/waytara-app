@@ -7,6 +7,7 @@ import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, nextTaken, phase
 import { inHours, leftOf, minuteText, NO_LIMITS, readLimit, stepMinute, todayLimit, usedOf } from "./limits";
 import { WORDING } from "./notices";
 import { readScan } from "./scan";
+import { readTap, TAP_OFF, tapJob, tapText } from "./tap";
 import { findVehicles } from "./vehicles";
 
 describe("amount", () => {
@@ -173,5 +174,24 @@ describe("notifications", () => {
       expect(n.title.length).toBeLessThanOrEqual(32);
       expect(n.body.length).toBeLessThanOrEqual(120);
     }
+  });
+});
+
+describe("tap to charge", () => {
+  const [office, , home] = CHARGERS;
+  it("pays for an amount, for units, or up to the most", () => {
+    expect(tapJob(TAP_OFF, office, 5000)).toMatchObject({ by: "wallet", paid: 200 });
+    expect(tapJob({ ...TAP_OFF, how: "units", units: 10 }, office, 5000)).toEqual({ by: "wallet", paid: 150, kwh: 10 });
+    expect(tapJob({ ...TAP_OFF, how: "full" }, office, 5000).paid).toBe(1000);
+    expect([tapJob({ ...TAP_OFF, how: "full" }, office, 240).paid, tapJob({ ...TAP_OFF, how: "full" }, office, 40).paid]).toEqual([240, 1000]);
+  });
+  it("takes free kWh first, and the wallet when they are used", () => {
+    expect(tapJob(TAP_OFF, home, 5000)).toEqual({ by: "free", paid: 0, kwh: 7.5 });
+    expect(tapJob({ ...TAP_OFF, how: "units", units: 5 }, home, 5000).kwh).toBe(5);
+    expect(tapJob(TAP_OFF, { ...home, free: { day: 10, dayUsed: 10, month: 100, monthUsed: 42 } }, 5000).by).toBe("wallet");
+  });
+  it("takes whole numbers in the range only", () => {
+    expect([readTap("amount", "9"), readTap("amount", "10"), readTap("amount", "10001"), readTap("units", "1.5"), readTap("units", ""), readTap("most", "500")]).toEqual([null, 10, null, null, null, 500]);
+    expect(tapText({ ...TAP_OFF, how: "full" })).toBe("Until full, at most ₹1,000");
   });
 });

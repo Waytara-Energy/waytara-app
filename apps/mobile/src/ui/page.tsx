@@ -4,7 +4,8 @@ import { useRouter } from "expo-router";
 import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Circle, Press } from "./buttons";
-import { Badge } from "./parts";
+import { haptic } from "./haptics";
+import { Badge, Tick } from "./parts";
 import { T } from "./text";
 import { color, margin, pad, space } from "./tokens";
 
@@ -102,5 +103,32 @@ export function Empty({ icon, title, text }: { icon: LucideIcon; title: string; 
         {text}
       </T>
     </View>
+  );
+}
+
+/** One of several, with a tick. */
+export function Choice({ title, sub, on, onPress }: { title: string; sub?: string; on: boolean; onPress: () => void }) {
+  return (
+    <Press
+      label={sub ? `${title}, ${sub}` : title}
+      selected={on}
+      buzz={false}
+      onPress={() => {
+        haptic.pick();
+        onPress();
+      }}
+    >
+      <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m - 2 }}>
+        <View style={{ flex: 1 }}>
+          <T s="body">{title}</T>
+          {sub ? (
+            <T s="footnote" c={color.text2}>
+              {sub}
+            </T>
+          ) : null}
+        </View>
+        <Tick on={on} />
+      </View>
+    </Press>
   );
 }

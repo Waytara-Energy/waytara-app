@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { BellRing, CalendarClock, CalendarX, CircleAlert, CreditCard, Landmark, LocateFixed, LocateOff, MapPinOff, PlugZap, Smartphone, Unplug, WifiOff, ZapOff } from "lucide-react-native";
+import { BellRing, CalendarClock, CalendarX, CircleAlert, CreditCard, Landmark, LocateFixed, LocateOff, MapPinOff, PlugZap, Smartphone, SmartphoneNfc, Unplug, WifiOff, ZapOff } from "lucide-react-native";
 import { useStore, type Step } from "@/data/store";
 import { Empty, Group, Page, Row } from "@/ui/page";
 
@@ -24,6 +24,10 @@ export default function Preview() {
   };
   return (
     <Page title="Design preview">
+      <Group title="Tap to charge">
+        <Row icon={SmartphoneNfc} title="Hold the phone to a charger" sub="WayTara Office, paid from the wallet" onPress={() => router.push("/c/office?via=tap")} />
+        <Row icon={SmartphoneNfc} title="Hold it to a charger with free kWh" sub="Green Park Residency" onPress={() => router.push("/c/home?via=tap")} />
+      </Group>
       <Group title="Charging">
         <Row icon={CircleAlert} title="The next charge does not start" sub="Pay, then see what happens" toggle={s.startFails} onToggle={s.setStartFails} />
         <Row icon={ZapOff} title="The power goes off" sub="Charging stops early" onPress={home(() => s.tryBreak("power"))} />

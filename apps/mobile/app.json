@@ -9,10 +9,19 @@
     "backgroundColor": "#000000",
     "ios": {
       "bundleIdentifier": "com.waytaraenergy.charge",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "associatedDomains": ["applinks:charge.waytaraenergy.com"]
     },
     "android": {
       "package": "com.waytaraenergy.charge",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [{ "scheme": "https", "host": "charge.waytaraenergy.com", "pathPrefix": "/c/" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-front.png",
         "backgroundColor": "#0A0F0C"
@@ -25,6 +34,12 @@
     "plugins": [
       "expo-router",
       "expo-font",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Face ID makes sure it is you when a tap on the charger starts a charge."
+        }
+      ],
       [
         "expo-camera",
         {
