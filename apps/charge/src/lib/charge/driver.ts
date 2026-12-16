@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
 import { chargersNow } from "@/lib/hub";
 import type { ChargerAvailability } from "@/lib/ev";
+import { registrations, type Registered } from "./registered";
+import { haversine } from "./route";
 import { sampleChargeView, sampleFind, sampleRpc, sampleScenario, sampleToken, tokenScenario } from "./sample";
 
 // The driver's side on the server (charge.waytaraenergy.com): their sign-in cookie (90 days, made after the phone OTP), the database's charge_*
@@ -391,14 +393,110 @@ export interface FoundCharger {
   /** in use: about how many minutes until the charge running there is done (its kWh asked for at the power now); unknown: null */
   free_in_min?: number | null;
   place?: SitePlace | null;
+  /** only for registered numbers: listed because this driver (or their family owner) is one */
+  private?: boolean;
+  /** what the driver's registration at this charger gives them */
+  registered?: Registered | null;
 }
 
-/** Public chargers nearest a point first (no point: by site name), matching a search. Signed out too. */
+/** A charger as charge_site_board gives it (the part used here). */
+interface BoardRow {
+  id: string;
+  label: string;
+  rated_kw: number | string | null;
+  public: boolean;
+  price_per_kwh: number | string | null;
+  discount_pct: number | string | null;
+  offer: string | null;
+  free_kwh_day: number | string | null;
+  running: unknown;
+  mine: { price_per_kwh: number | string | null } | null;
+}
+
+/** The chargers this driver is registered for, private ones included (nobody else gets to see those). */
+async function registeredChargers(token: string, lat: number | null, lng: number | null): Promise<FoundCharger[]> {
+  const db = driverDb();
+  const fam = await driverFamily(token);
+  if (!fam) return []; // signed out since
+  const phones = [fam.phone, ...(fam.member_of ? [fam.member_of.owner_phone] : [])];
+  const { data: rows, error } = await db
+    .from("charge_access")
+    .select("site_id, phone, charger_ids, billing, daily_kwh, monthly_kwh, after_limit, pass_id")
+    .in("phone", phones)
+    .eq("status", "active");
+  if (error) throw new Error(error.message);
+  if (!rows?.length) return [];
+  // a registration with an end date that has passed no longer counts
+  const { data: passes } = await db
+    .from("ev_guest_passes")
+    .select("id")
+    .in("id", rows.flatMap((r) => (r.pass_id ? [r.pass_id] : [])))
+    .lte("valid_to", new Date().toISOString());
+  const over = new Set((passes ?? []).map((p) => p.id));
+  const mine = registrations(rows.filter((r) => !r.pass_id || !over.has(r.pass_id)), fam.phone);
+  const siteIds = [...new Set([...mine.values()].map((r) => r.site_id))];
+  if (siteIds.length === 0) return [];
+  const [{ data: sites }, ...boards] = await Promise.all([
+    db.from("sites").select("id, name, latitude, longitude, address").in("id", siteIds).is("customer_hidden_at", null),
+    ...siteIds.map((s) => db.rpc("charge_site_board", { p_site: s, p_token: token })),
+  ]);
+  const siteOf = new Map((sites ?? []).map((s) => [s.id, s]));
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return boards.flatMap((b) => {
+    const board = b.data as unknown as { site_id: string; chargers: BoardRow[] } | null;
+    const s = board ? siteOf.get(board.site_id) : null;
+    if (!board || !s) return [];
+    const at = s.latitude !== null && s.longitude !== null ? { lat: Number(s.latitude), lng: Number(s.longitude) } : null;
+    const a = (s.address ?? {}) as { line1?: string | null; city?: string | null };
+    return board.chargers.flatMap((c): FoundCharger[] => {
+      const r = mine.get(c.id);
+      if (!r) return [];
+      const { site_id, ...registered } = r;
+      return [
+        {
+          id: c.id,
+          label: c.label,
+          site_id,
+          site_name: s.name,
+          latitude: at?.lat ?? null,
+          longitude: at?.lng ?? null,
+          address: [a.line1, a.city].filter(Boolean).join(", ") || null,
+          rated_kw: num(c.rated_kw),
+          price_per_kwh: num(c.price_per_kwh),
+          discount_pct: num(c.discount_pct),
+          offer: c.offer,
+          free_kwh_day: num(c.free_kwh_day),
+          price_now: num(c.mine?.price_per_kwh),
+          busy: !!c.running,
+          distance_km: at && lat !== null && lng !== null ? Math.round(haversine({ lat, lng }, at) / 10) / 100 : null,
+          private: !c.public,
+          registered,
+        },
+      ];
+    });
+  });
+}
+
+/** Public chargers nearest a point first (no point: by site name), matching a search (signed out too), and the ones a signed-in driver is registered for. */
 export async function findChargers(lat: number | null, lng: number | null, q: string | null, limit = 50): Promise<FoundCharger[] | null> {
   if (await sampleScenario()) return sampleFind(lat, lng, q, limit);
-  const { data, error } = await driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: limit });
+  const token = await driverToken();
+  const [{ data, error }, own] = await Promise.all([
+    driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: limit }),
+    token
+      ? registeredChargers(token, lat, lng).catch((e: unknown) => {
+          console.error("[charge] a driver's own chargers could not be read:", e instanceof Error ? e.message : e);
+          return [];
+        })
+      : [],
+  ]);
   if (error) return null;
-  const list = (data ?? []) as unknown as FoundCharger[];
+  const words = (q ?? "").trim().toLowerCase();
+  const ownIds = new Set(own.map((c) => c.id));
+  const list = [
+    ...own.filter((c) => !words || `${c.site_name} ${c.label} ${c.address ?? ""}`.toLowerCase().includes(words)),
+    ...((data ?? []) as unknown as FoundCharger[]).filter((c) => !ownIds.has(c.id)),
+  ].sort((a, b) => (a.distance_km ?? 1e9) - (b.distance_km ?? 1e9) || a.site_name.localeCompare(b.site_name) || a.label.localeCompare(b.label));
   const places = await sitePlaces(list.map((c) => c.site_id));
   return list.map((c) => ({ ...c, place: places[c.site_id] ?? null }));
 }

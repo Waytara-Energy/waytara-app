@@ -77,11 +77,11 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
   const [topPx, setTopPx] = React.useState(150);
   const [bottomPx, setBottomPx] = React.useState(360);
 
-  // chargers near the driver (all public ones, by name, until the position is known or refused)
+  // chargers near the driver: public ones, and those their number is registered for (so again after the sign-in)
   React.useEffect(() => {
     if (!me && !denied) return;
     void fetchFound(me).then((f) => setFound(f ?? []));
-  }, [me, denied]);
+  }, [me, denied, data?.phone]);
 
   React.useEffect(() => {
     if (!me) return;
@@ -106,7 +106,7 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
   }, [words, me]);
   const from = words && area?.q === words ? area : null;
 
-  // Every public charger: working ones before out-of-service ones, then nearest (to the place searched, else the driver; within ~500 m
+  // Every charger found: working ones before out-of-service ones, then nearest (to the place searched, else the driver; within ~500 m
   // counts as as near), then the fastest; no position at all: the fastest first.
   const shown = React.useMemo(() => {
     const away = (c: FoundCharger) =>
@@ -418,7 +418,7 @@ export function HomeScreen({ data, sample, sampleOpen }: { data: HomeData | null
               ) : (
                 <div className={slot}>
                   <p className="text-[22px] font-semibold leading-tight tracking-tight text-zinc-900 dark:text-zinc-100">No chargers yet</p>
-                  <p className="mt-1.5">No public chargers are listed yet. Scan the QR on a charger to start.</p>
+                  <p className="mt-1.5">No public charger is listed yet, and your number is not registered at a private one. Scan the QR on a charger to start.</p>
                 </div>
               )
             ) : (

@@ -1,21 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, PlugZap, Tag } from "lucide-react";
+import { ChevronRight, Lock, PlugZap, Tag } from "lucide-react";
 import { rupeeText } from "@waytara/charge/money";
 import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
+import { registeredNote, registeredTitle } from "@/lib/charge/registered";
 import { distanceText } from "@/lib/charge/route";
 import { cn } from "@/lib/utils";
 
-// A public charger in the home sheet and on the search page: name and site, distance, power, price (struck through when discounted) or Free,
+// A charger in the home sheet and on the search page: name and site, distance, power, price (struck through when discounted) or Free,
 // the offer, and whether it is free now.
 
 export const priceLine = (c: FoundCharger) =>
-  c.price_now !== null ? `${rupeeText(c.price_now)}/kWh` : c.free_kwh_day !== null ? `${c.free_kwh_day} kWh free a day` : "Registered numbers";
+  registeredTitle(c) ?? (c.price_now !== null ? `${rupeeText(c.price_now)}/kWh` : c.free_kwh_day !== null ? `${c.free_kwh_day} kWh free a day` : "Registered numbers");
 
 export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: string; active?: boolean; onOpen?: () => void }) {
-  const discounted = c.discount_pct !== null && c.discount_pct > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
+  const note = registeredNote(c);
+  const discounted = !registeredTitle(c) && c.discount_pct !== null && c.discount_pct > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
   return (
     <Link
       href={href}
@@ -34,6 +36,7 @@ export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: s
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-medium">
+          {c.private ? <Lock className="mr-1 inline size-3.5 -translate-y-px text-zinc-400" aria-label="Private" /> : null}
           {c.site_name} · {c.label}
         </span>
         <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
@@ -42,6 +45,7 @@ export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: s
           {discounted ? <s className="mr-1 text-zinc-400">{rupeeText(c.price_per_kwh!)}</s> : null}
           <span className={discounted ? "font-medium text-emerald-600 dark:text-emerald-400" : undefined}>{priceLine(c)}</span>
         </span>
+        {note ? <span className="mt-0.5 block truncate text-xs text-emerald-700 dark:text-emerald-400">{note}</span> : null}
         {c.offer ? (
           <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
             <Tag className="size-3" /> {c.offer}
@@ -65,7 +69,7 @@ export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: s
   );
 }
 
-/** Public chargers near a point (or all, by name), from /api/c/find. */
+/** Chargers near a point (or all, by name): public ones and the driver's own, from /api/c/find. */
 export async function fetchFound(me: { lat: number; lng: number } | null, q = ""): Promise<FoundCharger[] | null> {
   const p = new URLSearchParams();
   if (me) {

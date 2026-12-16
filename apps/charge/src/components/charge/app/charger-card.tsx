@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Heart, Navigation, Star, Zap } from "lucide-react";
+import { Heart, Lock, Navigation, Star, Zap } from "lucide-react";
 import { PlugType2 } from "./plug-icon";
 import { rupeeText } from "@waytara/charge/money";
 import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
+import { registeredNote, registeredTitle } from "@/lib/charge/registered";
 import { distanceText } from "@/lib/charge/route";
 import { cn } from "@/lib/utils";
 import { cashbackText } from "./place";
@@ -35,10 +36,11 @@ export const ChargerCard = React.forwardRef<
 >(function ChargerCard({ c, active, fav, onFav, onCharge, onSelect }, ref) {
   const state = cardState(c);
   const off = state === "off";
-  const discounted = c.discount_pct !== null && c.discount_pct > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
+  const own = registeredTitle(c);
+  const discounted = !own && c.discount_pct !== null && c.discount_pct > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
   // the discount, unless the site's offer already says it, then the offer, then free kWh unless the offer says it
   const saysPct = !!c.offer && new RegExp(`${c.discount_pct}\\s*%`).test(c.offer);
-  const offer = [discounted && !saysPct ? `${c.discount_pct} % off` : null, c.offer, cashbackText(c.place ?? null, c.id), c.free_kwh_day && !/kwh/i.test(c.offer ?? "") ? `${c.free_kwh_day} kWh free a day` : null]
+  const offer = [registeredNote(c), discounted && !saysPct ? `${c.discount_pct} % off` : null, c.offer, cashbackText(c.place ?? null, c.id), c.free_kwh_day && !/kwh/i.test(c.offer ?? "") ? `${c.free_kwh_day} kWh free a day` : null]
     .filter(Boolean)
     .join(" · ");
   const route = c.latitude !== null && c.longitude !== null ? `https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}` : null;
@@ -57,7 +59,15 @@ export const ChargerCard = React.forwardRef<
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-[22px] font-semibold leading-tight tracking-tight">{c.site_name}</p>
-          <p className="mt-1.5 truncate text-sm text-zinc-500 dark:text-zinc-400">{sub}</p>
+          <p className="mt-1.5 truncate text-sm text-zinc-500 dark:text-zinc-400">
+            {c.private ? (
+              <>
+                <Lock className="mr-1 inline size-3.5 -translate-y-px" />
+                Private •{" "}
+              </>
+            ) : null}
+            {sub}
+          </p>
         </div>
         {onFav ? (
           <button
@@ -103,7 +113,9 @@ export const ChargerCard = React.forwardRef<
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-7">
         <p className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-          {c.price_now !== null ? (
+          {own ? (
+            <span className="text-2xl font-semibold tracking-tight">{own}</span>
+          ) : c.price_now !== null ? (
             <>
               <span className="text-[34px] font-semibold leading-none tracking-tight tabular-nums">{rupeeText(c.price_now)}</span>
               {/* "/kWh" with the price before the discount over it, so a long price still leaves room for the button */}
