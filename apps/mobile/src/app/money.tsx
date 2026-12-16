@@ -2,9 +2,10 @@ import * as React from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { owedOf } from "@/data/autopay";
 import { rupees } from "@/data/money";
 import { PAY_NAME, useStore, type PayKey } from "@/data/store";
-import { PayingStep, PayStep } from "@/screens/pay";
+import { PayingStep, payingText, PayStep } from "@/screens/pay";
 import { Button } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
 import { Keypad } from "@/ui/keypad";
@@ -19,8 +20,9 @@ export default function Money() {
   const inset = useSafeAreaInsets();
   const out = useLocalSearchParams<{ way?: string }>().way === "out";
   const s = useStore();
-  const free = Math.round((s.balance - s.held) * 100) / 100;
-  const [text, setText] = React.useState(out ? String(free) : "500");
+  const free = Math.max(0, Math.round((s.balance - s.held) * 100) / 100);
+  const owed = owedOf(s.balance);
+  const [text, setText] = React.useState(out ? String(free) : String(Math.max(500, Math.ceil(owed))));
   const [fresh, setFresh] = React.useState(true);
   const [step, setStep] = React.useState<"amount" | "pay" | "paying">("amount");
   const [by, setBy] = React.useState<PayKey>("gpay");
@@ -62,7 +64,7 @@ export default function Money() {
               }}
             />
           ) : (
-            <PayingStep amount={n} by={by} onCancel={() => setStep("pay")} />
+            <PayingStep text={payingText(n, by)} onCancel={() => setStep("pay")} />
           )}
         </View>
       </View>
@@ -103,7 +105,7 @@ export default function Money() {
           ₹{text || "0"}
         </T>
         <T s="subhead" center c={color.text2}>
-          {out ? "Goes back to where you paid from, in a few working days" : `${rupees(s.balance)} in your wallet now`}
+          {out ? "Goes back to where you paid from, in a few working days" : owed ? `${rupees(owed)} of it pays what is due` : `${rupees(s.balance)} in your wallet now`}
         </T>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s, marginTop: space.xl }}>
           {(out ? [free] : [200, 500, 1000, 2000]).map((v) => (

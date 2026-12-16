@@ -16,5 +16,3 @@ export function sure(title: string, text: string, action: string, run: () => voi
       { text: action, style: "destructive", onPress: run },
     ]);
 }
-
-export const later = (what: string) => say("Next to design", `${what} is not designed yet.`);

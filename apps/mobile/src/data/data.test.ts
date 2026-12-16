@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { afterAdding, AUTO_OFF, owedOf, spendable, type AutoPay } from "./autopay";
+import { reportOk } from "./help";
 import { CHARGERS, findChargers, kwhFor, typeKey } from "./chargers";
 import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees } from "./money";
 import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, nextTaken, phaseOf, startsOf, whenText } from "./booking";
@@ -92,6 +94,24 @@ describe("booking", () => {
     expect(whenText(at(18, 30), at(17))).toBe("Today, 6:30 pm");
     expect(whenText(at(9, 0, 17), at(17))).toBe("Tomorrow, 9 am");
     expect([5 * MIN, 4 * MIN + 31_200, 900, -5].map(countText)).toEqual(["5:00", "4:32", "0:01", "0:00"]);
+  });
+});
+
+describe("AutoPay", () => {
+  const on: AutoPay = { status: "on", limit: 500, app: "gpay", since: 0 };
+  it("adds the limit to the wallet, never more", () => {
+    expect([spendable(240, 0, AUTO_OFF), spendable(240, 0, on), spendable(-185.5, 0, on), spendable(240, 700, on), spendable(-600, 0, on), spendable(-185, 0, { ...on, status: "refused" })]).toEqual([240, 740, 314.5, 40, 0, 0]);
+    expect([owedOf(240), owedOf(-185.5)]).toEqual([0, 185.5]);
+  });
+  it("works again only when nothing is due", () => {
+    const refused: AutoPay = { ...on, status: "refused" };
+    expect([afterAdding(refused, -5).status, afterAdding(refused, 0).status, afterAdding(AUTO_OFF, 100).status]).toEqual(["refused", "on", "off"]);
+  });
+});
+
+describe("help", () => {
+  it("needs a problem, and words for something else", () => {
+    expect([reportOk(null, "long enough text"), reportOk("start", ""), reportOk("other", "no"), reportOk("other", "The cable is too short")]).toEqual([false, true, false, true]);
   });
 });
 

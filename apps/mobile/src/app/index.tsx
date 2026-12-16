@@ -13,7 +13,7 @@ import { ChargersStep } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
 import { Detail } from "@/screens/detail";
 import { FindingStep } from "@/screens/finding";
-import { PayingStep, PayStep } from "@/screens/pay";
+import { PayingStep, payingText, PayStep } from "@/screens/pay";
 import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
 import { NoChargers, NoInternet, NoLocation } from "@/screens/trouble";
 import { VehicleStep } from "@/screens/vehicle";
@@ -212,10 +212,10 @@ export default function Home() {
     setStep(booking.c.free ? "allowance" : "amount");
   };
   const toCars = () => router.push("/vehicles");
-  /** the wallet first when it covers the amount */
+  /** the wallet first when it covers the amount, with AutoPay if that is on */
   const toPay = () => {
     setFailed(false);
-    if (s.balance >= paying) setBy("wallet");
+    if (s.spendable >= paying) setBy("wallet");
     else if (by === "wallet") setBy("gpay");
     setStep("pay");
   };
@@ -249,6 +249,7 @@ export default function Home() {
             phone={s.phone}
             setPhone={s.setPhone}
             onNext={() => setStep("code")}
+            onDoc={(doc) => router.push(`/terms?doc=${doc}`)}
             onBrowse={() => {
               setWant(null);
               setStep("finding");
@@ -313,14 +314,15 @@ export default function Home() {
           <PayStep
             amount={paying}
             balance={s.balance}
-            by={by === "wallet" && s.balance < paying ? "gpay" : by}
+            can={s.spendable}
+            by={by === "wallet" && s.spendable < paying ? "gpay" : by}
             setBy={setBy}
             failed={failed}
             note="What you do not use goes back to where you paid from."
             onBack={() => setStep("amount")}
             onPay={() => {
               setFailed(false);
-              if (by !== "wallet" || s.balance < paying) {
+              if (by !== "wallet" || s.spendable < paying) {
                 if (by === "wallet") setBy("gpay");
                 return setStep("paying");
               }
@@ -330,7 +332,7 @@ export default function Home() {
           />
         );
       case "paying":
-        return <PayingStep amount={paying} by={by} onCancel={() => setStep("pay")} />;
+        return <PayingStep text={payingText(paying, by)} onCancel={() => setStep("pay")} />;
       case "charging":
         return s.live ? <ChargingStep live={s.live} onStop={s.stop} /> : null;
       case "done":

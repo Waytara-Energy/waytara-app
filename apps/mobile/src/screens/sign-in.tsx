@@ -11,7 +11,7 @@ import { color, pad, radius, space } from "@/ui/tokens";
 
 export const phoneText = (d: string) => (d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d);
 
-export function PhoneStep({ phone, setPhone, onNext, onBrowse }: { phone: string; setPhone: (v: string) => void; onNext: () => void; onBrowse: () => void }) {
+export function PhoneStep({ phone, setPhone, onNext, onDoc, onBrowse }: { phone: string; setPhone: (v: string) => void; onNext: () => void; onDoc: (doc: "terms" | "privacy") => void; onBrowse: () => void }) {
   const ok = /^[6-9]\d{9}$/.test(phone);
   return (
     <View style={{ padding: pad, paddingBottom: space.m }}>
@@ -34,6 +34,17 @@ export function PhoneStep({ phone, setPhone, onNext, onBrowse }: { phone: string
         onSubmitEditing={() => ok && onNext()}
       />
       <Button title="Get the code" onPress={onNext} disabled={!ok} style={{ marginTop: space.m }} />
+      <T s="footnote" c={color.text2} center style={{ marginTop: space.m }}>
+        By signing in you agree to the{" "}
+        <T s="footnote" c={color.greenText} accessibilityRole="link" onPress={() => onDoc("terms")}>
+          terms of use
+        </T>{" "}
+        and the{" "}
+        <T s="footnote" c={color.greenText} accessibilityRole="link" onPress={() => onDoc("privacy")}>
+          privacy notice
+        </T>
+        .
+      </T>
       <View style={{ height: space.xs }} />
       <Link title="Look at chargers first" onPress={onBrowse} />
     </View>

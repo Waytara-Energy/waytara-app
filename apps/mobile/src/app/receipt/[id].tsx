@@ -1,10 +1,10 @@
 import { Platform, Share, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ReceiptText, Share as ShareIcon } from "lucide-react-native";
 import { gstIn, minutesFor, minutesText, rupees } from "@/data/money";
 import { PAY_NAME, timeText, useStore, type Charge } from "@/data/store";
 import { carName } from "@/data/vehicles";
-import { Button } from "@/ui/buttons";
+import { Button, Link } from "@/ui/buttons";
 import { Logo } from "@/ui/header";
 import { Empty, Page } from "@/ui/page";
 import { say } from "@/ui/say";
@@ -14,6 +14,7 @@ import { color, pad, radius, space } from "@/ui/tokens";
 const asText = (x: Charge) => `WayTara Charge receipt ${x.id}\n${x.c.site}, ${x.c.label}\n${timeText(x.end)}\n${x.kwh.toFixed(2)} kWh, ${x.by === "free" ? "free" : rupees(x.cost)}`;
 
 export default function Receipt() {
+  const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const x = useStore().charges.find((c) => c.id === id);
   if (!x)
@@ -61,6 +62,7 @@ export default function Receipt() {
           Receipt {x.id} · charge.waytaraenergy.com
         </T>
       </View>
+      <Link title="Something wrong? Report a problem" onPress={() => router.push(`/report?charge=${x.id}`)} />
     </Page>
   );
 }

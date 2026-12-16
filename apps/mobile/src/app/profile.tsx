@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Bell, CalendarCheck, CalendarClock, CalendarX, Car, CreditCard, FileText, Gauge, Headset, LogOut, MapPinOff, ReceiptText, LocateOff, Trash2, Users, Wallet, WifiOff } from "lucide-react-native";
+import { Bell, CalendarCheck, CalendarClock, CalendarX, Car, CreditCard, FileText, Gauge, Headset, Landmark, LogOut, MapPinOff, ReceiptText, LocateOff, Trash2, Users, Wallet, WifiOff } from "lucide-react-native";
+import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
 import { rupees } from "@/data/money";
@@ -9,7 +10,7 @@ import { useStore, type Step } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
 import { Press } from "@/ui/buttons";
 import { Group, Page, Row } from "@/ui/page";
-import { later, say, sure } from "@/ui/say";
+import { say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 
@@ -58,8 +59,8 @@ export default function Profile() {
         <Row icon={Bell} title="Notifications" sub="Charge finished, charger free, refunds" toggle={s.notify} onToggle={s.setNotify} />
       </Group>
       <Group>
-        <Row icon={Headset} title="Help" onPress={() => later("Help")} />
-        <Row icon={FileText} title="Terms and privacy" onPress={() => later("Terms and privacy")} />
+        <Row icon={Headset} title="Help" sub="Report a problem, call us, answers" onPress={() => router.push("/help")} />
+        <Row icon={FileText} title="Terms and privacy" onPress={() => router.push("/terms")} />
       </Group>
       <Group>
         <Row
@@ -74,12 +75,13 @@ export default function Profile() {
           icon={Trash2}
           title="Delete account"
           tint={color.red}
-          onPress={() =>
+          onPress={() => {
+            if (owedOf(s.balance)) return say(`${rupees(owedOf(s.balance))} is still due`, "Add it to your wallet first. Then you can delete your account.");
             sure("Delete your account?", `Your name, number, vehicle and favourites are removed for good. ${s.balance > 0 ? `The ${rupees(s.balance)} in your wallet goes back to you first. ` : ""}Invoices are kept for as long as the tax rules ask.`, "Delete", () => {
               s.signOut();
               router.back();
-            })
-          }
+            });
+          }}
         />
       </Group>
 
@@ -103,6 +105,24 @@ export default function Profile() {
               router.back();
             }}
           />
+          {(
+            [
+              ["due", "AutoPay: an amount is due", "Your bank pays it tomorrow"],
+              ["paid", "AutoPay: your bank paid", "The wallet is back at zero"],
+              ["refused", "AutoPay: your bank did not pay", "Money has to be added first"],
+            ] as const
+          ).map(([how, title, sub]) => (
+            <Row
+              key={how}
+              icon={Landmark}
+              title={title}
+              sub={sub}
+              onPress={() => {
+                s.tryAuto(how);
+                router.push("/wallet");
+              }}
+            />
+          ))}
           <Row icon={LocateOff} title="Location is off" onPress={() => show("nolocation")} />
           <Row icon={WifiOff} title="No internet" onPress={() => show("nointernet")} />
           <Row icon={MapPinOff} title="No chargers near you" onPress={() => show("empty")} />

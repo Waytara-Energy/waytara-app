@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View } from "react-native";
-import { Car, ChevronRight, PlugZap, type LucideIcon } from "lucide-react-native";
+import { Car, Check, ChevronRight, PlugZap, type LucideIcon } from "lucide-react-native";
 import { carName, type Vehicle } from "@/data/vehicles";
 import { Press } from "./buttons";
 import { haptic } from "./haptics";
@@ -66,6 +66,11 @@ export function Badge({ icon: Icon, at = 40, bg = color.fill, ink = color.text }
       <Icon size={Math.round(at * 0.46)} strokeWidth={1.75} color={ink} />
     </View>
   );
+}
+
+/** Chosen or not, at the end of a row. */
+export function Tick({ on }: { on: boolean }) {
+  return <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: on ? color.green : "transparent", borderWidth: on ? 0 : 1.5, borderColor: "rgba(255,255,255,0.4)" }}>{on ? <Check size={16} strokeWidth={3} color={color.text} /> : null}</View>;
 }
 
 /** How much of a limit is used. */

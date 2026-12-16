@@ -1,6 +1,8 @@
 import * as React from "react";
+import { afterAdding, AUTO_OFF, spendable, type AutoPay } from "./autopay";
 import { canStart, clockText, holdEnd, kwhUntil, MIN, nextTaken, sampleTaken, upcoming, type Booking, type Span } from "./booking";
 import { CHARGERS, type Charger } from "./chargers";
+import type { Report } from "./help";
 import { leftOf, NO_LIMITS, usedOf, type Limits, type Used } from "./limits";
 import { billedKwh, billOf } from "./money";
 import { carName, type Vehicle } from "./vehicles";
@@ -39,7 +41,7 @@ export interface Live {
 }
 export interface Entry {
   id: string;
-  kind: "add" | "charge" | "out";
+  kind: "add" | "charge" | "out" | "auto";
   text: string;
   at: number;
   amount: number;
@@ -89,7 +91,8 @@ function useStoreValue() {
   const [favs, setFavs] = React.useState<string[]>([]);
   const [tell, setTell] = React.useState<string[]>([]);
   const [notify, setNotify] = React.useState(true);
-  const [payLater, setPayLater] = React.useState(false);
+  const [auto, setAuto] = React.useState<AutoPay>(AUTO_OFF);
+  const [reports, setReports] = React.useState<Report[]>([]);
   const [balance, setBalance] = React.useState(240);
   const [first] = React.useState(() => ({
     charges: [past("7F3A21", 0, 2, 18, 12.4, "gpay", 300), past("5C90E4", 2, 5, 21, 8, "free", 0), past("41B7D2", 1, 11, 9, 18.5, "wallet", 400), past("2E66A8", 0, 34, 17, 20, "phonepe", 300)],
@@ -189,8 +192,16 @@ function useStoreValue() {
   }, [live, finish]);
 
   const move = (kind: "add" | "out", amount: number, text: string) => {
+    if (kind === "add") setAuto((a) => afterAdding(a, balance + amount));
     setBalance((b) => Math.round((b + (kind === "add" ? amount : -amount)) * 100) / 100);
     setEntries((x) => [{ id: String(Date.now()), kind, text, at: Date.now(), amount: kind === "add" ? amount : -amount }, ...x]);
+  };
+  /** Design only: shows AutoPay with an amount due, after the bank paid it, or after the bank refused. */
+  const tryAuto = (how: "due" | "paid" | "refused") => {
+    const owed = balance < 0 ? -balance : 185;
+    setAuto((a) => ({ ...(a.status === "off" ? { ...a, since: Date.now() } : a), status: how === "refused" ? "refused" : "on" }));
+    setBalance(how === "paid" ? 0 : -owed);
+    if (how === "paid") setEntries((x) => [{ id: String(Date.now()), kind: "auto", text: "From your bank", at: Date.now(), amount: owed }, ...x]);
   };
   /** set aside in the wallet for the charge that is running */
   const held = live?.by === "wallet" ? live.paid : 0;
@@ -205,7 +216,7 @@ function useStoreValue() {
     setAsk({ step: "phone" });
   };
 
-  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notify, setNotify, payLater, setPayLater, balance, held, entries, move, charges, live, last, start, stop: () => live && finish(live), rate, ask, setAsk, payFails, setPayFails, signOut };
+  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), tell, tellMe: flip(setTell), notify, setNotify, auto, setAuto, tryAuto, reports, setReports, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live), rate, ask, setAsk, payFails, setPayFails, signOut };
 }
 
 const Store = React.createContext<ReturnType<typeof useStoreValue> | null>(null);
