@@ -5,7 +5,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import * as ml from "maplibre-gl";
 import { ring, type Here } from "@/data/here";
 import { color } from "@/ui/tokens";
-import { mapStyle } from "./style";
+import { keepTrying } from "./retry";
+import { MAP_DATA, mapStyle } from "./style";
 import { WORKER_CODE } from "./worker-code";
 
 // The map behind every screen. It runs in a web view for now, so the design can be opened in Expo Go; the store version gets the native map
@@ -30,6 +31,7 @@ export default function ChargeMap({ pins, selected, me, focus, padTop, padBottom
     tap.current = onPin;
   }, [onPin]);
 
+  const [waiting, setWaiting] = React.useState(false);
   React.useEffect(() => {
     if (!box.current) return;
     ml.setWorkerUrl(URL.createObjectURL(new Blob([WORKER_CODE], { type: "text/javascript" })));
@@ -45,9 +47,13 @@ export default function ChargeMap({ pins, selected, me, focus, padTop, padBottom
     close();
     m.once("styledata", close);
     m.once("load", close);
+    // (they open by themselves when the map's data arrives late)
+    m.on("sourcedata", (e) => void (e.sourceDataType === "metadata" && requestAnimationFrame(close)));
     map.current = m;
+    const stop = keepTrying(m, "t", MAP_DATA, setWaiting);
     const kept = marks.current;
     return () => {
+      stop();
       kept.clear();
       m.remove();
       map.current = null;
@@ -121,6 +127,9 @@ export default function ChargeMap({ pins, selected, me, focus, padTop, padBottom
     <div style={{ position: "fixed", inset: 0, background: "#0a0f0c" }}>
       <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.maplibregl-ctrl-top-left{top:${padTop - 6}px;left:6px;opacity:.55}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
       <div ref={box} style={{ width: "100%", height: "100%" }} />
+      <div role="status" style={{ position: "absolute", top: padTop + 8, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+        {waiting ? <span style={{ padding: "8px 14px", borderRadius: 99, background: "rgba(16,24,20,.92)", border: "1px solid rgba(255,255,255,.12)", color: "#e8f0ec", font: "500 13px -apple-system, system-ui, sans-serif" }}>No internet for the map. Trying again…</span> : null}
+      </div>
     </div>
   );
 }

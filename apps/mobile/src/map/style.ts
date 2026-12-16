@@ -17,11 +17,13 @@ const road = (id: string, minzoom: number, c: string, w: never, classes: string[
   paint: { "line-color": c, "line-width": w },
 });
 
+export const MAP_DATA = "https://tiles.openfreemap.org/planet";
+
 export const mapStyle: StyleSpecification = {
   version: 8,
   name: "WayTara Charge",
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: { t: { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: CREDIT } },
+  sources: { t: { type: "vector", url: MAP_DATA, attribution: CREDIT } },
   layers: [
     { id: "land", type: "background", paint: { "background-color": C.land } },
     { ...src("cover", "landcover"), type: "fill", filter: isClass("wood", "grass", "wetland"), paint: { "fill-color": C.green } },
