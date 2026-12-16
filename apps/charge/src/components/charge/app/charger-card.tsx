@@ -8,6 +8,7 @@ import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
 import { distanceText } from "@/lib/charge/route";
 import { cn } from "@/lib/utils";
+import { cashbackText } from "./place";
 
 // A charger in the home carousel, kept minimal: the site with a heart (favourite), the charger and its area; power, distance (directions)
 // and its state now; ratings and offers only when there are some; the price with "Charge here".
@@ -23,6 +24,7 @@ const areaOf = (address: string | null) => address?.split(",").map((x) => x.trim
 
 /** The state now; in use with an estimate: when it should be free. */
 function stateText(c: FoundCharger, state: CardState): string {
+  if (state !== "off" && c.place && !c.place.open_now) return "Closed now";
   if (state === "busy" && c.free_in_min) return c.free_in_min >= 60 ? `Free in ${Math.floor(c.free_in_min / 60)} h ${c.free_in_min % 60 ? `${c.free_in_min % 60} m` : ""}`.trim() : `Free in ${c.free_in_min} min`;
   return STATE[state];
 }
@@ -36,7 +38,7 @@ export const ChargerCard = React.forwardRef<
   const discounted = c.discount_pct !== null && c.discount_pct > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
   // the discount, unless the site's offer already says it, then the offer, then free kWh unless the offer says it
   const saysPct = !!c.offer && new RegExp(`${c.discount_pct}\\s*%`).test(c.offer);
-  const offer = [discounted && !saysPct ? `${c.discount_pct} % off` : null, c.offer, c.free_kwh_day && !/kwh/i.test(c.offer ?? "") ? `${c.free_kwh_day} kWh free a day` : null]
+  const offer = [discounted && !saysPct ? `${c.discount_pct} % off` : null, c.offer, cashbackText(c.place ?? null, c.id), c.free_kwh_day && !/kwh/i.test(c.offer ?? "") ? `${c.free_kwh_day} kWh free a day` : null]
     .filter(Boolean)
     .join(" · ");
   const route = c.latitude !== null && c.longitude !== null ? `https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}` : null;

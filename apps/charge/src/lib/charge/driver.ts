@@ -117,6 +117,28 @@ export interface FamilyMember {
   days: { day: string; kwh: number }[];
 }
 
+/** What a site says about itself (charge_site_info): facilities, hours, the seller's GST, and its chargers' cashback. */
+export interface SitePlace {
+  facilities: string[];
+  note: string | null;
+  /** HH:MM; both null = open all day */
+  open_from: string | null;
+  open_to: string | null;
+  open_now: boolean;
+  seller_name: string | null;
+  /** the price includes this much GST (null: none) */
+  gst_pct: number | null;
+  /** by charger */
+  cashback: Record<string, { pct: number; max: number | null }> | null;
+}
+
+/** The places of some sites, by site id. Extra information only: empty when it cannot be read. */
+export async function sitePlaces(sites: string[]): Promise<Record<string, SitePlace>> {
+  if (sites.length === 0) return {};
+  const { data, error } = await driverDb().rpc("charge_site_cards", { p_sites: [...new Set(sites)] });
+  return error || !data ? {} : (data as unknown as Record<string, SitePlace>);
+}
+
 export interface ChargeView {
   driver: { id: string; phone: string; name: string | null; after_limit: "stop" | "wallet" };
   charger: {
@@ -175,6 +197,8 @@ export interface ChargeView {
     wallet: Wallet | null;
     price_per_kwh: number | null;
   } | null;
+  /** facilities, hours, GST and cashback of the site */
+  place?: SitePlace | null;
   availability: ChargerAvailability;
   kw: number | null;
   /** kWh so far of the driver's running charge */
@@ -190,9 +214,9 @@ export async function chargeView(token: string, equipment: string): Promise<{ ok
     return { ok: false, ...m, status: m.signedOut ? 401 : error?.code === "P0002" ? 404 : 502 };
   }
   const v = data as unknown as Omit<ChargeView, "availability" | "kw" | "kwh_now">;
-  const now = await chargersNow([equipment], v.open ? equipment : null);
+  const [now, places] = await Promise.all([chargersNow([equipment], v.open ? equipment : null), sitePlaces([v.charger.site_id])]);
   const a = now.get(equipment) ?? { availability: "offline" as const, kw: null };
-  return { ok: true, view: { ...v, availability: a.availability, kw: a.kw, kwh_now: v.open?.kwh ?? null } };
+  return { ok: true, view: { ...v, place: places[v.charger.site_id] ?? null, availability: a.availability, kw: a.kw, kwh_now: v.open?.kwh ?? null } };
 }
 
 export interface ChargeHistory {
@@ -220,6 +244,12 @@ export interface ChargeHistory {
     settled_at: string | null;
     /** a family charge, or one from someone else's wallet: whose account it was on */
     on_account_of: string | null;
+    /** the GST inside what it cost, the seller, and cashback from the site */
+    gst_pct?: number | null;
+    gst_amount?: number | null;
+    gstin?: string | null;
+    seller_name?: string | null;
+    cashback_amount?: number | null;
   }[];
   payments: {
     id: string;
@@ -241,7 +271,9 @@ export interface ChargeHistory {
     paid_at: string | null;
     kwh_delivered: number | null;
     amount_used: number | null;
+    /** what was not used, and the cashback */
     refund_amount: number | null;
+    cashback_amount?: number | null;
     refund_status: string | null;
     refund_arn: string | null;
     refund_id: string | null;
@@ -290,7 +322,7 @@ export async function driverAccount(token: string): Promise<ChargeAccount | null
 
 export interface WalletEntry {
   id: string;
-  kind: "topup" | "charge" | "withdraw" | "adjust";
+  kind: "topup" | "charge" | "withdraw" | "adjust" | "cashback";
   amount: number;
   is_test: boolean;
   note: string | null;
@@ -358,13 +390,17 @@ export interface FoundCharger {
   rating?: { avg: number; count: number } | null;
   /** in use: about how many minutes until the charge running there is done (its kWh asked for at the power now); unknown: null */
   free_in_min?: number | null;
+  place?: SitePlace | null;
 }
 
 /** Public chargers nearest a point first (no point: by site name), matching a search. Signed out too. */
 export async function findChargers(lat: number | null, lng: number | null, q: string | null, limit = 50): Promise<FoundCharger[] | null> {
   if (await sampleScenario()) return sampleFind(lat, lng, q, limit);
   const { data, error } = await driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: limit });
-  return error ? null : ((data ?? []) as unknown as FoundCharger[]);
+  if (error) return null;
+  const list = (data ?? []) as unknown as FoundCharger[];
+  const places = await sitePlaces(list.map((c) => c.site_id));
+  return list.map((c) => ({ ...c, place: places[c.site_id] ?? null }));
 }
 
 /** The driver's settings, their own limits (a budget on charges from their wallet) with what is used, pay as you go and the wallet. */

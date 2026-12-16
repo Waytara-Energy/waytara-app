@@ -43,6 +43,10 @@ export function chargeCost(c: HistCharge, payments: HistPayment[]): number | nul
   return b.kind === "paid" || (b.kind === "wallet" && !c.on_account_of) ? b.amount : null;
 }
 
+/** The GST inside what the driver paid ("₹19.77 (18%)"), and who sold it ("Phoenix Mall · GSTIN 33…"); null when there is nothing to say. */
+export const gstText = (c: HistCharge, money: (n: number) => string) => (c.gst_amount && c.gst_pct ? `${money(c.gst_amount)} (${c.gst_pct}%)` : null);
+export const sellerText = (c: HistCharge) => (c.seller_name ? [c.seller_name, c.gstin ? `GSTIN ${c.gstin}` : null].filter(Boolean).join(" · ") : null);
+
 /** The bill in a few words; `money` formats rupees (the screens use ₹, the PDF "Rs."). */
 export function billText(b: Bill, c: HistCharge, money: (n: number) => string): string {
   switch (b.kind) {

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Clock3, Gift, Navigation, PlugZap, Tag } from "lucide-react";
+import { ArrowLeft, Clock3, Coins, Gift, MapPin, Navigation, PlugZap, Tag } from "lucide-react";
 import { kwhText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
 import { kwText } from "@/lib/charge/board-types";
@@ -12,6 +12,7 @@ import { distanceText, durationText, googleMapsUrl, type Route } from "@/lib/cha
 import { chargeCost } from "./history-model";
 import { priceLine } from "./found-row";
 import { Card, Pill } from "./kit";
+import { cashbackText, Facilities, OpenLine } from "./place";
 import { MapView, useMyPosition } from "./map-view";
 
 export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger; past: ChargeHistory["charges"]; payments: ChargeHistory["payments"]; signedIn: boolean }) {
@@ -30,6 +31,9 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
 
+  const place = c.place ?? null;
+  const cashback = cashbackText(place, c.id);
+  const gst = place?.gst_pct && c.price_now !== null ? `incl. ${place.gst_pct}% GST` : null;
   const discounted = (c.discount_pct ?? 0) > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
 
   return (
@@ -74,15 +78,20 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
               {discounted ? <s className="mr-1.5 text-sm font-normal text-zinc-400">{rupeeText(c.price_per_kwh!)}</s> : null}
               {priceLine(c)}
             </p>
-            <p className="text-[11px] text-zinc-500">{discounted ? `${c.discount_pct}% off` : "Price"}</p>
+            <p className="text-[11px] text-zinc-500">{[discounted ? `${c.discount_pct}% off` : "Price", gst].filter(Boolean).join(" · ")}</p>
           </Card>
         </div>
 
-        {c.offer || (c.free_kwh_day ?? 0) > 0 ? (
+        {c.offer || cashback || (c.free_kwh_day ?? 0) > 0 ? (
           <Card className="mt-2 space-y-2">
             {c.offer ? (
               <p className="flex items-center gap-2 text-sm">
                 <Tag className="size-4 text-emerald-500" /> {c.offer}
+              </p>
+            ) : null}
+            {cashback ? (
+              <p className="flex items-center gap-2 text-sm">
+                <Coins className="size-4 text-emerald-500" /> {cashback}
               </p>
             ) : null}
             {(c.free_kwh_day ?? 0) > 0 ? (
@@ -90,6 +99,18 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
                 <Gift className="size-4 text-emerald-500" /> {kwhText(c.free_kwh_day)} free every day for signed-in drivers
               </p>
             ) : null}
+          </Card>
+        ) : null}
+
+        {place ? (
+          <Card className="mt-2 space-y-3">
+            <OpenLine place={place} />
+            {place.note ? (
+              <p className="flex items-start gap-2 text-sm">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-zinc-400" /> {place.note}
+              </p>
+            ) : null}
+            <Facilities place={place} />
           </Card>
         ) : null}
 

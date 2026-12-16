@@ -7,7 +7,7 @@ import type { ChargeHistory } from "@/lib/charge/driver";
 import { TopBar } from "./kit";
 import { Rows, paymentRows } from "./history-screen";
 import { phoneText } from "@/lib/charge/phone";
-import { chargeBill, dateTimeText, paymentOf, SOURCE_TEXT, type HistCharge } from "./history-model";
+import { chargeBill, dateTimeText, gstText, paymentOf, sellerText, SOURCE_TEXT, type HistCharge } from "./history-model";
 
 // One charge in full: kWh, charger and site, when and how long, how it was paid for and what it cost, the payment record (references,
 // refund and where it is), and the PDF of all of it.
@@ -37,6 +37,9 @@ export function ChargeDetail({ c, h, qr }: { c: HistCharge; h: ChargeHistory; qr
     ["Time", c.ended_at ? durationText(Date.parse(c.ended_at) - Date.parse(c.started_at)) : null],
     ["How", SOURCE_TEXT[c.source] ?? c.source],
     ["Price", c.wallet_price != null ? `${rupeeText(c.wallet_price)}/kWh` : null],
+    ["GST in it", gstText(c, rupeeText)],
+    ["Cashback", c.cashback_amount ? `${rupeeText(c.cashback_amount)}${c.source === "wallet" ? " to the wallet" : ""}` : null],
+    ["Sold by", sellerText(c)],
     ["Account", c.on_account_of ? phoneText(c.on_account_of) : null],
     ["Why it stopped", c.stop_reason ? (STOP[c.stop_reason] ?? c.stop_reason) : null],
     ["Phone", phoneText(h.phone)],

@@ -333,7 +333,9 @@ function EntryRow({ e }: { e: WalletEntry }) {
         ? `${e.charger ?? "Charge"}${e.by_phone ? ` · ${phoneText(e.by_phone)}` : ""}`
         : e.kind === "withdraw"
           ? `Taken out${e.withdraw_status === "pending" ? " · on its way" : e.withdraw_status === "failed" ? " · failed" : ""}`
-          : (e.note ?? "Adjustment");
+          : e.kind === "cashback"
+            ? `Cashback${e.site ? ` from ${e.site}` : ""}`
+            : (e.note ?? "Adjustment");
   const sub = e.kind === "charge" && e.kwh_charged !== null ? `${kwhText(e.kwh_charged)}${e.price_per_kwh ? ` at ${rupeeText(e.price_per_kwh)}/kWh` : ""} · ${date}` : `${e.payment_method ? `${e.payment_method.toUpperCase()} · ` : ""}${date}`;
   const icon = e.kind === "charge" ? <Zap className="size-4" /> : e.amount >= 0 ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />;
   const body = (

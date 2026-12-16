@@ -14,6 +14,7 @@ import { call, rememberSite } from "./api";
 import { AmountEntry, Keypad, amountTotals, type Amount } from "./amount-entry";
 import { chargeCost } from "./history-model";
 import { SwipeButton } from "./swipe-button";
+import { cashbackText } from "./place";
 import { UpiSheet } from "./upi-sheet";
 import { LiveSession } from "./live-session";
 import { Banner, Card, LimitBar, Screen, Spinner, TopBar } from "./kit";
@@ -285,7 +286,7 @@ export function ChargeScreen({
       <div className="min-w-0 flex-1">
         <p className="truncate text-[17px] font-semibold">{label}</p>
         <p className="truncate text-xs text-zinc-500">
-          {[v.charger.site_name, ratedKw !== null ? kwText(ratedKw) : null, price !== null && (canPay || walletUsable || v.unused_payment) ? `${rupeeText(price)}/kWh` : null].filter(Boolean).join(" · ")}
+          {[v.charger.site_name, ratedKw !== null ? kwText(ratedKw) : null, price !== null && (canPay || walletUsable || v.unused_payment) ? `${rupeeText(price)}/kWh${v.place?.gst_pct ? " incl. GST" : ""}` : null].filter(Boolean).join(" · ")}
         </p>
       </div>
       {v.test_mode ? <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300">Test</span> : null}
@@ -435,6 +436,7 @@ export function ChargeScreen({
         ) : mode === "pay" && price !== null ? (
           <div>
             <AmountEntry price={price} value={amount} onChange={setAmount} maxKwh={!canPay && walletKwh !== null ? walletKwh : undefined} />
+            {cashbackText(v.place ?? null, equipment) ? <p className="mt-3 text-center text-xs font-medium text-emerald-700 dark:text-emerald-400">{cashbackText(v.place ?? null, equipment)}</p> : null}
             {v.wallet && walletUsable ? (
               <Link href="/wallet" className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                 <Wallet className="size-3.5" /> {rupeeText(v.wallet.available)} in your wallet · up to {kwhText(walletKwh)}

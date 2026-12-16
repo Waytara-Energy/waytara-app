@@ -34,10 +34,13 @@ export interface HomeData {
 // out-of-service chargers go last
 const RANK = { free: 0, busy: 0, off: 1 } as const;
 const glass = "inline-flex size-10 items-center justify-center rounded-full bg-white/20 text-white ring-1 ring-white/30 backdrop-blur transition active:scale-95";
+const has = (c: FoundCharger, ...ids: string[]) => ids.some((i) => c.place?.facilities.includes(i));
 const FILTERS = [
   { id: "free", text: "Available now", test: (c: FoundCharger) => cardState(c) === "free" },
   { id: "fast", text: "Fast DC", test: (c: FoundCharger) => c.rated_kw !== null && c.rated_kw >= 25 },
-  { id: "offers", text: "Offers", test: (c: FoundCharger) => !!c.offer || (c.discount_pct ?? 0) > 0 || (c.free_kwh_day ?? 0) > 0 },
+  { id: "offers", text: "Offers", test: (c: FoundCharger) => !!c.offer || (c.discount_pct ?? 0) > 0 || (c.free_kwh_day ?? 0) > 0 || !!c.place?.cashback?.[c.id] },
+  { id: "food", text: "Cafe or food", test: (c: FoundCharger) => has(c, "cafe", "food") },
+  { id: "restroom", text: "Rest room", test: (c: FoundCharger) => has(c, "restroom") },
   { id: "rated", text: "4★ and up", test: (c: FoundCharger) => (c.rating?.avg ?? 0) >= 4 },
 ] as const;
 type FilterId = (typeof FILTERS)[number]["id"] | "favs";
