@@ -136,6 +136,7 @@ export function paymentRows(p: HistPayment): [string, string | null][] {
     ["Bought", `${kwhText(p.kwh_bought)} at ${rupeeText(p.price_per_kwh)}/kWh`],
     [p.kind === "topup" ? "Used" : "Charged", p.kwh_delivered !== null && p.amount_used !== null ? `${kwhText(p.kwh_delivered)} = ${rupeeText(p.amount_used)}` : null],
     ["Refund", p.refund_amount !== null && p.refund_amount > 0 ? `${rupeeText(p.refund_amount)}${p.refund_at ? ` on ${dateTimeText(p.refund_at)}` : ""}` : null],
+    ["Cashback in it", p.cashback_amount ? rupeeText(p.cashback_amount) : null],
     ["Refund state", p.refund_amount !== null && p.refund_amount > 0 ? paymentState(p) : null],
     ["Refund ref.", p.refund_arn ?? p.refund_id],
     ["Reached your bank", p.refund_done_at ? dateTimeText(p.refund_done_at) : null],

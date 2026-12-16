@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import type { ChargerAvailability } from "@/lib/ev";
 import type { BoardCharger, SiteBoard } from "./board-types";
-import type { ChargeAccount, ChargeHistory, ChargeUse, ChargeView, FamilyList, FamilyMember, FamilyUse, FoundCharger, Profile, Wallet, WalletHistory } from "./driver";
+import type { ChargeAccount, ChargeHistory, ChargeUse, ChargeView, FamilyList, FamilyMember, FamilyUse, FoundCharger, Profile, SitePlace, Wallet, WalletHistory } from "./driver";
 import { isScenario, SAMPLE_COOKIE, type Scenario } from "./sample-scenarios";
 
 // The server side of the sample data (see sample-scenarios.ts). While it is on, the driver's sign-in is swapped for a sample token; every
@@ -112,6 +112,13 @@ const CHARGERS: SampleCharger[] = [
   { id: id(302), label: "Bay 2", site: "mall", lat: CENTRE.lat + 0.0184, lng: CENTRE.lng + 0.0123, kw: 22, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "offline" },
   { id: id(401), label: "Bay 1", site: "cafe", lat: CENTRE.lat - 0.0043, lng: CENTRE.lng - 0.0152, kw: 7.4, public: true, price: 15, free: 1, discount: null, offer: "Free 1 kWh with any coffee", address: "4 Besant Avenue, Adyar", availability: "free" },
 ];
+
+const PLACES: Record<SiteKey, SitePlace> = {
+  home: { facilities: ["cctv", "security"], note: "Block C basement, next to the lift", open_from: null, open_to: null, open_now: true, seller_name: null, gst_pct: null, cashback: null },
+  hub: { facilities: ["restroom", "cafe", "drinking_water", "rest_area", "wifi", "air", "wheelchair"], note: "Behind the showroom, enter from the service road", open_from: null, open_to: null, open_now: true, seller_name: "WayTara Hub", gst_pct: 18, cashback: { [id(201)]: { pct: 5, max: 25 } } },
+  mall: { facilities: ["restroom", "food", "shop", "parking", "atm", "play_area"], note: null, open_from: "10:00", open_to: "22:00", open_now: true, seller_name: "Phoenix Mall", gst_pct: 18, cashback: null },
+  cafe: { facilities: ["cafe", "restroom", "wifi"], note: null, open_from: "08:00", open_to: "21:00", open_now: true, seller_name: null, gst_pct: null, cashback: null },
+};
 
 const charger = (equipment: string) => CHARGERS.find((c) => c.id === equipment) ?? null;
 const priceNow = (c: SampleCharger) => (c.discount ? r2(c.price * (1 - c.discount / 100)) : c.price);
@@ -393,7 +400,7 @@ function persona(s: Scenario): Persona {
           charge({ equipment: id(201), minutesAgo: 300, minutes: 24, kwh: 11.2, source: "wallet", wallet_price: 16.2, amount_held: 243, kwh_held: 15, amount_used: 181.44, settled_at: ago(270), stop_reason: "Local" }),
           charge({ equipment: id(401), minutesAgo: 60 * 24 + 200, minutes: 55, kwh: 6.8, source: "wallet", wallet_price: 15, amount_held: 150, kwh_held: 10, amount_used: 102, settled_at: ago(60 * 24 + 140) }),
           charge({ equipment: id(202), minutesAgo: 60 * 24 * 3 + 100, minutes: 15, kwh: 2, source: "free" }),
-          charge({ equipment: id(301), minutesAgo: 60 * 24 * 4 + 400, minutes: 48, kwh: 8.1, source: "paid", payment_id: id(7003), amount_used: 129.6, stop_reason: "Remote" }),
+          charge({ equipment: id(301), minutesAgo: 60 * 24 * 4 + 400, minutes: 48, kwh: 8.1, source: "paid", payment_id: id(7003), amount_used: 129.6, stop_reason: "Remote", gst_pct: 18, gst_amount: 19.77, gstin: "33ABCDE1234F1Z5", seller_name: "Phoenix Mall" }),
           charge({ equipment: id(201), minutesAgo: 60 * 24 * 8 + 60, minutes: 30, kwh: 14.6, source: "wallet", wallet_price: 16.2, amount_held: 324, kwh_held: 20, amount_used: 236.52, settled_at: ago(60 * 24 * 8 + 28) }),
         ],
         payments: [
@@ -621,7 +628,7 @@ export async function sampleChargeView(token: string, equipment: string) {
   const c = charger(equipment);
   if (!c) return { ok: false as const, message: "This charger was not found.", signedOut: false, status: 404 };
   const { p, st, live } = await world(s);
-  return { ok: true as const, view: view(p, st, live, c) };
+  return { ok: true as const, view: { ...view(p, st, live, c), place: PLACES[c.site] } };
 }
 
 export async function sampleBoard(site: string, token: string | null): Promise<SiteBoard | null> {
@@ -705,6 +712,7 @@ export function sampleFind(lat: number | null, lng: number | null, q: string | n
       power: SITES[c.site].power,
       rating: SITES[c.site].rating,
       free_in_min: c.availability === "in_use" ? 25 : undefined,
+      place: PLACES[c.site],
       distance_km: lat !== null && lng !== null ? r2(km(lat, lng, c.lat, c.lng)) : null,
     }))
     .sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0) || a.site_name.localeCompare(b.site_name))

@@ -5,7 +5,7 @@ import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@
 import { durationText } from "@/lib/ev";
 import type { ChargeHistory } from "./driver";
 import { phoneText } from "./phone";
-import { billText, chargeBill, dateTimeText, methodText, paymentOf, paymentState, SOURCE_TEXT, type HistCharge } from "@/components/charge/app/history-model";
+import { billText, chargeBill, dateTimeText, gstText, methodText, paymentOf, paymentState, sellerText, SOURCE_TEXT, type HistCharge } from "@/components/charge/app/history-model";
 
 // One charge as a PDF, in the receipt's green (phase 8) (the "Download PDF" on a charge): the charge, what it cost and the payment record with its references and refund.
 // "Rs." and not the rupee sign: the PDF's base Helvetica font has no glyph for it.
@@ -94,6 +94,10 @@ export async function chargePdf(c: HistCharge, h: ChargeHistory): Promise<Buffer
               ["Started", dateTimeText(c.started_at)],
               ["Ended", c.ended_at ? dateTimeText(c.ended_at) : "Still charging"],
               ["Paid for by", SOURCE_TEXT[c.source] ?? c.source],
+              ["Sold by", sellerText(c)],
+              ["Before GST", c.gst_amount && c.amount_used !== null ? rs(c.amount_used - c.gst_amount) : null],
+              ["GST", gstText(c, rs)],
+              ["Cashback", c.cashback_amount ? rs(c.cashback_amount) : null],
               ["Stop reason", c.stop_reason],
               ["Charge ID", c.id],
             ]}

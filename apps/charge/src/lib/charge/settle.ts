@@ -3,8 +3,8 @@ import { CashfreeError, createRefund, splitAfterPayment, subscriptionCharge, ven
 import { driverDb } from "./driver";
 import { settlePaidCharge } from "@waytara/charge/money";
 
-// After a paid charge ends (or never starts within 10 minutes): the site's share goes to its vendor account (Easy Split after payment) and the
-// rest goes back to the driver at once (a refund to the same UPI / card / bank). Each step is recorded as it happens, so a failed one is tried
+// After a paid charge ends (or never starts within 10 minutes): the site's share (what was used, less WayTara's fee, Cashfree's charge and the site's
+// cashback) goes to its vendor account (Easy Split after payment) and the rest, with the cashback, goes back to the driver at once (a refund to the same UPI / card / bank). Each step is recorded as it happens, so a failed one is tried
 // again the next minute (up to 20 times) and a done one is never repeated. Run by /api/cron/settle-charge-payments.
 //
 // Wallet charges are settled in the database (charge_wallet_settle: the kWh charged up to the kWh held, times the price, rounded down to the
@@ -18,6 +18,9 @@ interface Due {
   price_per_kwh: number;
   kwh_bought: number;
   fee_pct: number;
+  gateway_pct?: number | null;
+  cashback_pct?: number | null;
+  cashback_max?: number | null;
   vendor_id: string;
   split_status: "none" | "done" | "failed" | "skipped";
   is_test: boolean;
@@ -30,6 +33,7 @@ interface Due {
 }
 
 const REFUND_SPEED = process.env.CHARGE_REFUND_SPEED === "INSTANT" ? "INSTANT" : "STANDARD";
+const num = (v: number | null | undefined) => (v === null || v === undefined ? null : Number(v));
 const errText = (e: unknown) => (e instanceof CashfreeError ? `${e.status}: ${e.message}` : e instanceof Error ? e.message : "failed").slice(0, 300);
 
 export async function settleDuePayments(): Promise<{ due: number; done: number; failed: number }> {
@@ -69,6 +73,8 @@ async function settleOne(p: Due): Promise<boolean> {
       p_refund_arn: null,
       p_refund_error: null,
       p_done: false,
+      p_gateway_amount: null,
+      p_cashback_amount: null,
       ...x,
     });
 
@@ -78,13 +84,13 @@ async function settleOne(p: Due): Promise<boolean> {
     return false;
   }
 
-  const s = settlePaidCharge({ amount: Number(p.amount), pricePerKwh: Number(p.price_per_kwh), kwhDelivered: Number(p.kwh), feePct: Number(p.fee_pct) });
+  const s = settlePaidCharge({ amount: Number(p.amount), pricePerKwh: Number(p.price_per_kwh), kwhDelivered: Number(p.kwh), feePct: Number(p.fee_pct), gatewayPct: Number(p.gateway_pct ?? 0), cashbackPct: num(p.cashback_pct), cashbackMax: num(p.cashback_max) });
   const endReason = p.session_id ? (p.stop_reason ?? "ended") : "not_started";
-  const refundNote = p.session_id ? "Unused part of the charge" : "Charge did not start";
+  const refundNote = p.session_id ? (s.cashbackAmount > 0 ? "Unused part of the charge and cashback" : "Unused part of the charge") : "Charge did not start";
 
   // a test-mode charge: the figures are recorded, no money moves
   if (p.is_test) {
-    await save({ p_kwh: s.kwh, p_used: s.used, p_site_amount: s.siteAmount, p_fee_amount: s.feeAmount, p_end_reason: endReason, p_split_status: "skipped", p_refund_amount: s.refund, p_refund_status: s.refund > 0 ? "TEST" : null, p_done: true });
+    await save({ p_kwh: s.kwh, p_used: s.used, p_site_amount: s.siteAmount, p_fee_amount: s.feeAmount, p_gateway_amount: s.gatewayAmount, p_cashback_amount: s.cashbackAmount, p_end_reason: endReason, p_split_status: "skipped", p_refund_amount: s.refund, p_refund_status: s.refund > 0 ? "TEST" : null, p_done: true });
     return true;
   }
 
@@ -128,6 +134,8 @@ async function settleOne(p: Due): Promise<boolean> {
     p_used: s.used,
     p_site_amount: s.siteAmount,
     p_fee_amount: s.feeAmount,
+    p_gateway_amount: s.gatewayAmount,
+    p_cashback_amount: s.cashbackAmount,
     p_end_reason: endReason,
     p_split_status: splitStatus,
     p_split_error: splitError,

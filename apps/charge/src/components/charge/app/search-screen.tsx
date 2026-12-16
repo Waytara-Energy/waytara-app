@@ -25,7 +25,7 @@ export function filterFound(list: FoundCharger[], on: Set<Filter>): FoundCharger
       (!on.has("available") || !c.busy) &&
       (!on.has("free") || (c.free_kwh_day ?? 0) > 0) &&
       (!on.has("fast") || (c.rated_kw ?? 0) >= 22) &&
-      (!on.has("offers") || !!c.offer || (c.discount_pct ?? 0) > 0),
+      (!on.has("offers") || !!c.offer || (c.discount_pct ?? 0) > 0 || !!c.place?.cashback?.[c.id]),
   );
 }
 
