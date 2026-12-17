@@ -1,12 +1,15 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { ChevronRight, Lock, PlugZap, Tag } from "lucide-react";
 import { rupeeText } from "@waytara/charge/money";
+import { backText } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
 import { registeredNote, registeredTitle } from "@/lib/charge/registered";
 import { distanceText } from "@/lib/charge/route";
+import { offText } from "@/lib/ev";
 import { cn } from "@/lib/utils";
 
 // A charger in the home sheet and on the search page: name and site, distance, power, price (struck through when discounted) or Free,
@@ -17,6 +20,7 @@ export const priceLine = (c: FoundCharger) =>
 
 export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: string; active?: boolean; onOpen?: () => void }) {
   const note = registeredNote(c);
+  const [now] = React.useState(() => Date.now());
   const discounted = !registeredTitle(c) && c.discount_pct !== null && c.discount_pct > 0 && c.price_per_kwh !== null && c.price_now !== null && c.price_now < c.price_per_kwh;
   return (
     <Link
@@ -45,6 +49,9 @@ export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: s
           {discounted ? <s className="mr-1 text-zinc-400">{rupeeText(c.price_per_kwh!)}</s> : null}
           <span className={discounted ? "font-medium text-emerald-600 dark:text-emerald-400" : undefined}>{priceLine(c)}</span>
         </span>
+        {c.status?.down || c.status?.update ? (
+          <span className="mt-0.5 line-clamp-2 text-xs text-amber-700 dark:text-amber-400">{[c.status.down ? backText(c.status.back, now) : null, c.status.update].filter(Boolean).join(" · ")}</span>
+        ) : null}
         {note ? <span className="mt-0.5 block truncate text-xs text-emerald-700 dark:text-emerald-400">{note}</span> : null}
         {c.offer ? (
           <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -62,7 +69,7 @@ export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: s
               : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
         )}
       >
-        {c.availability === "offline" ? "Out of service" : c.busy || c.availability === "in_use" ? "In use" : "Available"}
+        {c.availability === "offline" ? offText(c.status) : c.busy || c.availability === "in_use" ? "In use" : "Available"}
       </span>
       <ChevronRight className="size-4 shrink-0 text-zinc-300 dark:text-zinc-600" />
     </Link>

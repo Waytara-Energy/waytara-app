@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
-import type { ChargerAvailability } from "@/lib/ev";
+import { DOWN_TEXT } from "@waytara/charge/status";
+import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
 import type { BoardCharger, SiteBoard } from "./board-types";
 import type { ChargeAccount, ChargeHistory, ChargeUse, ChargeView, FamilyList, FamilyMember, FamilyUse, FoundCharger, Profile, SitePlace, Wallet, WalletHistory } from "./driver";
 import type { Registered } from "./registered";
@@ -100,6 +101,7 @@ interface SampleCharger {
   offer: string | null;
   address: string;
   availability: ChargerAvailability;
+  status?: OwnerStatus;
   /** someone else charging there */
   other?: { startedMin: number; kwh: number; target: number | null; kw: number };
 }
@@ -107,10 +109,10 @@ interface SampleCharger {
 const CHARGERS: SampleCharger[] = [
   { id: id(101), label: "Bay A", site: "home", lat: CENTRE.lat + 0.0062, lng: CENTRE.lng - 0.0041, kw: 7.4, public: false, price: 12, free: null, discount: null, offer: null, address: "Block C basement, Green Park Residency", availability: "free" },
   { id: id(102), label: "Bay B", site: "home", lat: CENTRE.lat + 0.0063, lng: CENTRE.lng - 0.0039, kw: 7.4, public: false, price: 12, free: null, discount: null, offer: null, address: "Block C basement, Green Park Residency", availability: "plugged" },
-  { id: id(201), label: "DC Fast 1", site: "hub", lat: CENTRE.lat - 0.0121, lng: CENTRE.lng + 0.0093, kw: 30, public: true, price: 18, free: null, discount: 10, offer: "10 % off before 10 am", address: "12 Rajiv Gandhi Salai, Thoraipakkam", availability: "free" },
+  { id: id(201), label: "DC Fast 1", site: "hub", lat: CENTRE.lat - 0.0121, lng: CENTRE.lng + 0.0093, kw: 30, public: true, price: 18, free: null, discount: 10, offer: "10 % off before 10 am", address: "12 Rajiv Gandhi Salai, Thoraipakkam", availability: "free", status: { down: null, back: null, update: "Enter from the service road, gate 2" } },
   { id: id(202), label: "AC 2", site: "hub", lat: CENTRE.lat - 0.0123, lng: CENTRE.lng + 0.0095, kw: 7.4, public: true, price: 14, free: 2, discount: null, offer: null, address: "12 Rajiv Gandhi Salai, Thoraipakkam", availability: "free" },
   { id: id(301), label: "Bay 1", site: "mall", lat: CENTRE.lat + 0.0182, lng: CENTRE.lng + 0.0121, kw: 11, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "in_use", other: { startedMin: 38, kwh: 6.1, target: 15, kw: 10.4 } },
-  { id: id(302), label: "Bay 2", site: "mall", lat: CENTRE.lat + 0.0184, lng: CENTRE.lng + 0.0123, kw: 22, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "offline" },
+  { id: id(302), label: "Bay 2", site: "mall", lat: CENTRE.lat + 0.0184, lng: CENTRE.lng + 0.0123, kw: 22, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "offline", status: { down: "maintenance", back: iso(Date.now() + 2 * DAY), update: "The new cable comes this week" } },
   { id: id(401), label: "Bay 1", site: "cafe", lat: CENTRE.lat - 0.0043, lng: CENTRE.lng - 0.0152, kw: 7.4, public: true, price: 15, free: 1, discount: null, offer: "Free 1 kWh with any coffee", address: "4 Besant Avenue, Adyar", availability: "free" },
 ];
 
@@ -619,6 +621,7 @@ function view(p: Persona, st: State, live: Run | null, c: SampleCharger): Charge
         }
       : null,
     availability: run ? "yours" : c.availability,
+    status: c.status ?? null,
     kw: run ? run.kw : (c.other?.kw ?? null),
     kwh_now: run ? run.kwh : null,
   };
@@ -651,6 +654,7 @@ export async function sampleBoard(site: string, token: string | null): Promise<S
       price: c.price,
       freeKwhDay: c.free,
       availability: mine ? "yours" : c.availability,
+      status: c.status ?? null,
       running: mine
         ? { startedAt: iso(w!.live!.t), targetKwh: w!.live!.k, kwh: mine.kwh, kw: mine.kw, mine: true, minutesLeft: Math.max(1, Math.round(((w!.live!.k - mine.kwh) / (mine.kw * SPEED)) * 60)) }
         : other
@@ -720,6 +724,7 @@ export async function sampleFind(lat: number | null, lng: number | null, q: stri
       registered: reg(c),
       busy: c.availability === "in_use",
       availability: c.availability,
+      status: c.status ?? null,
       power: SITES[c.site].power,
       rating: SITES[c.site].rating,
       free_in_min: c.availability === "in_use" ? 25 : undefined,
@@ -769,6 +774,7 @@ export async function sampleRpc(fn: string, args: Record<string, unknown>): Prom
       const c = charger(String(args.p_equipment));
       if (!c) return { data: null, error: { code: "P0002", message: "This charger was not found." } };
       if (live) return { data: null, error: { code: "55000", message: "You already have a charge running." } };
+      if (c.status?.down) return { data: null, error: { code: "55000", message: `This charger is ${DOWN_TEXT[c.status.down].toLowerCase()}.` } };
       if (c.availability === "offline") return { data: null, error: { code: "55000", message: "This charger is offline right now." } };
       if (c.availability === "in_use") return { data: null, error: { code: "55000", message: "Someone else is charging here." } };
       const src = String(args.p_source) as Run["s"];

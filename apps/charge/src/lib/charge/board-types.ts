@@ -1,4 +1,4 @@
-import type { ChargerAvailability } from "@/lib/ev";
+import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
 
 // The driver app's charger board, shared by the server (lib/charge/board.ts) and the screens.
 
@@ -12,6 +12,8 @@ export interface BoardCharger {
   price: number | null;
   freeKwhDay: number | null;
   availability: ChargerAvailability;
+  /** what its owner says: out of service, a short update */
+  status?: OwnerStatus | null;
   /** a charge running there: only what the time left needs, and whether it is this driver's */
   running: { startedAt: string; targetKwh: number | null; kwh: number; kw: number | null; mine: boolean; minutesLeft: number | null } | null;
   /** signed in: what this driver may use here (registered allowance, free kWh, paying) and their price */

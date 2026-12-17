@@ -54,6 +54,7 @@ export async function siteBoard(siteId: string, token: string | null): Promise<S
       price: num(c.price_per_kwh),
       freeKwhDay: num(c.free_kwh_day),
       availability: l?.availability ?? "offline",
+      status: l?.status ?? null,
       running: r
         ? {
             startedAt: r.started_at,

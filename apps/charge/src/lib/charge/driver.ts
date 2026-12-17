@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
 import { chargersNow } from "@/lib/hub";
-import type { ChargerAvailability } from "@/lib/ev";
+import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
 import { registrations, type Registered } from "./registered";
 import { haversine } from "./route";
 import { sampleChargeView, sampleFind, sampleRpc, sampleScenario, sampleToken, tokenScenario } from "./sample";
@@ -202,6 +202,8 @@ export interface ChargeView {
   /** facilities, hours, GST and cashback of the site */
   place?: SitePlace | null;
   availability: ChargerAvailability;
+  /** what its owner says: out of service, a short update */
+  status?: OwnerStatus | null;
   kw: number | null;
   /** kWh so far of the driver's running charge */
   kwh_now: number | null;
@@ -215,10 +217,10 @@ export async function chargeView(token: string, equipment: string): Promise<{ ok
     const m = dbMessage(error, "This charger could not be read right now.");
     return { ok: false, ...m, status: m.signedOut ? 401 : error?.code === "P0002" ? 404 : 502 };
   }
-  const v = data as unknown as Omit<ChargeView, "availability" | "kw" | "kwh_now">;
+  const v = data as unknown as Omit<ChargeView, "availability" | "status" | "kw" | "kwh_now">;
   const [now, places] = await Promise.all([chargersNow([equipment], v.open ? equipment : null), sitePlaces([v.charger.site_id])]);
-  const a = now.get(equipment) ?? { availability: "offline" as const, kw: null };
-  return { ok: true, view: { ...v, place: places[v.charger.site_id] ?? null, availability: a.availability, kw: a.kw, kwh_now: v.open?.kwh ?? null } };
+  const a = now.get(equipment) ?? { availability: "offline" as const, kw: null, status: null };
+  return { ok: true, view: { ...v, place: places[v.charger.site_id] ?? null, availability: a.availability, status: a.status, kw: a.kw, kwh_now: v.open?.kwh ?? null } };
 }
 
 export interface ChargeHistory {
@@ -386,6 +388,8 @@ export interface FoundCharger {
   distance_km: number | null;
   /** the charger's state now (added by /api/c/find for the nearest ones): free, a car plugged in, in use, yours, out of service */
   availability?: ChargerAvailability;
+  /** what its owner says: out of service, a short update (added with the state) */
+  status?: OwnerStatus | null;
   /** the site's power set-up (sites.power_package, added by /api/c/find), e.g. solar_battery_inverter_ev or ev_charger_only */
   power?: string | null;
   /** drivers' ratings of the site; none yet: null (ratings are not collected yet, only sample data has them) */
