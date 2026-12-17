@@ -39,6 +39,7 @@ export async function siteBoard(siteId: string, token: string | null): Promise<S
   const live = await chargersNow(
     b.chargers.map((c) => c.id),
     mineOpen,
+    token,
   );
   const now = Date.now();
   const chargers: BoardCharger[] = b.chargers.map((c) => {

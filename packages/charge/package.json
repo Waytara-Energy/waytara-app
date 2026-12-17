@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./booking": "./src/booking.ts",
+    "./feedback": "./src/feedback.ts",
     "./money": "./src/money.ts",
     "./place": "./src/place.ts",
     "./status": "./src/status.ts",

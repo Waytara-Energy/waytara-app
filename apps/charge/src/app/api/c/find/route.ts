@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { findChargers } from "@/lib/charge/driver";
+import { driverToken, findChargers } from "@/lib/charge/driver";
 import { chargersNow } from "@/lib/hub";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
 
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
   // the state of the nearest ones (available, in use, out of service) for the map and the cards
   const ask = list.slice(0, 60).filter((c) => !c.availability);
   if (ask.length) {
-    const now = await chargersNow(ask.map((c) => c.id), null).catch(() => null);
+    const now = await chargersNow(ask.map((c) => c.id), null, (await driverToken()) ?? null).catch(() => null);
     for (const c of ask) {
       c.availability = now?.get(c.id)?.availability;
       c.status = now?.get(c.id)?.status ?? null;

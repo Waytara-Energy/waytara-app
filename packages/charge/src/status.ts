@@ -6,19 +6,25 @@ export const DOWN_TEXT: Record<Down, string> = { maintenance: "Under maintenance
 export const UPDATE_MAX = 80;
 
 const ZONE = "Asia/Kolkata";
-const dayOf = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: ZONE });
-const clock = (t: number) => new Date(t).toLocaleTimeString("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit" }).replace(":00", "").toLowerCase();
+/** the day in India of a moment: "2026-12-19" */
+export const dayOf = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: ZONE });
+/** "6 pm", "10:30 am" */
+export const clockText = (t: number) => new Date(t).toLocaleTimeString("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit" }).replace(":00", "").toLowerCase();
+
+/** "today, 6 pm", "tomorrow, 10 am", "on Sat 19 Dec, 10:30 am" */
+export function whenWords(t: number, now: number): string {
+  const day = dayOf(t);
+  if (day === dayOf(now)) return `today, ${clockText(t)}`;
+  if (day === dayOf(now + 86_400_000)) return `tomorrow, ${clockText(t)}`;
+  const d = new Date(t);
+  const part = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", { timeZone: ZONE, ...o });
+  return `on ${part({ weekday: "short" })} ${part({ day: "numeric" })} ${part({ month: "short" })}, ${clockText(t)}`;
+}
 
 /** "Back today, 6 pm", "Back tomorrow, 10 am", "Back on Sat 19 Dec, 10:30 am"; null when no time is set or it has passed (it is then no promise any more). */
 export function backText(until: string | null | undefined, now: number): string | null {
   const t = until ? Date.parse(until) : NaN;
-  if (!Number.isFinite(t) || t <= now) return null;
-  const day = dayOf(t);
-  if (day === dayOf(now)) return `Back today, ${clock(t)}`;
-  if (day === dayOf(now + 86_400_000)) return `Back tomorrow, ${clock(t)}`;
-  const d = new Date(t);
-  const part = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", { timeZone: ZONE, ...o });
-  return `Back on ${part({ weekday: "short" })} ${part({ day: "numeric" })} ${part({ month: "short" })}, ${clock(t)}`;
+  return Number.isFinite(t) && t > now ? `Back ${whenWords(t, now)}` : null;
 }
 
 /** The return time has passed and the charger is still out of service: its owner should look. */

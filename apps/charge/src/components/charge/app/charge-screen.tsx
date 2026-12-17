@@ -3,9 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CircleSlash, Clock3, Gift, Megaphone, PlugZap, Users, Wallet, Wrench, Zap } from "lucide-react";
+import { CalendarClock, Check, CircleSlash, Clock3, Gift, Megaphone, PlugZap, Users, Wallet, Wrench, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { downLine, kwhText, offText } from "@/lib/ev";
+import { downLine, kwhText, offText, whenLine } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
 import { backText } from "@waytara/charge/status";
 import type { ChargeHistory, ChargeView } from "@/lib/charge/driver";
@@ -369,7 +369,13 @@ export function ChargeScreen({
     <Screen>
       <TopBar back={backTo} />
       {header}
-      <PlugLine availability={v.availability} down={downLine(v.status, now)} />
+      <PlugLine availability={v.availability} down={downLine(v.status, now) ?? (v.availability === "offline" ? whenLine(v.status, now) : null)} />
+      {v.availability !== "offline" && whenLine(v.status, now) ? (
+        <p className="mt-2 flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-300">
+          <CalendarClock className="mt-0.5 size-4 shrink-0 text-amber-500" /> {whenLine(v.status, now)}
+          {v.status?.taken && !v.status.taken.mine ? ". Your charge ends then." : null}
+        </p>
+      ) : null}
       {v.status?.update ? (
         <p className="mt-2 flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-300">
           <Megaphone className="mt-0.5 size-4 shrink-0 text-amber-500" /> {v.status.update}
@@ -509,7 +515,7 @@ export function ChargeScreen({
             ready={!button.disabled && busy === null && paying === null && !busyOther && v.availability !== "offline"}
             busy={busy === "start" || busy === "pay"}
             onDone={button.run}
-            text={busyOther ? "Someone is charging here" : v.availability === "offline" ? (v.status?.down ? offText(v.status) : "The charger is offline") : !plugged ? "Plug in your car" : button.text}
+            text={busyOther ? "Someone is charging here" : v.availability === "offline" ? (whenLine(v.status, now) ?? (v.status?.down ? offText(v.status) : "The charger is offline")) : !plugged ? "Plug in your car" : button.text}
           />
         </div>
       ) : null}

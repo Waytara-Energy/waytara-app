@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ChargerDetail } from "@/components/charge/app/charger-detail";
-import { driverHistory, driverToken, findChargers } from "@/lib/charge/driver";
+import { driverHistory, driverToken, findChargers, siteReviews } from "@/lib/charge/driver";
 import { chargersNow, isUuid } from "@/lib/hub";
 
 // A charger (public, or private and the driver is registered for it; else not found): where it is with the road from the driver, its price, offers and free kWh, the driver's own past charges
@@ -17,10 +17,10 @@ export default async function ChargerPage({ params }: { params: Promise<{ id: st
   const c = all?.find((x) => x.id === id);
   if (!c) notFound();
   if (!c.availability) {
-    const now = (await chargersNow([id], null).catch(() => null))?.get(id);
+    const now = (await chargersNow([id], null, token).catch(() => null))?.get(id);
     c.availability = now?.availability;
     c.status = now?.status ?? null;
   }
   const mine = (h?.charges ?? []).filter((x) => x.equipment_id === id).slice(0, 5);
-  return <ChargerDetail c={c} past={mine} payments={h?.payments ?? []} signedIn={!!token} />;
+  return <ChargerDetail c={c} reviews={await siteReviews(c.site_id)} past={mine} payments={h?.payments ?? []} signedIn={!!token} />;
 }

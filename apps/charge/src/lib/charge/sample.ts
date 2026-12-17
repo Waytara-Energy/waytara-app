@@ -1,5 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
+import type { PublicReview } from "@waytara/charge/feedback";
+import { readCode, type ChargerInfo } from "@waytara/charge/place";
 import { DOWN_TEXT } from "@waytara/charge/status";
 import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
 import type { BoardCharger, SiteBoard } from "./board-types";
@@ -110,7 +112,7 @@ const CHARGERS: SampleCharger[] = [
   { id: id(101), label: "Bay A", site: "home", lat: CENTRE.lat + 0.0062, lng: CENTRE.lng - 0.0041, kw: 7.4, public: false, price: 12, free: null, discount: null, offer: null, address: "Block C basement, Green Park Residency", availability: "free" },
   { id: id(102), label: "Bay B", site: "home", lat: CENTRE.lat + 0.0063, lng: CENTRE.lng - 0.0039, kw: 7.4, public: false, price: 12, free: null, discount: null, offer: null, address: "Block C basement, Green Park Residency", availability: "plugged" },
   { id: id(201), label: "DC Fast 1", site: "hub", lat: CENTRE.lat - 0.0121, lng: CENTRE.lng + 0.0093, kw: 30, public: true, price: 18, free: null, discount: 10, offer: "10 % off before 10 am", address: "12 Rajiv Gandhi Salai, Thoraipakkam", availability: "free", status: { down: null, back: null, update: "Enter from the service road, gate 2" } },
-  { id: id(202), label: "AC 2", site: "hub", lat: CENTRE.lat - 0.0123, lng: CENTRE.lng + 0.0095, kw: 7.4, public: true, price: 14, free: 2, discount: null, offer: null, address: "12 Rajiv Gandhi Salai, Thoraipakkam", availability: "free" },
+  { id: id(202), label: "AC 2", site: "hub", lat: CENTRE.lat - 0.0123, lng: CENTRE.lng + 0.0095, kw: 7.4, public: true, price: 14, free: 2, discount: null, offer: null, address: "12 Rajiv Gandhi Salai, Thoraipakkam", availability: "free", status: { down: null, back: null, update: null, taken: { from: iso(Math.ceil((Date.now() + 40 * 60_000) / 1_800_000) * 1_800_000), to: iso(Math.ceil((Date.now() + 40 * 60_000) / 1_800_000) * 1_800_000 + 3_600_000), block: false, mine: false } } },
   { id: id(301), label: "Bay 1", site: "mall", lat: CENTRE.lat + 0.0182, lng: CENTRE.lng + 0.0121, kw: 11, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "in_use", other: { startedMin: 38, kwh: 6.1, target: 15, kw: 10.4 } },
   { id: id(302), label: "Bay 2", site: "mall", lat: CENTRE.lat + 0.0184, lng: CENTRE.lng + 0.0123, kw: 22, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "offline", status: { down: "maintenance", back: iso(Date.now() + 2 * DAY), update: "The new cable comes this week" } },
   { id: id(401), label: "Bay 1", site: "cafe", lat: CENTRE.lat - 0.0043, lng: CENTRE.lng - 0.0152, kw: 7.4, public: true, price: 15, free: 1, discount: null, offer: "Free 1 kWh with any coffee", address: "4 Besant Avenue, Adyar", availability: "free" },
@@ -119,11 +121,13 @@ const CHARGERS: SampleCharger[] = [
 const PLACES: Record<SiteKey, SitePlace> = {
   home: { facilities: ["cctv", "security"], note: "Block C basement, next to the lift", open_from: null, open_to: null, open_now: true, seller_name: null, gst_pct: null, cashback: null },
   hub: { facilities: ["restroom", "cafe", "drinking_water", "rest_area", "wifi", "air", "wheelchair"], note: "Behind the showroom, enter from the service road", open_from: null, open_to: null, open_now: true, seller_name: "WayTara Hub", gst_pct: 18, cashback: { [id(201)]: { pct: 5, max: 25 } } },
-  mall: { facilities: ["restroom", "food", "shop", "parking", "atm", "play_area"], note: null, open_from: "10:00", open_to: "22:00", open_now: true, seller_name: "Phoenix Mall", gst_pct: 18, cashback: null },
+  mall: { facilities: ["restroom", "food", "shop", "parking", "atm", "play_area"], note: null, open_from: "10:00", open_to: "22:00", weekend: "hours", weekend_from: "09:00", weekend_to: "23:00", open_now: true, seller_name: "Phoenix Mall", gst_pct: 18, cashback: null },
   cafe: { facilities: ["cafe", "restroom", "wifi"], note: null, open_from: "08:00", open_to: "21:00", open_now: true, seller_name: null, gst_pct: null, cashback: null },
 };
 
 const charger = (equipment: string) => CHARGERS.find((c) => c.id === equipment) ?? null;
+/** 22 kW and more is DC on a stand; the number is made from the id */
+const infoOf = (c: SampleCharger): ChargerInfo => (c.kw >= 22 ? { code: `4${c.id.slice(-5)}`, plug: "ccs2", connectors: 2, mount: "stand" } : { code: `4${c.id.slice(-5)}`, plug: "type2", connectors: 1, mount: "wall" });
 const priceNow = (c: SampleCharger) => (c.discount ? r2(c.price * (1 - c.discount / 100)) : c.price);
 export const isSampleSite = (site: string) => Object.values(SITES).some((s) => s.id === site);
 export const sampleChargerSite = (equipment: string) => {
@@ -705,7 +709,7 @@ export async function sampleFind(lat: number | null, lng: number | null, q: stri
   };
   const words = (q ?? "").toLowerCase().trim();
   return CHARGERS.filter((c) => c.public || reg(c))
-    .filter((c) => !words || `${SITES[c.site].name} ${c.label} ${c.address}`.toLowerCase().includes(words))
+    .filter((c) => !words || infoOf(c).code === readCode(words) || `${SITES[c.site].name} ${c.label} ${c.address}`.toLowerCase().includes(words))
     .map((c) => ({
       id: c.id,
       label: c.label,
@@ -729,6 +733,7 @@ export async function sampleFind(lat: number | null, lng: number | null, q: stri
       rating: SITES[c.site].rating,
       free_in_min: c.availability === "in_use" ? 25 : undefined,
       place: PLACES[c.site],
+      info: infoOf(c),
       distance_km: lat !== null && lng !== null ? r2(km(lat, lng, c.lat, c.lng)) : null,
     }))
     .sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0) || a.site_name.localeCompare(b.site_name))
@@ -813,4 +818,12 @@ export async function sampleRpc(fn: string, args: Record<string, unknown>): Prom
     default:
       return { data: null, error: NOT_SAVED };
   }
+}
+
+export function sampleReviews(site: string): PublicReview[] {
+  if (site !== SITES.hub.id) return [];
+  return [
+    { name: "Karthik", stars: 5, at: ago(60 * 24 * 3), text: "Easy to find and it started at the first try.", reply: null },
+    { name: "Rahul", stars: 4, at: ago(60 * 24 * 16), text: "Good charger. The bay is a bit narrow for a big SUV.", reply: "Thank you. Bay 2 is wider, please take that one." },
+  ];
 }
