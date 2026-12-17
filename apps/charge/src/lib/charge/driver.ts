@@ -1,12 +1,13 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
+import type { PublicReview, Rating } from "@waytara/charge/feedback";
 import { readCode, type ChargerInfo, type Weekend } from "@waytara/charge/place";
 import { chargersNow } from "@/lib/hub";
 import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
 import { registrations, type Registered } from "./registered";
 import { haversine } from "./route";
-import { sampleChargeView, sampleFind, sampleRpc, sampleScenario, sampleToken, tokenScenario } from "./sample";
+import { sampleChargeView, sampleFind, sampleReviews, sampleRpc, sampleScenario, sampleToken, tokenScenario } from "./sample";
 
 // The driver's side on the server (charge.waytaraenergy.com): their sign-in cookie (90 days, made after the phone OTP), the database's charge_*
 // functions (service role: a driver has no WayTara account) and what a charger page shows.
@@ -406,7 +407,7 @@ export interface FoundCharger {
   status?: OwnerStatus | null;
   /** the site's power set-up (sites.power_package, added by /api/c/find), e.g. solar_battery_inverter_ev or ev_charger_only */
   power?: string | null;
-  /** drivers' ratings of the site; none yet: null (ratings are not collected yet, only sample data has them) */
+  /** drivers' ratings of the site; none yet: null */
   rating?: { avg: number; count: number } | null;
   /** in use: about how many minutes until the charge running there is done (its kWh asked for at the power now); unknown: null */
   free_in_min?: number | null;
@@ -522,8 +523,22 @@ export async function findChargers(lat: number | null, lng: number | null, q: st
     ...((data ?? []) as unknown as FoundCharger[]).filter((c) => !ownIds.has(c.id)),
   ].sort((a, b) => (a.distance_km ?? 1e9) - (b.distance_km ?? 1e9) || a.site_name.localeCompare(b.site_name) || a.label.localeCompare(b.label));
   const shown = coded ? list.filter((c) => c.id === coded) : list;
-  const [places, infos] = await Promise.all([sitePlaces(shown.map((c) => c.site_id)), chargerInfos(shown.map((c) => c.id))]);
-  return shown.map((c) => ({ ...c, place: places[c.site_id] ?? null, info: infos[c.id] ?? null }));
+  const [places, infos, ratings] = await Promise.all([sitePlaces(shown.map((c) => c.site_id)), chargerInfos(shown.map((c) => c.id)), siteRatings(shown.map((c) => c.site_id))]);
+  return shown.map((c) => ({ ...c, rating: ratings[c.site_id] ?? null, place: places[c.site_id] ?? null, info: infos[c.id] ?? null }));
+}
+
+/** Each site's rating; none: left out. */
+async function siteRatings(sites: string[]): Promise<Record<string, Rating>> {
+  if (!sites.length) return {};
+  const { data } = await driverDb().rpc("charge_site_ratings", { p_sites: [...new Set(sites)] });
+  return (data ?? {}) as unknown as Record<string, Rating>;
+}
+
+/** The newest reviews of a site that have words. */
+export async function siteReviews(site: string): Promise<PublicReview[]> {
+  if (await sampleScenario()) return sampleReviews(site);
+  const { data } = await driverDb().rpc("charge_site_reviews", { p_site: site, p_limit: 20 });
+  return (data ?? []) as unknown as PublicReview[];
 }
 
 /** The driver's settings, their own limits (a budget on charges from their wallet) with what is used, pay as you go and the wallet. */

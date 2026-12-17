@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Megaphone, Navigation, Plug, PlugZap, Tag, Wrench } from "lucide-react";
+import { CalendarClock, ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Megaphone, Navigation, Plug, PlugZap, Star, Tag, Wrench } from "lucide-react";
 import { kwhText, offText, whenLine } from "@/lib/ev";
 import { cn } from "@/lib/utils";
 import { rupeeText } from "@waytara/charge/money";
+import type { PublicReview } from "@waytara/charge/feedback";
 import { codeText, MOUNT_TEXT, plugOf, plugText } from "@waytara/charge/place";
 import { DOWN_TEXT } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
@@ -19,7 +20,7 @@ import { Card, Pill } from "./kit";
 import { cashbackText, Facilities, OpenLine, Photos } from "./place";
 import { MapView, useMyPosition } from "./map-view";
 
-export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger; past: ChargeHistory["charges"]; payments: ChargeHistory["payments"]; signedIn: boolean }) {
+export function ChargerDetail({ c, past, payments, signedIn, reviews }: { c: FoundCharger; past: ChargeHistory["charges"]; payments: ChargeHistory["payments"]; signedIn: boolean; reviews: PublicReview[] }) {
   const router = useRouter();
   const { me } = useMyPosition();
   const [route, setRoute] = React.useState<Route | null>(null);
@@ -38,6 +39,7 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
   const [now] = React.useState(() => Date.now());
   const off = c.availability === "offline";
   const back = whenLine(c.status, now);
+  const [all, setAll] = React.useState(false);
   const place = c.place ?? null;
   const cashback = cashbackText(place, c.id);
   const plug = c.info && plugText(c.info) ? `${plugOf(c.info.plug)!.current}, ${plugText(c.info)}` : null;
@@ -164,6 +166,40 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
             ) : null}
             <Facilities place={place} />
           </Card>
+        ) : null}
+
+        {c.rating || reviews.length ? (
+          <section className="mt-5">
+            <h2 className="flex items-center gap-1.5 px-1 text-xs font-medium tracking-wider text-zinc-500 uppercase">
+              Ratings
+              {c.rating ? (
+                <span className="inline-flex items-center gap-1 text-zinc-700 normal-case dark:text-zinc-300">
+                  <Star className="size-3.5 fill-amber-400 text-amber-400" /> {c.rating.avg.toFixed(1)} ({c.rating.count})
+                </span>
+              ) : null}
+            </h2>
+            <div className="mt-2 space-y-2">
+              {reviews.slice(0, all ? undefined : 3).map((r, i) => (
+                <Card key={i} className="space-y-1.5 text-sm">
+                  <p className="flex items-center justify-between gap-2 text-xs text-zinc-500">
+                    <span>
+                      <span className="font-medium text-zinc-800 dark:text-zinc-200">{r.name}</span> · {new Date(r.at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+                    </span>
+                    <span className="inline-flex items-center gap-1" aria-label={`${r.stars} of 5 stars`}>
+                      <Star className="size-3.5 fill-amber-400 text-amber-400" /> {r.stars}
+                    </span>
+                  </p>
+                  <p className="break-words whitespace-pre-wrap">{r.text}</p>
+                  {r.reply ? <p className="border-l-2 border-zinc-200 pl-3 break-words whitespace-pre-wrap text-zinc-500 dark:border-zinc-700">The site: {r.reply}</p> : null}
+                </Card>
+              ))}
+              {reviews.length > 3 && !all ? (
+                <button type="button" onClick={() => setAll(true)} className="h-11 w-full rounded-full text-sm font-medium text-zinc-600 dark:text-zinc-300">
+                  Show all {reviews.length} reviews
+                </button>
+              ) : null}
+            </div>
+          </section>
         ) : null}
 
         {past.length > 0 ? (

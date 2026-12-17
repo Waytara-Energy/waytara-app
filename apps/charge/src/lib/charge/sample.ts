@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import type { PublicReview } from "@waytara/charge/feedback";
 import { readCode, type ChargerInfo } from "@waytara/charge/place";
 import { DOWN_TEXT } from "@waytara/charge/status";
 import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
@@ -817,4 +818,12 @@ export async function sampleRpc(fn: string, args: Record<string, unknown>): Prom
     default:
       return { data: null, error: NOT_SAVED };
   }
+}
+
+export function sampleReviews(site: string): PublicReview[] {
+  if (site !== SITES.hub.id) return [];
+  return [
+    { name: "Karthik", stars: 5, at: ago(60 * 24 * 3), text: "Easy to find and it started at the first try.", reply: null },
+    { name: "Rahul", stars: 4, at: ago(60 * 24 * 16), text: "Good charger. The bay is a bit narrow for a big SUV.", reply: "Thank you. Bay 2 is wider, please take that one." },
+  ];
 }
