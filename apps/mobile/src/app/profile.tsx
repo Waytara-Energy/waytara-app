@@ -1,0 +1,95 @@
+import { View } from "react-native";
+import { useRouter } from "expo-router";
+import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, Headset, LogOut, ReceiptText, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
+import { owedOf } from "@/data/autopay";
+import { whenText } from "@/data/booking";
+import { limitsText } from "@/data/limits";
+import { rupees } from "@/data/money";
+import { NOTICES } from "@/data/notices";
+import { tapText } from "@/data/tap";
+import { carName } from "@/data/vehicles";
+import { useStore } from "@/data/store";
+import { phoneText } from "@/screens/sign-in";
+import { Press } from "@/ui/buttons";
+import { Group, Page, Row } from "@/ui/page";
+import { say, sure } from "@/ui/say";
+import { T } from "@/ui/text";
+import { color, pad, space } from "@/ui/tokens";
+
+export default function Profile() {
+  const router = useRouter();
+  const s = useStore();
+  const on = NOTICES.filter((n) => s.notices[n.key]).length;
+  return (
+    <Page title="Profile">
+      <Press label={`${s.name || "Add your name"}, change your details`} onPress={() => router.push("/details")} buzz={false}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.l, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
+          <View style={{ width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: color.green }}>
+            <T s="title2" maxFontSizeMultiplier={1}>
+              {(s.name.trim()[0] ?? "W").toUpperCase()}
+            </T>
+          </View>
+          <View style={{ flex: 1 }}>
+            <T s="title3" numberOfLines={1}>
+              {s.name || "Add your name"}
+            </T>
+            <T s="footnote" c={color.text2}>
+              +91 {phoneText(s.phone)}
+            </T>
+            <T s="footnote" c={color.text2} numberOfLines={1}>
+              {s.email || "Add your email"}
+            </T>
+          </View>
+          <T s="subhead" c={color.greenText}>
+            Edit
+          </T>
+        </View>
+      </Press>
+
+      <Group>
+        <Row icon={Car} title="Vehicles" sub={s.car ? `${carName(s.car)}${s.cars.length > 1 ? ` and ${s.cars.length - 1} more` : ""}` : "Not chosen yet"} onPress={() => router.push("/vehicles")} />
+        <Row icon={CalendarCheck} title="Bookings" sub={s.soon ? `${whenText(s.soon.start, Date.now())}, ${s.soon.c.site}` : "None coming up"} onPress={() => router.push("/bookings")} />
+        <Row icon={Wallet} title="Wallet" value={rupees(s.balance)} onPress={() => router.push("/wallet")} />
+        <Row icon={ReceiptText} title="My charges" sub="Receipts and refunds" onPress={() => router.push("/history")} />
+      </Group>
+      <Group>
+        <Row icon={Users} title="Family and friends" sub={s.members.length ? `${s.members.length} ${s.members.length === 1 ? "person charges" : "people charge"} on your account` : "Let others charge on your account"} onPress={() => router.push("/family")} />
+        <Row icon={Gauge} title="Limits" sub={limitsText(s.limits)} onPress={() => router.push("/limits")} />
+        <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />
+        <Row icon={Bell} title="Notifications" sub={on === NOTICES.length ? "All on" : on ? `${on} of ${NOTICES.length} on` : "Off"} onPress={() => router.push("/notifications")} />
+      </Group>
+      <Group>
+        <Row icon={Headset} title="Help" sub={s.reports.some((r) => !r.seen) ? "WayTara answered you" : "Report a problem, call us, answers"} onPress={() => router.push("/help")} />
+        <Row icon={FileText} title="Terms and privacy" onPress={() => router.push("/terms")} />
+      </Group>
+      <Group>
+        <Row
+          icon={LogOut}
+          title="Sign out"
+          onPress={() => {
+            s.signOut();
+            router.back();
+          }}
+        />
+        <Row
+          icon={Trash2}
+          title="Delete account"
+          tint={color.red}
+          onPress={() => {
+            if (owedOf(s.balance)) return say(`${rupees(owedOf(s.balance))} is still due`, "Add it to your wallet first. Then you can delete your account.");
+            sure("Delete your account?", `Your name, number, vehicle and favourites are removed for good. ${s.balance > 0 ? `The ${rupees(s.balance)} in your wallet goes back to you first. ` : ""}Invoices are kept for as long as the tax rules ask.`, "Delete", () => {
+              s.signOut();
+              router.back();
+            });
+          }}
+        />
+      </Group>
+
+      {__DEV__ ? (
+        <Group note="Only here while we design. Not in the finished app.">
+          <Row icon={FlaskConical} title="Design preview" sub="Faults, bookings, AutoPay, lock screen" onPress={() => router.push("/preview")} />
+        </Group>
+      ) : null}
+    </Page>
+  );
+}

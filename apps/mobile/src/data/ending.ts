@@ -1,0 +1,28 @@
+// Why a charge ended. The server knows it from the charger's own report (the OCPP stop reason).
+
+export type Why = "you" | "paid" | "limit" | "booking" | "power" | "fault" | "unplugged" | "nostart";
+
+/** The ones nobody wanted: they are said out loud, with a way to report them. */
+export const BROKE: Why[] = ["power", "fault", "unplugged", "nostart"];
+
+export const WHY: Record<Why, string> = {
+  you: "You stopped it",
+  paid: "All that was paid is charged",
+  limit: "Your own limit is reached",
+  booking: "The next booking starts",
+  power: "The power at the site went off",
+  fault: "The charger had a fault",
+  unplugged: "The plug was taken out",
+  nostart: "It did not start",
+};
+
+/** The sentence on the finished card. */
+export const WHY_TEXT: Partial<Record<Why, string>> = {
+  limit: "Your own limit is reached.",
+  booking: "Someone else has booked the charger from now on. Please move your car.",
+  power: "The power at the site went off.",
+  fault: "The charger had a fault and switched off to be safe.",
+  unplugged: "The plug was taken out. If it was not you, look after your car.",
+};
+
+export const broke = (why?: Why) => !!why && BROKE.includes(why);
