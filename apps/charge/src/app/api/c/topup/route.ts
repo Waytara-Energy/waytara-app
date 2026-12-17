@@ -11,8 +11,8 @@ export async function POST(req: NextRequest) {
   const b = (await req.json().catch(() => ({}))) as { amount?: unknown; for_owner?: unknown; back?: unknown };
   const amount = typeof b.amount === "number" && Number.isFinite(b.amount) ? Math.round(b.amount * 100) / 100 : null;
   if (amount === null || amount < 10) return NextResponse.json({ error: "Add at least ₹10." }, { status: 400 });
-  // where the payment page returns to: the wallet and limits page, or a charger page (pay by UPI to charge)
-  const back = typeof b.back === "string" && /^\/c\/[0-9a-f-]{36}$/.test(b.back) ? b.back : "/limits";
+  // where the payment page returns to: the wallet and limits page, the money page of the new site, or a charger page (pay by UPI to charge)
+  const back = typeof b.back === "string" && /^\/(money|c\/[0-9a-f-]{36})$/.test(b.back) ? b.back : "/limits";
   const token = await driverToken();
   if (!token) return NextResponse.json({ error: "Sign in with your phone number.", signedOut: true }, { status: 401 });
 

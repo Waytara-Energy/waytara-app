@@ -64,7 +64,7 @@ describe("what a charger says about itself", () => {
   });
   it("has ratings that add up", () => {
     for (const { rating: r, site } of CHARGERS)
-      if (r) {
+      if (r?.stars) {
         expect(r.stars.reduce((a, b) => a + b), site).toBe(r.count);
         expect(r.stars.reduce((a, n, i) => a + n * (5 - i), 0) / r.count, site).toBeCloseTo(r.avg, 1);
       }

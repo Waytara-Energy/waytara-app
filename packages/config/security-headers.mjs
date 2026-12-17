@@ -16,6 +16,8 @@
  * @param {string[]} [options.workerSrc]   extra worker sources (a map library starts its worker from a blob: URL)
  * @param {string[]} [options.frameSrc]    origins that may be framed (the phone sign-in's reCAPTCHA)
  * @param {string[]} [options.formAction]  extra origins a form may post to (the payment page)
+ * @param {boolean} [options.camera]      the site itself may ask for the camera (reading a QR code)
+ * @param {boolean} [options.wasm]        WebAssembly may run (the QR code reader)
  * @returns {{ key: string, value: string }[]}
  */
 export function securityHeaders(options = {}) {
@@ -32,7 +34,7 @@ export function securityHeaders(options = {}) {
   const csp = [
     "default-src 'self'",
     // 'unsafe-eval' only in dev (React refresh / source maps need it).
-    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} ${(options.scriptSrc ?? []).join(" ")}`.trim(),
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${options.wasm ? " 'wasm-unsafe-eval'" : ""} ${(options.scriptSrc ?? []).join(" ")}`.trim(),
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${supabaseHttp} ${(options.imgSrc ?? []).join(" ")}`.trim(),
     // A map library runs in a worker started from a blob: URL; only apps that pass `workerSrc` allow it.
@@ -54,7 +56,7 @@ export function securityHeaders(options = {}) {
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-    { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=()" },
+    { key: "Permissions-Policy", value: `camera=(${options.camera ? "self" : ""}), microphone=(), geolocation=(self), payment=(), usb=()` },
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
     { key: "X-DNS-Prefetch-Control", value: "on" },
   ];

@@ -3,12 +3,13 @@ import { CalendarCheck, CalendarX, Zap } from "lucide-react-native";
 import { clockText, HOLD_MIN, upcoming, whenText, type Booking } from "@/data/booking";
 import { useStore } from "@/data/store";
 import { carName } from "@/data/vehicles";
+import { gated } from "@/ui/gate";
 import { Empty, Group, Page, Row } from "@/ui/page";
 import { color } from "@/ui/tokens";
 
 const ENDED: Record<Exclude<Booking["state"], "booked">, string> = { used: "Charged", cancelled: "You cancelled", missed: "Cancelled, not there in time" };
 
-export default function Bookings() {
+function Bookings() {
   const router = useRouter();
   const s = useStore();
   const now = Date.now();
@@ -44,3 +45,5 @@ export default function Bookings() {
     </Page>
   );
 }
+
+export default gated(Bookings);

@@ -46,7 +46,7 @@ export default function Help() {
       {reports.length ? (
         <Group title="Your reports" note="We answer here and by email.">
           {reports.map((r) => (
-            <Row key={r.id} title={PROBLEM_NAME[r.problem]} sub={`${timeText(r.at)} · No. ${r.id}`} value={r.seen ? STATE_NAME[r.state] : "New answer"} valueTint={r.seen ? undefined : color.greenText} onPress={() => router.push(`/ticket?id=${r.id}`)} />
+            <Row key={r.id} title={PROBLEM_NAME[r.problem]} sub={`${timeText(r.at)} · No. ${r.no}`} value={r.seen ? STATE_NAME[r.state] : "New answer"} valueTint={r.seen ? undefined : color.greenText} onPress={() => router.push(`/ticket?id=${r.id}`)} />
           ))}
         </Group>
       ) : null}

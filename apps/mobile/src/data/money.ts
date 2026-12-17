@@ -15,8 +15,8 @@ export function billOf(paid: number, kwh: number, price: number) {
   return { cost, back: round2(paid - cost) };
 }
 
-/** The GST that is inside a price (18%). */
-export const gstIn = (amount: number) => round2((amount * 18) / 118);
+/** The GST that is inside a price. */
+export const gstIn = (amount: number, pct = 18) => round2((amount * pct) / (100 + pct));
 
 export const minutesFor = (kwh: number, kw: number) => Math.ceil((kwh / kw) * 60 - 1e-9);
 export function minutesText(min: number): string {

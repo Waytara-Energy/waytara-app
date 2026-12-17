@@ -1,0 +1,64 @@
+import { call, errorOf } from "./api";
+
+// Signing in with a phone number. Firebase sends the SMS and checks the code (with Google's reCAPTCHA, which most people never see); WayTara's
+// server then checks what Firebase says and keeps the browser signed in. Without Firebase settings the server's local test code works; it has
+// none in production.
+
+const FIREBASE = {
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+};
+const on = Boolean(FIREBASE.apiKey && FIREBASE.authDomain && FIREBASE.projectId);
+
+const SAYS: Record<string, string> = {
+  "auth/too-many-requests": "Too many tries from this phone. Wait a while and try again.",
+  "auth/invalid-phone-number": "That number does not look right.",
+  "auth/quota-exceeded": "Codes cannot be sent right now. Try again later.",
+  "auth/billing-not-enabled": "SMS codes are not switched on yet. Use a test number for now.",
+  "auth/network-request-failed": "No internet. Check your connection and try again.",
+  "auth/code-expired": "The code is too old. Send a new one.",
+  "auth/invalid-verification-code": "That code is not right. Check the SMS and try again.",
+};
+const said = (e: unknown, other: string) => SAYS[(e as { code?: string }).code ?? ""] ?? other;
+
+let sent: { confirm: (code: string) => Promise<{ user: { getIdToken: () => Promise<string> } }> } | null = null;
+let robot: { clear: () => void } | null = null;
+
+/** Sends the SMS to these ten digits; what went wrong, or null. */
+export async function sendSms(phone: string): Promise<string | null> {
+  sent = null;
+  if (!on) return null;
+  try {
+    const [{ getApps, initializeApp }, auth] = await Promise.all([import("firebase/app"), import("firebase/auth")]);
+    const a = auth.getAuth(getApps()[0] ?? initializeApp(FIREBASE));
+    a.languageCode = "en";
+    robot?.clear();
+    document.getElementById("robot")?.remove();
+    const place = document.createElement("div");
+    place.id = "robot";
+    document.body.appendChild(place);
+    const check = new auth.RecaptchaVerifier(a, place, { size: "invisible" });
+    robot = check;
+    sent = await auth.signInWithPhoneNumber(a, `+91${phone}`, check);
+    return null;
+  } catch (e) {
+    return said(e, "The code could not be sent. Try again.");
+  }
+}
+
+/** Checks the code and signs in on WayTara's server; what went wrong, or null. */
+export async function signIn(phone: string, code: string): Promise<string | null> {
+  let proof: Record<string, string> = { phone: `+91${phone}`, devCode: code };
+  if (on) {
+    if (!sent) return "Send a new code first.";
+    try {
+      proof = { idToken: await (await sent.confirm(code)).user.getIdToken() };
+    } catch (e) {
+      return said(e, "That code is not right. Check the SMS and try again.");
+    }
+  }
+  const r = await call("sign-in", proof);
+  return r.ok ? null : errorOf(r, "You could not be signed in. Try again.");
+}

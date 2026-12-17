@@ -1,15 +1,22 @@
 import * as React from "react";
-import { ActivityIndicator, View } from "react-native";
-import { ArrowLeft, CreditCard, Wallet, type LucideIcon } from "lucide-react-native";
+import { ActivityIndicator, Image, Linking, View } from "react-native";
+import { ArrowLeft, CreditCard, QrCode, Users, Wallet, type LucideIcon } from "lucide-react-native";
 import { Button, Circle, Link, Press } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
 import { useShort } from "@/ui/keypad";
-import { Badge, Tick } from "@/ui/parts";
+import { Badge, Chip, Tick } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
 import { gstIn, rupees } from "@/data/money";
 import type { Charger } from "@/data/chargers";
-import { PAY_NAME, type PayKey } from "@/data/store";
+import { LIVE } from "@/data/live/on";
+import { PAY_NAME, type PayKey, type PayView } from "@/data/store";
+import { TEST } from "./amount";
+
+/** A computer has no UPI app: the code on its screen is scanned with the phone. */
+const COMPUTER = LIVE && !/Android|iPhone|iPad/i.test(navigator.userAgent);
+/** What is chosen until the driver chooses. */
+export const FIRST: PayKey = COMPUTER ? "upi" : "gpay";
 
 // Letters stand in for the apps' own logos until the payment company's kit brings them.
 const UPI: { key: PayKey; short?: string; mark: string; bg: string; ink: string }[] = [
@@ -74,7 +81,7 @@ function Summary({ bill, amount }: { bill: Bill; amount: number }) {
     <View style={{ marginTop: short ? space.s : space.l, paddingHorizontal: space.l, paddingVertical: short ? space.s : space.l, gap: short ? 2 : 6, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)" }}>
       {line(`${kwh.toFixed(1)} kWh at ${rupees(c.was ?? c.price)}/kWh`, rupees(full))}
       {c.was ? line("Discount of this site", `-${rupees(Math.round((full - amount) * 100) / 100)}`, color.greenText) : null}
-      {line("GST (18%), already in the price", rupees(gstIn(amount)))}
+      {c.gst === null ? null : line(`GST (${c.gst ?? 18}%), already in the price`, rupees(gstIn(amount, c.gst)))}
       <View style={{ height: 1, marginVertical: 4, backgroundColor: color.line }} />
       <View accessible style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
@@ -89,7 +96,7 @@ function Summary({ bill, amount }: { bill: Bill; amount: number }) {
 }
 
 /** How to pay: the wallet when it covers the amount, with AutoPay for what is missing (no `balance`: adding money to it), a UPI app, or a card. */
-export function PayStep({ amount, balance, can = balance, by, setBy, failed, note, bill, onAdd, onBack, onPay }: { amount: number; bill?: Bill; /** adds money to the wallet */ onAdd?: () => void; balance?: number; can?: number; by: PayKey; setBy: (k: PayKey) => void; failed?: boolean; note: string; onBack: () => void; onPay: () => void }) {
+export function PayStep({ amount, balance, can = balance, family, noUpi, test, by, setBy, failed, note, bill, onAdd, onBack, onPay }: { /** the wallet of the family owner, and how much of it may be used */ family?: { name: string; can: number }; /** only a wallet works here */ noUpi?: boolean; test?: boolean; amount: number; bill?: Bill; /** adds money to the wallet */ onAdd?: () => void; balance?: number; can?: number; by: PayKey; setBy: (k: PayKey) => void; /** what went wrong */ failed?: string; note: string; onBack: () => void; onPay: () => void }) {
   const short = useShort();
   const enough = can !== undefined && can >= amount;
   /** what AutoPay may have to pay of it */
@@ -109,7 +116,7 @@ export function PayStep({ amount, balance, can = balance, by, setBy, failed, not
       {failed ? (
         <View accessibilityLiveRegion="assertive" style={{ marginTop: space.l, padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(252,165,165,0.12)" }}>
           <T s="subhead" c={color.red}>
-            The payment did not go through. Nothing was taken. Try again or choose another way.
+            {failed}
           </T>
         </View>
       ) : null}
@@ -131,19 +138,27 @@ export function PayStep({ amount, balance, can = balance, by, setBy, failed, not
             ) : null}
           </View>
         ) : null}
-        <T s="footnote" c={color.text2} style={{ marginTop: short ? 4 : space.m, marginBottom: short ? 4 : space.s }}>
-          UPI apps
-        </T>
-        <UpiApps by={by} onPick={setBy} />
-        <View style={{ height: space.s }} />
-        <Way icon={CreditCard} title="Card or net banking" on={by === "card"} onPress={() => pick("card")} />
+        {family ? <Way icon={Users} title={`Wallet of ${family.name}`} sub={family.can >= amount ? undefined : `${rupees(family.can)} at most for you`} on={by === "family"} disabled={family.can < amount} onPress={() => pick("family")} /> : null}
+        {noUpi ? null : COMPUTER ? (
+          <Way icon={QrCode} title="UPI" sub="Scan a code with any UPI app" on={by === "upi"} onPress={() => pick("upi")} />
+        ) : (
+          <>
+            <T s="footnote" c={color.text2} style={{ marginTop: short ? 4 : space.m, marginBottom: short ? 4 : space.s }}>
+              UPI apps
+            </T>
+            <UpiApps by={by} onPick={setBy} />
+            <View style={{ height: space.s }} />
+          </>
+        )}
+        {noUpi ? null : <Way icon={CreditCard} title="Card or net banking" on={by === "card"} onPress={() => pick("card")} />}
       </View>
       {failed ? null : (
         <T s="footnote" c={color.text2} style={{ marginTop: short ? 4 : space.m }}>
-          {by === "wallet" ? `Only what you charge is taken from your wallet.${bank ? " Your bank pays what is missing, usually tomorrow." : ""}` : note}
+          {test ? `${TEST} ` : ""}
+          {by === "family" ? "Only what you charge is taken from their wallet." : by === "wallet" ? `Only what you charge is taken from your wallet.${bank ? " Your bank pays what is missing, usually tomorrow." : ""}` : note}
         </T>
       )}
-      <Button title={by === "card" ? `Pay ${rupees(amount)} by card` : by === "wallet" ? `Pay ${rupees(amount)} from the wallet` : `Pay with ${PAY_NAME[by]}`} onPress={onPay} style={{ marginTop: short ? space.m : space.xl, marginHorizontal: space.l - pad }} />
+      <Button disabled={(by === "wallet" && !enough) || (by === "family" && (family?.can ?? 0) < amount) || (!!noUpi && by !== "wallet" && by !== "family")} title={by === "card" ? `Pay ${rupees(amount)} by card` : by === "wallet" || by === "family" ? `Pay ${rupees(amount)} from the wallet` : `Pay with ${PAY_NAME[by]}`} onPress={onPay} style={{ marginTop: short ? space.m : space.xl, marginHorizontal: space.l - pad }} />
     </View>
   );
 }
@@ -169,21 +184,39 @@ function Way({ icon, title, sub, on, disabled, onPress }: { icon: LucideIcon; ti
   );
 }
 
-export const payingText = (amount: number, by: PayKey) => (by === "card" ? `Finish paying ${rupees(amount)} on your bank's page.` : `Approve ${rupees(amount)} in ${PAY_NAME[by]}.`);
+export const payingText = (amount: number, by: PayKey) => (by === "card" ? `Finish paying ${rupees(amount)} on your bank's page.` : by === "upi" ? `Pay ${rupees(amount)} with any UPI app.` : `Approve ${rupees(amount)} in ${PAY_NAME[by]}.`);
 
 /** The other app is open, or has just been closed: wait for the money to come in. */
-export function PayingStep({ title = "Waiting for your payment", text, onCancel }: { title?: string; text: string; onCancel: () => void }) {
+export function PayingStep({ title = "Waiting for your payment", text, view, onCancel }: { title?: string; text: string; view?: PayView | null; onCancel: () => void }) {
   return (
     <View accessibilityLiveRegion="polite" style={{ padding: pad, paddingBottom: space.m }}>
-      <View style={{ height: 72, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color={color.greenText} />
-      </View>
-      <T s="title2" center style={{ marginTop: space.s }}>
-        {title}
+      {view?.qr ? (
+        <View style={{ alignSelf: "center", padding: space.m, borderRadius: radius.inner, backgroundColor: "#FFFFFF" }}>
+          <Image source={{ uri: view.qr }} accessibilityLabel="Code for your UPI app" resizeMode="contain" style={{ width: 208, height: 208 }} />
+        </View>
+      ) : (
+        <View style={{ height: 72, justifyContent: "center", alignItems: "center" }}>
+          <ActivityIndicator size="large" color={color.greenText} />
+        </View>
+      )}
+      <T s="title2" center style={{ marginTop: view?.qr ? space.l : space.s }}>
+        {view?.qr ? "Scan with any UPI app" : title}
       </T>
       <T s="subhead" c={color.text2} center style={{ marginTop: space.s }}>
         {text} This moves on by itself.
       </T>
+      {view?.links?.length ? (
+        <View style={{ marginTop: space.l }}>
+          <T s="footnote" c={color.text2} center>
+            {view.links.length > 1 ? "Did no app open? Choose one:" : "Continue there:"}
+          </T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s, marginTop: space.s }}>
+            {view.links.map((l) => (
+              <Chip key={l.name} title={l.name} onPress={() => void Linking.openURL(l.url)} />
+            ))}
+          </View>
+        </View>
+      ) : null}
       <View style={{ height: space.l }} />
       <Link title="Cancel" onPress={onCancel} />
     </View>

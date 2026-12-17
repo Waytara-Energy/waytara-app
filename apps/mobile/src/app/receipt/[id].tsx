@@ -1,18 +1,20 @@
 import * as React from "react";
-import { Image, Platform, Text, View, type TextStyle } from "react-native";
+import { Image, Linking, Platform, Text, View, type TextStyle } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
-import { ReceiptText, Share as ShareIcon } from "lucide-react-native";
+import { Download, ReceiptText, Share as ShareIcon } from "lucide-react-native";
 import { code39 } from "@/data/barcode";
 import { broke, WHY } from "@/data/ending";
+import { LIVE } from "@/data/live/on";
 import { gstIn, minutesFor, minutesText, rupees } from "@/data/money";
 import { PAY_NAME, useStore, type Charge } from "@/data/store";
 import { carName } from "@/data/vehicles";
 import { Button, Link } from "@/ui/buttons";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Empty, Page } from "@/ui/page";
 import { say } from "@/ui/say";
@@ -27,7 +29,7 @@ const MONO: TextStyle = { fontFamily: Platform.select({ ios: "Menlo", android: "
 const LINES = 20;
 const LINE_MS = 110;
 
-export default function Receipt() {
+function Receipt() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const x = useStore().charges.find((c) => c.id === id);
@@ -81,7 +83,7 @@ export default function Receipt() {
     }
   };
   return (
-    <Page title="Receipt" foot={<Button title={printed ? (busy ? "Making the picture" : "Share as a picture") : "Printing your receipt"} icon={ShareIcon} disabled={!printed || busy} onPress={() => void share()} />}>
+    <Page title="Receipt" foot={<Button title={printed ? (busy ? "Making the picture" : LIVE ? "Save as PDF" : "Share as a picture") : "Printing your receipt"} icon={LIVE ? Download : ShareIcon} disabled={!printed || busy || (LIVE && x.why === "nostart")} onPress={() => (LIVE ? void Linking.openURL(`/api/c/history/${x.id}/pdf`) : void share())} />}>
       <View>
         <Machine on={!printed} />
         <View style={{ marginTop: -16, marginHorizontal: 22, overflow: "hidden" }}>
@@ -143,7 +145,9 @@ const Cut = () => <View style={{ marginVertical: 10, borderTopWidth: 1, borderSt
 function Bill({ x }: { x: Charge }) {
   const free = x.by === "free";
   const none = x.why === "nostart";
-  const gst = gstIn(x.cost);
+  // not given: 18 % inside the price. null: the seller charges none
+  const gst = x.gst === undefined ? { pct: 18, amount: gstIn(x.cost) } : x.gst;
+  const no = x.no ?? x.id;
   const [w, setW] = React.useState(0);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
@@ -154,11 +158,11 @@ function Bill({ x }: { x: Charge }) {
         <P t={`${x.c.site}, ${x.c.label}`} center />
         <P t={x.c.area} center />
         <Cut />
-        <Row k="Receipt" v={x.id} />
+        <Row k="Receipt" v={no} />
         <Row k={none ? "Tried" : "Started"} v={WHEN.format(x.start)} />
         {none ? null : <Row k="Ended" v={WHEN.format(x.end)} />}
         {x.car ? <Row k="Vehicle" v={carName(x.car)} /> : null}
-        <Row k="Charger" v={`${x.c.current} ${x.c.kw} kW`} />
+        <Row k="Charger" v={[x.c.current, x.c.kw && `${x.c.kw} kW`].filter(Boolean).join(" ") || x.c.label} />
         {broke(x.why) && !none ? <Row k="Stopped early" v={WHY[x.why!]} /> : null}
         <Cut />
         {none ? (
@@ -166,12 +170,12 @@ function Bill({ x }: { x: Charge }) {
         ) : (
           <>
             <Row k="Energy" v={`${x.kwh.toFixed(2)} kWh`} />
-            <Row k="Time" v={minutesText(minutesFor(x.kwh, x.c.kw))} />
-            <Row k="Price" v={free ? "Your free kWh" : `${rupees(x.c.price)}/kWh`} />
-            {free ? null : (
+            <Row k="Time" v={minutesText(LIVE ? Math.max(1, Math.round((x.end - x.start) / 60_000)) : minutesFor(x.kwh, x.c.kw))} />
+            <Row k="Price" v={free ? "Your free kWh" : `${rupees(LIVE && x.kwh ? x.cost / x.kwh : x.c.price)}/kWh`} />
+            {free || !gst ? null : (
               <>
-                <Row k="Without tax" v={rupees(Math.round((x.cost - gst) * 100) / 100)} />
-                <Row k="GST 18%" v={rupees(gst)} />
+                <Row k="Without tax" v={rupees(Math.round((x.cost - gst.amount) * 100) / 100)} />
+                <Row k={`GST ${gst.pct}%`} v={rupees(gst.amount)} />
               </>
             )}
           </>
@@ -183,11 +187,12 @@ function Bill({ x }: { x: Charge }) {
         </View>
         <Cut />
         <Row k="Paid with" v={free ? "Free allowance" : PAY_NAME[x.by]} />
-        {free || x.by === "wallet" ? null : <Row k="Paid" v={rupees(x.paid)} />}
-        {x.by !== "wallet" && x.back > 0 ? <Row k="Back to you" v={rupees(x.back)} bold /> : null}
-        <Row k="Sold by" v={x.c.site} />
+        {free || ["wallet", "family", "bill"].includes(x.by) ? null : <Row k="Paid" v={rupees(x.paid)} />}
+        {!["wallet", "family"].includes(x.by) && x.back > 0 ? <Row k="Back to you" v={rupees(x.back)} bold /> : null}
+        <Row k="Sold by" v={x.seller ?? x.c.site} />
+        {x.test ? <P t="TEST, NO MONEY WAS TAKEN" center bold /> : null}
         <View style={{ alignItems: "center", marginTop: space.l }}>
-          <Barcode id={x.id} />
+          <Barcode id={no} />
         </View>
         <P t="Thank you for charging" center />
         <P t="charge.waytaraenergy.com" center />
@@ -224,3 +229,5 @@ function Torn({ w }: { w: number }) {
     </Svg>
   );
 }
+
+export default gated(Receipt);

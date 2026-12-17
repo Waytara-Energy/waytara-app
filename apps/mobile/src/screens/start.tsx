@@ -3,17 +3,25 @@ import { ActivityIndicator, View } from "react-native";
 import { Check, CircleAlert } from "lucide-react-native";
 import type { Charger } from "@/data/chargers";
 import { rupees } from "@/data/money";
-import type { PayKey } from "@/data/store";
+import { LIVE } from "@/data/live/on";
+import type { Job } from "@/data/store";
 import { Button, Link } from "@/ui/buttons";
 import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 
-/** What was paid for, before the charger has started. */
-export interface Job {
-  by: PayKey;
-  paid: number;
-  kwh: number;
+/** The server is asked something that the next step needs. */
+export function WaitStep({ text }: { text: string }) {
+  return (
+    <View accessibilityLiveRegion="polite" style={{ padding: pad }}>
+      <View style={{ height: 72, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator size="large" color={color.greenText} />
+      </View>
+      <T s="subhead" c={color.text2} center style={{ marginTop: space.s }}>
+        {text}
+      </T>
+    </View>
+  );
 }
 
 /** Paid: the charger is told to start, which takes some seconds. */
@@ -36,19 +44,19 @@ export function StartingStep({ c }: { c: Charger }) {
 const STEPS = ["Push the plug in all the way, at the car and at the charger.", "Lock the car and wait a few seconds.", "Try again. You do not pay again."];
 
 /** The charger did not start: what helps, another try for the same payment, or the money back. */
-export function NoStartStep({ c, job, onAgain, onBack, onDone, onHelp }: { c: Charger; job: Job; onAgain: () => void; onBack: () => void; onDone: () => void; onHelp: () => void }) {
+export function NoStartStep({ c, job, why, onAgain, onBack, onDone, onHelp }: { c: Charger; job: Job; /** what the charger or the server said */ why?: string; onAgain: () => void; onBack: () => void; onDone: () => void; onHelp: () => void }) {
   const [back, setBack] = React.useState(false);
-  const paid = job.by !== "wallet" && job.by !== "free";
+  const paid = !["wallet", "free", "bill", "family"].includes(job.by);
   if (back)
     return (
       <View accessibilityLiveRegion="polite" style={{ padding: pad, paddingBottom: space.l }}>
         <View style={{ alignItems: "center" }}>
           <Badge icon={Check} at={56} bg={color.green} />
           <T s="title2" center style={{ marginTop: space.m }}>
-            {paid ? `${rupees(job.paid)} is on its way back` : "Nothing was taken"}
+            {paid ? (LIVE ? `${rupees(job.paid)} goes back to you` : `${rupees(job.paid)} is on its way back`) : "Nothing was taken"}
           </T>
           <T s="subhead" c={color.text2} center style={{ marginTop: space.xs }}>
-            {paid ? "It goes to where you paid from. Your bank usually shows it in 5 to 7 working days." : job.by === "wallet" ? `All of your ${rupees(job.paid)} is free in your wallet again.` : "Your free kWh are all still there."}
+            {paid ? `It goes to where you paid from${LIVE ? ", 10 minutes after you paid" : ""}. Your bank usually shows it in 5 to 7 working days.` : job.by === "family" ? "Nothing was taken from the wallet." : job.by === "bill" ? "Nothing is written on the bill." : job.by === "wallet" ? `All of your ${rupees(job.paid)} is free in your wallet again.` : "Your free kWh are all still there."}
           </T>
         </View>
         <Button title="Done" onPress={onDone} style={{ marginTop: space.xl, marginHorizontal: space.l - pad }} />
@@ -61,7 +69,7 @@ export function NoStartStep({ c, job, onAgain, onBack, onDone, onHelp }: { c: Ch
         Charging did not start
       </T>
       <T s="subhead" c={color.text2} style={{ marginTop: space.xs }}>
-        {c.site}, {c.label} did not answer.
+        {why || `${c.site}, ${c.label} did not answer.`}
       </T>
       <View style={{ gap: space.m, marginTop: space.l }}>
         {STEPS.map((t, i) => (

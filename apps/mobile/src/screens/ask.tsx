@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { BellRing, LocateFixed, type LucideIcon } from "lucide-react-native";
 import { Button } from "@/ui/buttons";
 import { Badge } from "@/ui/parts";
@@ -23,8 +23,11 @@ function Ask({ icon, title, text, onNext }: { icon: LucideIcon; title: string; t
   );
 }
 
-export const AskLocation = ({ onNext }: { onNext: () => void }) => <Ask icon={LocateFixed} title="Chargers near you" text="Your phone asks next if the app may use your location. With it we show the nearest chargers first. We do not keep where you are." onNext={onNext} />;
+/** On the website it is the browser that asks, for the site. */
+const NEXT = Platform.OS === "web" ? "Your browser asks next if this site may" : "Your phone asks next if the app may";
+
+export const AskLocation = ({ onNext }: { onNext: () => void }) => <Ask icon={LocateFixed} title="Chargers near you" text={`${NEXT} use your location. With it we show the nearest chargers first. We do not keep where you are.`} onNext={onNext} />;
 
 export const AskNotify = ({ charging, onNext }: { charging: boolean; onNext: () => void }) => (
-  <Ask icon={BellRing} title={charging ? "Know when your car is ready" : "Do not miss your booking"} text={`Your phone asks next if the app may notify you. ${charging ? "We tell you when charging is done, or if it stops early." : "We remind you before your time, and when the 5 minutes to start begin."} No advertising.`} onNext={onNext} />
+  <Ask icon={BellRing} title={charging ? "Know when your car is ready" : "Do not miss your booking"} text={`${NEXT} notify you. ${charging ? "We tell you when charging is done, or if it stops early." : "We remind you before your time, and when the 5 minutes to start begin."} No advertising.`} onNext={onNext} />
 );

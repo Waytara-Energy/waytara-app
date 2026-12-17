@@ -1,21 +1,28 @@
-// Sample chargers for the design: the app is not connected to the server yet. The same fields as /api/c/find of the web app.
+// A charger as the screens show it, and sample ones for the design. The live ones come from the server (data/live).
 
 /** Why a charger cannot be used: it does not answer, someone works on it, or it is broken. The owner sets the last two. */
 export type Down = "offline" | "maintenance" | "broken";
+/** 9.5 is 9:30 am. [0, 24] is all day, [0, 0] is closed. */
 export type Hours = [from: number, to: number];
 export interface Review {
   name: string;
   stars: number;
   days: number;
   text: string;
+  /** what the site answered */
+  reply?: string;
 }
-export type Facility = "restroom" | "cafe" | "shop" | "food" | "wifi" | "parking";
+export type Facility = "restroom" | "cafe" | "shop" | "food" | "wifi" | "parking" | "drinking_water" | "rest_area" | "air" | "cctv" | "security" | "wheelchair" | "play_area" | "atm";
+/** Where the free kWh come from: the site registered this number, gives some to everybody, or the family owner shares theirs. */
+export type FreeFrom = "access" | "free" | "family";
 export interface Charger {
   id: string;
   /** the number under the QR code on the charger */
   code: string;
-  /** pictures of the station, the best one first: require("../../assets/stations/...") */
-  photos?: number[];
+  /** pictures of the station, the best one first: require("../../assets/stations/...") or an address */
+  photos?: (number | { uri: string })[];
+  /** the number of the site, when it comes from the server */
+  siteId?: string;
   site: string;
   label: string;
   area: string;
@@ -24,31 +31,58 @@ export interface Charger {
   km: number;
   kw: number;
   price: number;
+  /** the owner has set no price: nobody can pay here */
+  noPrice?: boolean;
+  /** the GST inside the price, in %; null: the seller charges none. Not given: 18 */
+  gst?: number | null;
+  /** who sells the energy, for the receipt */
+  seller?: string;
+  /** test mode: charging works, no money is taken */
+  test?: boolean;
   /** the price before the discount */
   was?: number;
   offer?: string;
   /** count: how many gave 5, 4, 3, 2 and 1 stars */
-  rating?: { avg: number; count: number; stars: [number, number, number, number, number] };
+  rating?: { avg: number; count: number; stars?: [number, number, number, number, number] };
   reviews?: Review[];
   state: "free" | "busy" | "off";
+  /** free, with a car plugged in: perhaps the driver's own */
+  plugged?: boolean;
+  /** in place of "In use" or "Offline": "Booked", "Reserved" */
+  why?: string;
   freeInMin?: number;
   /** with state "off" */
   down?: Down;
   /** when it works again, if the owner wrote it */
   back?: string;
-  current: "AC" | "DC";
+  /** "" while it is not known */
+  current: "AC" | "DC" | "";
   plug: string;
   connectors: number;
-  mount: "Wall mount" | "Stand";
+  mount: "Wall mount" | "Stand" | "";
+  /** the owner lets drivers book it. Not given: yes */
+  bookable?: boolean;
   /** something to know before driving there, in a few words */
   update?: string;
   offers?: { title: string; text: string }[];
+  /** the next time that is taken there: somebody's booking, or the site keeps it for itself */
+  taken?: { start: number; end: number; mine: boolean };
+  /** why this driver cannot pay here, in a sentence */
+  noPay?: string;
+  /** the own wallet cannot be used here */
+  noWallet?: boolean;
+  /** only a wallet can: no UPI and no card */
+  noUpi?: boolean;
+  /** the wallet of the family owner, and the rupees this driver may use of it here */
+  family?: { name: string; can: number };
+  /** paid before, not used yet */
+  waiting?: { payment: string; paid: number; kwh: number };
   /** only for registered numbers */
   private?: boolean;
   /** what this number has there */
   allowance?: string;
-  /** kWh free for this number: a day, a month, and what is used of them */
-  free?: { day: number; dayUsed: number; month: number; monthUsed: number };
+  /** kWh free for this number (or billed by the site once a month, at `bill` ₹/kWh): a day, a month, and what is used of them. null: no limit */
+  free?: { day: number | null; dayUsed: number; month: number | null; monthUsed: number; from?: FreeFrom; bill?: number; /** what is left when it is not just the sum of these: kept from other days, or a smaller limit of the family */ left?: number | null; /** more can be paid for; not given: yes */ more?: boolean };
   facilities: Facility[];
   /** the hours it is open, when it is not all day: 10 to 22 */
   open?: Hours;
@@ -95,9 +129,17 @@ export const CHARGERS: Charger[] = [
 ];
 
 export { rupees } from "./money";
-export const kmText = (km: number) => (km < 0.95 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : km < 100 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString("en-IN")} km`);
+/** The kWh left of the free ones; null: as many as the car takes. */
+export function freeLeft(f: NonNullable<Charger["free"]>): number | null {
+  if (f.left !== undefined) return f.left;
+  const left = [f.day === null ? null : f.day - f.dayUsed, f.month === null ? null : f.month - f.monthUsed].filter((x) => x !== null);
+  return left.length ? Math.max(0, Math.round(Math.min(...left) * 10) / 10) : null;
+}
+/** The small line under a site's name: "ZEV Point, Mylapore". */
+export const placeText = (c: Charger) => [c.label, c.area].filter(Boolean).join(", ");
+export const kmText = (km: number) => (!Number.isFinite(km) ? "" : km < 0.95 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : km < 100 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString("en-IN")} km`);
 const DOWN: Record<Down, string> = { offline: "Offline", maintenance: "Under maintenance", broken: "Out of service" };
-export const stateText = (c: Charger) => (c.state === "off" ? DOWN[c.down ?? "offline"] : c.state === "busy" ? (c.freeInMin ? `Free in ${c.freeInMin} min` : "In use") : "Available");
+export const stateText = (c: Charger) => (c.state === "off" ? (c.why ?? DOWN[c.down ?? "offline"]) : c.state === "busy" ? (c.freeInMin ? `Free in ${c.freeInMin} min` : (c.why ?? "In use")) : c.plugged ? "Car plugged in" : "Available");
 
 /** kWh for an amount at a price, rounded down to one decimal so the driver is never promised more than they get. */
 export const kwhFor = (amount: number, price: number) => Math.floor((amount / price) * 10 + 1e-9) / 10;
@@ -129,12 +171,12 @@ export function findChargers(q: string, on: Filter[], list = CHARGERS, km = (c: 
 }
 
 /** "1 Type 2 connector", "2 CCS2 connectors" */
-export const plugText = (c: Charger) => (/socket/.test(c.plug) ? c.plug : `${c.connectors} ${c.plug} ${c.connectors === 1 ? "connector" : "connectors"}`);
+export const plugText = (c: Charger) => (!c.plug || /socket/.test(c.plug) ? c.plug : `${c.connectors} ${c.plug} ${c.connectors === 1 ? "connector" : "connectors"}`);
 
 /** The opening hours on a day of the week (0 is Sunday); null: all day. */
 export const hoursOn = (c: Charger, weekday: number): Hours | null => (weekday % 6 === 0 ? c.weekend : undefined) ?? c.open ?? null;
-const hour = (h: number) => `${h % 12 || 12} ${h % 24 < 12 ? "am" : "pm"}`;
+const hour = (h: number) => `${Math.floor(h) % 12 || 12}${h % 1 ? `:${String(Math.round((h % 1) * 60)).padStart(2, "0")}` : ""} ${h % 24 < 12 ? "am" : "pm"}`;
 export const hoursText = (c: Charger, weekday: number) => {
   const h = hoursOn(c, weekday);
-  return h ? `${hour(h[0])} to ${hour(h[1])}` : "Open all day";
+  return !h || (h[0] === 0 && h[1] === 24) ? "Open all day" : h[0] === h[1] ? "Closed" : `${hour(h[0])} to ${hour(h[1])}`;
 };

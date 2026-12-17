@@ -47,9 +47,10 @@ const clash = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
 export function startsOf(c: Charger, day: number, minutes: number, taken: Span[], now: number): { at: number; free: boolean }[] {
   const open = hoursOn(c, new Date(day).getDay());
   const [from, to] = open ?? [0, 24];
+  const whole = !open || (from === 0 && to === 24);
   const out: { at: number; free: boolean }[] = [];
   for (let m = from * 60; m < to * 60; m += 30) {
-    if (open && m + minutes > to * 60) break;
+    if (!whole && m + minutes > to * 60) break;
     const d = new Date(day);
     d.setHours(0, m, 0, 0);
     const at = d.getTime();

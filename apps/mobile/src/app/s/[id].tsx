@@ -1,10 +1,12 @@
+import * as React from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { MapPinOff } from "lucide-react-native";
 import { plugText, rupees } from "@/data/chargers";
-import { readScan, SCAN_TEXT } from "@/data/scan";
+import { SCAN_TEXT, type Scanned } from "@/data/scan";
 import { useStore } from "@/data/store";
 import { Dial } from "@/screens/chargers";
+import { WaitStep } from "@/screens/start";
 import { Button, Press } from "@/ui/buttons";
 import { Empty, Group, Page } from "@/ui/page";
 import { T } from "@/ui/text";
@@ -15,11 +17,21 @@ export default function Site() {
   const router = useRouter();
   const s = useStore();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const r = readScan(`https://charge.waytaraenergy.com/s/${id}`);
+  const [r, setR] = React.useState<Scanned | null>(null);
+  const look = React.useEffectEvent(() => void s.scan(`https://charge.waytaraenergy.com/s/${id}`).then(setR));
+  React.useEffect(() => {
+    if (s.ready) look();
+  }, [s.ready, id]);
+  if (!r)
+    return (
+      <Page title="Site">
+        <WaitStep text="Opening the site" />
+      </Page>
+    );
   if (r.kind !== "site")
     return (
       <Page title="Site" foot={<Button title="Show the map" onPress={() => router.replace("/")} />}>
-        <Empty icon={MapPinOff} title="Site not found" text={SCAN_TEXT.unknown} />
+        <Empty icon={MapPinOff} title="Site not found" text={r.kind === "signin" ? SCAN_TEXT.signin : SCAN_TEXT.unknown} />
       </Page>
     );
   const open = (charger: string) => {
@@ -37,10 +49,10 @@ export default function Site() {
               <View style={{ flex: 1 }}>
                 <T s="headline">{c.label}</T>
                 <T s="footnote" c={color.text2}>
-                  {c.kw} kW · {plugText(c)} · No. {c.code}
+                  {[c.kw && `${c.kw} kW`, c.plug && plugText(c), `No. ${c.code}`].filter(Boolean).join(" · ")}
                 </T>
               </View>
-              <T s="headline">{rupees(c.price)}</T>
+              <T s="headline">{c.allowance ? "Free" : c.noPrice ? "" : rupees(c.price)}</T>
             </View>
           </Press>
         ))}

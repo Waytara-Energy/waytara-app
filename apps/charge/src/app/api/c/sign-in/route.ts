@@ -18,6 +18,11 @@ export async function POST(req: NextRequest) {
   } else {
     return NextResponse.json({ error: "Verify your phone number first." }, { status: 400 });
   }
+  // sample data with the test code (never in production): nobody is written down
+  if (phone && typeof b.idToken !== "string" && (await sampleScenario()) === "visitor") {
+    await setSample("new");
+    return NextResponse.json({ ok: true, phone });
+  }
   const { data, error } = await driverDb().rpc("charge_driver_sign_in", { p_phone: phone });
   if (error || !data) return NextResponse.json({ error: dbMessage(error, "Could not sign you in right now. Try again.").message }, { status: 400 });
   const r = data as unknown as { token: string; phone: string };

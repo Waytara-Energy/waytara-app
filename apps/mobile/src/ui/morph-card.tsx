@@ -2,7 +2,7 @@ import * as React from "react";
 import { Keyboard, Platform, ScrollView, View } from "react-native";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { Glass } from "./glass";
-import { margin, radius, spring } from "./tokens";
+import { margin, radius, spring, widest } from "./tokens";
 
 /**
  * The one glass card of the flow. It stays on the screen while its content changes and grows or shrinks to fit the next step, the way iOS
@@ -47,8 +47,8 @@ export function MorphCard({ step, fill, max, bottom, onHeight, children }: { ste
 
   const box = useAnimatedStyle(() => ({ height: height.value, transform: [{ translateY: -lift.value }] }));
   return (
-    <Animated.View style={[{ position: "absolute", left: margin, right: margin, bottom }, box]}>
-      <Glass radius={radius.card} style={{ flex: 1 }}>
+    <Animated.View pointerEvents="box-none" style={[{ position: "absolute", left: margin, right: margin, bottom, alignItems: "center" }, box]}>
+      <Glass radius={radius.card} style={{ flex: 1, width: "100%", maxWidth: widest.card }}>
         <Animated.View key={step} entering={FadeIn.delay(90).duration(260)} exiting={FadeOut.duration(120)} style={{ position: "absolute", left: 0, right: 0, top: 0, height: fill ? room : Math.min(inner || room, room) }}>
           {fill ? (
             <View style={{ flex: 1 }}>{children}</View>

@@ -8,8 +8,11 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { ArrowLeft, Camera, CameraOff, Flashlight, FlashlightOff, Hash, Images, ScanQrCode, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CHARGERS } from "@/data/chargers";
-import { readScan, SCAN_TEXT } from "@/data/scan";
+import { LIVE } from "@/data/live/on";
+import { readCode, SCAN_TEXT } from "@/data/scan";
 import { useStore } from "@/data/store";
+import { readerFromHere } from "@/data/live/reader";
+import { goBack } from "@/ui/back";
 import { Button, Circle, Link, Press } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { Glass } from "@/ui/glass";
@@ -18,6 +21,9 @@ import { Group, Page, Row } from "@/ui/page";
 import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, margin, pad, space } from "@/ui/tokens";
+
+if (LIVE) readerFromHere();
+const WEB = Platform.OS === "web";
 
 /** Standing at a charger: scan its sticker or the code of the site, choose a picture of it, or type the number under the code, and charge there. */
 export default function Scan() {
@@ -37,16 +43,16 @@ export default function Scan() {
     haptic.bad();
     setBad(why);
   };
-  const take = (code: string) => {
+  const take = async (code: string) => {
     if (last.current === code) return;
     last.current = code;
-    const r = readScan(code);
-    if (r.kind === "unknown" || r.kind === "other") return fail(r.kind);
+    const r = await s.scan(code);
+    if (r.kind !== "charger" && r.kind !== "site") return fail(r.kind);
     haptic.good();
     // a site with several chargers: which one is it?
     if (r.kind === "site" && r.list.length > 1) return router.replace(`/s/${r.list[0].id}`);
     s.setAsk({ charger: r.kind === "site" ? r.list[0].id : r.c.id, charge: true });
-    router.back();
+    goBack(router);
   };
   /** A picture with the code in it. The phone hands over only the picture that was chosen. */
   const upload = async () => {
@@ -56,8 +62,8 @@ export default function Scan() {
     last.current = "";
     const found = await scanFromURLAsync(p.assets[0].uri, ["qr"]).catch(() => []);
     // a screenshot can hold several codes: ours first
-    const ours = found.find((x) => readScan(x.data).kind !== "other") ?? found[0];
-    if (ours) take(ours.data);
+    const ours = found.find((x) => readCode(x.data)) ?? found[0];
+    if (ours) void take(ours.data);
     else fail("none");
   };
 
@@ -82,7 +88,7 @@ export default function Scan() {
           <T s="footnote" accessibilityLiveRegion="polite" c={bad ? color.red : color.text2} style={{ marginHorizontal: space.l }}>
             {bad ? SCAN_TEXT[bad] : "It is printed under the QR code on the charger."}
           </T>
-          <Button title="Open this charger" disabled={text.length < 4} onPress={() => take(text)} />
+          <Button title="Open this charger" disabled={text.length < 4} onPress={() => void take(text)} />
           <Link
             title="Scan the code instead"
             onPress={() => {
@@ -91,10 +97,10 @@ export default function Scan() {
             }}
           />
         </View>
-        {__DEV__ ? (
+        {__DEV__ && !LIVE ? (
           <Group title="Test numbers" note="Only here while we design.">
             {CHARGERS.map((c) => (
-              <Row key={c.id} title={c.code} value={c.site} onPress={() => take(c.code)} />
+              <Row key={c.id} title={c.code} value={c.site} onPress={() => void take(c.code)} />
             ))}
           </Group>
         ) : null}
@@ -105,14 +111,14 @@ export default function Scan() {
     const refused = !!may && !may.canAskAgain;
     return (
       <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: Math.max(inset.top, margin), paddingHorizontal: margin, paddingBottom: Math.max(inset.bottom, margin) }}>
-        <Circle icon={ArrowLeft} label="Back" onPress={() => router.back()} inCard />
+        <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router)} inCard />
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: pad }}>
           <Badge icon={refused ? CameraOff : ScanQrCode} at={72} bg={refused ? color.fill : color.green} />
           <T s="title2" center style={{ marginTop: pad }}>
             {refused ? "The camera is off" : "Scan the charger"}
           </T>
           <T s="subhead" c={color.text2} center style={{ marginTop: space.s }}>
-            {refused ? "Turn it on for this app in Settings, or type the number that is printed under the code." : "The code on the charger opens it here at once. Your phone asks next if the app may use the camera. We take no pictures."}
+            {refused ? `Turn it on for this ${WEB ? "site in your browser's settings" : "app in Settings"}, or type the number that is printed under the code.` : `The code on the charger opens it here at once. Your ${WEB ? "browser asks next if this site" : "phone asks next if the app"} may use the camera. We take no pictures.`}
           </T>
         </View>
         {refused && Platform.OS !== "web" ? <Button title="Open Settings" icon={Camera} onPress={() => void Linking.openSettings()} /> : <Button title="Continue" onPress={() => void ask()} />}
@@ -133,7 +139,7 @@ export default function Scan() {
   const top = (height - at) / 2 - 36;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
-      <CameraView style={StyleSheet.absoluteFill} facing="back" enableTorch={light} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={(e) => take(e.data)} />
+      <CameraView style={StyleSheet.absoluteFill} facing="back" enableTorch={light} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={(e) => void take(e.data)} />
       {/* the camera fills the screen; only the edges are darker, for the buttons */}
       <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0.65)", "rgba(0,0,0,0)"]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: inset.top + 120 }} />
       <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.75)"]} style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 240 }} />
@@ -146,7 +152,7 @@ export default function Scan() {
         </View>
       </View>
       <View style={{ position: "absolute", top: Math.max(inset.top, margin), left: margin, right: margin, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Circle icon={ArrowLeft} label="Back" onPress={() => router.back()} />
+        <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router)} />
         <Circle icon={light ? FlashlightOff : Flashlight} label={light ? "Light off" : "Light on"} on={light} onPress={() => setLight(!light)} />
       </View>
       <View style={{ position: "absolute", left: pad, right: pad, bottom: Math.max(inset.bottom, margin) + space.s, flexDirection: "row", justifyContent: "space-between" }}>

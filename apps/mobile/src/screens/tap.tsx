@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { ScanFace, SmartphoneNfc, X, Zap } from "lucide-react-native";
 import type { Charger } from "@/data/chargers";
 import { rupees } from "@/data/money";
-import type { Job } from "@/screens/start";
+import type { Job } from "@/data/store";
 import { TAP_WAIT, type TapSet } from "@/data/tap";
 import type { Vehicle } from "@/data/vehicles";
 import { Button, Circle, Link } from "@/ui/buttons";
@@ -15,7 +15,7 @@ import { unlock, useUnlockName } from "@/ui/unlock";
 import { Top, type Cap } from "./amount";
 
 /** The phone was held to a charger: what was chosen before, and then only the check that was chosen. */
-export function TapStep({ c, car, set, job, can, cap, plugged, onCar, onClose, onStart, onOther, onPay }: { c: Charger; car: Vehicle | null; set: TapSet; job: Job; can: number; cap: Cap | null; plugged: boolean; onCar: () => void; onClose: () => void; onStart: () => void; onOther: () => void; onPay: () => void }) {
+export function TapStep({ c, car, set, job, can, cap, plugged, onCar, onClose, onStart, onOther, onPay }: { c: Charger; car: Vehicle | null; set: TapSet; job: Job & { kwh: number }; can: number; cap: Cap | null; plugged: boolean; onCar: () => void; onClose: () => void; onStart: () => void; onOther: () => void; onPay: () => void }) {
   const name = useUnlockName();
   const free = job.by === "free";
   const short = !free && can < job.paid;

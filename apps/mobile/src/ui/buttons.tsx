@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import type { LucideIcon } from "lucide-react-native";
@@ -66,6 +66,8 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, dis
 /** The main action: green, one per screen. "quiet" is for a second choice, "danger" for an action that ends or removes something. */
 export function Button({ title, label, icon: Icon, onPress, disabled, quiet, danger, style }: { title: string; label?: string; icon?: LucideIcon; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; style?: StyleProp<ViewStyle> }) {
   const ink = disabled ? color.text3 : color.text;
+  // a browser cannot shrink a text until it fits: next to another button a longer one is set smaller
+  const small = Platform.OS === "web" && StyleSheet.flatten(style)?.flex !== undefined && title.length + (Icon ? 4 : 0) > 11;
   return (
     <Press label={label ?? title} onPress={onPress} disabled={disabled} style={style}>
       <View style={[st.button, (quiet || disabled) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
@@ -75,7 +77,7 @@ export function Button({ title, label, icon: Icon, onPress, disabled, quiet, dan
             <Icon size={20} strokeWidth={2} color={ink} />
           </View>
         ) : null}
-        <T s="headline" c={ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ flexShrink: 1 }}>
+        <T s="headline" c={ink} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[{ flexShrink: 1 }, small && { fontSize: 14 }]}>
           {title}
         </T>
       </View>

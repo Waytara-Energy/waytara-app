@@ -6,7 +6,8 @@ import { Button, Circle, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, size, space } from "@/ui/tokens";
-import { kmText, plugText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
+import { kmText, placeText, plugText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
+import { LIVE } from "@/data/live/on";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
 const DOWN: Record<Down, LucideIcon> = { offline: CloudOff, maintenance: Wrench, broken: Ban };
@@ -56,11 +57,11 @@ export function State({ c }: { c: Charger }) {
 }
 
 export function Price({ c }: { c: Charger }) {
-  if (c.allowance)
+  if (c.allowance || c.noPrice)
     return (
       <View style={{ height: 76, justifyContent: "center" }}>
         <T s="title2" center style={{ fontSize: 30, lineHeight: 38 }}>
-          Free for you
+          {!c.allowance ? "No price yet" : c.free?.from === "family" ? "Family account" : "Free for you"}
         </T>
       </View>
     );
@@ -90,7 +91,7 @@ export function Extras({ c }: { c: Charger }) {
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 20 }}>
         <Icon size={15} color={c.state === "busy" ? color.amber : color.text2} />
         <T s="footnote" c={c.state === "busy" ? color.amber : color.text2} style={{ fontFamily: "Poppins_500Medium" }}>
-          {c.state === "busy" ? stateText(c) : (c.back ?? "No signal from the charger")}
+          {c.state === "busy" ? stateText(c) : (c.back ?? (c.down === "maintenance" || c.down === "broken" ? stateText(c) : "No signal from the charger"))}
         </T>
       </View>
     );
@@ -101,13 +102,12 @@ export function Extras({ c }: { c: Charger }) {
         <>
           <Star size={14} color={color.amber} fill={color.amber} />
           <T s="footnote">
-            {c.rating.avg.toFixed(1)} ({c.rating.count} reviews)
+            {c.rating.avg.toFixed(1)} ({c.rating.count} {c.rating.count === 1 ? "review" : "reviews"})
           </T>
         </>
       ) : null}
       <T s="footnote" c={color.text2}>
-        {c.rating ? "· " : ""}
-        {text ?? `${c.current}, ${plugText(c)}`}
+        {[c.rating ? "·" : "", text ?? (c.plug ? `${c.current}, ${plugText(c)}` : c.update)].filter(Boolean).join(" ")}
       </T>
     </View>
   );
@@ -116,8 +116,9 @@ export function Extras({ c }: { c: Charger }) {
 /** What can be done with this charger now: charge, be told when it is free, or nothing while it does not work. The button says the state, too. */
 export function ChargeButton({ c, told, charging, onTell, onCharge }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void }) {
   if (charging) return <Button title="You are charging now" disabled style={{ flex: 1 }} />;
-  if (c.state === "free") return <Button title={`Available · ${c.kw} kW`} label={`Available, ${c.kw} kilowatts. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
-  if (c.state === "busy") return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
+  if (c.state === "free") return <Button title={["Available", c.kw && `${c.kw} kW`].filter(Boolean).join(" · ")} label={`Available${c.kw ? `, ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
+  // the server cannot tell anybody yet when a charger is free
+  if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
   return <Button title={stateText(c)} disabled style={{ flex: 1 }} />;
 }
 
@@ -139,11 +140,11 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
                     {x.site}
                   </T>
                   <T s="title3" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_400Regular", flexShrink: 0 }}>
-                    · {kmText(km(x))}
+                    {kmText(km(x)) && `· ${kmText(km(x))}`}
                   </T>
                 </View>
                 <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: 36 }}>
-                  {x.label}, {x.area}
+                  {placeText(x)}
                 </T>
                 <View style={{ height: space.l }} />
                 <Price c={x} />
@@ -162,12 +163,17 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
         </Press>
       </View>
       <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l }}>
-        {c.state === "off" ? null : <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} inCard at={52} />}
+        {c.state === "off" || c.bookable === false ? null : <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} inCard at={52} />}
         <ChargeButton c={c} told={told.includes(c.id)} onTell={() => onTell(c.id)} onCharge={onCharge} />
         <Circle icon={Navigation} label="Directions" onPress={() => onDirections(c)} inCard at={52} />
       </View>
       <View accessible accessibilityLabel={`Charger ${at + 1} of ${list.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>
-        {list.map((x, i) => (
+        {list.length > 12 ? (
+          <T s="caption" c={color.text2}>
+            {at + 1} of {list.length}
+          </T>
+        ) : null}
+        {(list.length > 12 ? [] : list).map((x, i) => (
           <View key={x.id} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === at ? color.text : "rgba(255,255,255,0.32)" }} />
         ))}
       </View>

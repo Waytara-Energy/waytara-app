@@ -1,19 +1,23 @@
 import "server-only";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { cookies } from "next/headers";
-import type { PublicReview } from "@waytara/charge/feedback";
+import type { PublicReview, Rating } from "@waytara/charge/feedback";
 import { readCode, type ChargerInfo } from "@waytara/charge/place";
 import { DOWN_TEXT } from "@waytara/charge/status";
 import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
 import type { BoardCharger, SiteBoard } from "./board-types";
 import type { ChargeAccount, ChargeHistory, ChargeUse, ChargeView, FamilyList, FamilyMember, FamilyUse, FoundCharger, Profile, SitePlace, Wallet, WalletHistory } from "./driver";
 import type { Registered } from "./registered";
+import { openBookings, savedCall, shrink, type Place, type Saved, type SavedCar } from "./sample-saved";
 import { isScenario, SAMPLE_COOKIE, type Scenario } from "./sample-scenarios";
+import { MORE_SITES } from "./sample-sites";
 
 // The server side of the sample data (see sample-scenarios.ts). While it is on, the driver's sign-in is swapped for a sample token; every
 // database call made with that token is answered here instead (lib/charge/driver.ts), so the database never sees it. A charge can be "started"
-// and "stopped" for real-looking screens: it runs six times faster than a real one and lives in a cookie, as does a test payment.
+// and "stopped" for real-looking screens: it runs six times faster than a real one and lives in a cookie, as does a test payment. What the driver saves (cars, bookings, reports, their profile) is kept the same way: sample-saved.ts.
 
 const STATE_COOKIE = "wt_sample_state";
+const SAVED_COOKIE = "wt_sample_saved";
 const SPEED = 6;
 const DAY = 86_400_000;
 
@@ -35,6 +39,7 @@ export function tokenScenario(token: unknown): Scenario | null {
 export async function setSample(s: Scenario | null) {
   const jar = await cookies();
   jar.delete(STATE_COOKIE);
+  jar.delete(SAVED_COOKIE);
   if (s) jar.set(SAMPLE_COOKIE, s, { httpOnly: false, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 7 * 24 * 3600 });
   else jar.delete(SAMPLE_COOKIE);
 }
@@ -56,7 +61,11 @@ interface Run {
 interface State {
   run?: Run;
   paid?: { e: string; kwh: number; amount: number; at: number };
+  /** the charger somebody is looking at, and since when: the car is "plugged in" there a few seconds later */
+  look?: { e: string; t: number };
 }
+const PLUG_AFTER = 6000;
+const LOOKING = 15 * 60_000;
 
 async function readState(): Promise<State> {
   const raw = (await cookies()).get(STATE_COOKIE)?.value;
@@ -72,7 +81,21 @@ async function writeState(s: State) {
   (await cookies()).set(STATE_COOKIE, Buffer.from(JSON.stringify(s)).toString("base64url"), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 24 * 3600 });
 }
 
-// ---- the made-up world: four sites around the WayTara office (Chennai) -----------------------------------------------------------------
+async function readSaved(): Promise<Saved> {
+  const raw = (await cookies()).get(SAVED_COOKIE)?.value;
+  if (!raw) return {};
+  try {
+    return JSON.parse(inflateRawSync(Buffer.from(raw, "base64url"), { maxOutputLength: 100_000 }).toString("utf8")) as Saved;
+  } catch {
+    return {};
+  }
+}
+
+async function writeSaved(s: Saved) {
+  (await cookies()).set(SAVED_COOKIE, deflateRawSync(JSON.stringify(shrink(s))).toString("base64url"), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 7 * 24 * 3600 });
+}
+
+// ---- the made-up world: four sites around the WayTara office (Chennai), and more all over the city -----------------------------------------------------------------
 
 const id = (n: number) => `5a3e0000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const CENTRE = { lat: 13.0418, lng: 80.2605 };
@@ -81,13 +104,21 @@ const ago = (minutes: number) => iso(Date.now() - minutes * 60_000);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
-const SITES = {
+interface Site {
+  id: string;
+  name: string;
+  payments: boolean;
+  power: string;
+  rating: Rating | null;
+}
+const SITES: Record<string, Site> = {
   home: { id: id(1), name: "Green Park Residency", payments: true, power: "solar_battery_inverter_ev", rating: null },
-  hub: { id: id(2), name: "WayTara Hub, OMR", payments: true, power: "solar_inverter_ev", rating: { avg: 4.6, count: 38 } },
-  mall: { id: id(3), name: "Phoenix Mall, P2", payments: true, power: "ev_charger_only", rating: { avg: 3.9, count: 112 } },
-  cafe: { id: id(4), name: "Bean There Café", payments: true, power: "solar_battery_inverter_ev", rating: { avg: 4.8, count: 21 } },
-} as const;
-type SiteKey = keyof typeof SITES;
+  hub: { id: id(2), name: "WayTara Hub, OMR", payments: true, power: "solar_inverter_ev", rating: { avg: 4.6, count: 38, stars: [27, 8, 2, 1, 0] } },
+  mall: { id: id(3), name: "Phoenix Mall, P2", payments: true, power: "ev_charger_only", rating: { avg: 3.9, count: 112, stars: [44, 32, 20, 10, 6] } },
+  cafe: { id: id(4), name: "Bean There Café", payments: true, power: "solar_battery_inverter_ev", rating: { avg: 4.8, count: 21, stars: [18, 2, 1, 0, 0] } },
+  ...Object.fromEntries(MORE_SITES.map((s, i) => [`more${i}`, { id: id(10 + i), name: s.name, payments: true, power: s.power, rating: s.rating ?? null }])),
+};
+type SiteKey = string;
 
 interface SampleCharger {
   id: string;
@@ -116,18 +147,42 @@ const CHARGERS: SampleCharger[] = [
   { id: id(301), label: "Bay 1", site: "mall", lat: CENTRE.lat + 0.0182, lng: CENTRE.lng + 0.0121, kw: 11, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "in_use", other: { startedMin: 38, kwh: 6.1, target: 15, kw: 10.4 } },
   { id: id(302), label: "Bay 2", site: "mall", lat: CENTRE.lat + 0.0184, lng: CENTRE.lng + 0.0123, kw: 22, public: true, price: 16, free: null, discount: null, offer: null, address: "Level P2, Phoenix Mall, Velachery", availability: "offline", status: { down: "maintenance", back: iso(Date.now() + 2 * DAY), update: "The new cable comes this week" } },
   { id: id(401), label: "Bay 1", site: "cafe", lat: CENTRE.lat - 0.0043, lng: CENTRE.lng - 0.0152, kw: 7.4, public: true, price: 15, free: 1, discount: null, offer: "Free 1 kWh with any coffee", address: "4 Besant Avenue, Adyar", availability: "free" },
+  ...MORE_SITES.flatMap((s, i) =>
+    s.chargers.map((c, k): SampleCharger => ({
+      id: id((10 + i) * 100 + k + 1),
+      label: c.label,
+      site: `more${i}`,
+      // chargers of one site stand next to each other
+      lat: s.lat + k * 0.00009,
+      lng: s.lng + k * 0.00012,
+      kw: c.kw,
+      public: !c.private,
+      price: c.price,
+      free: c.free ?? null,
+      discount: c.discount ?? null,
+      offer: c.offer ?? null,
+      address: s.address,
+      availability: c.state ?? "free",
+      ...(c.state === "in_use" ? { other: { startedMin: 22, kwh: r2(c.kw * 0.3), target: r2(c.kw * 0.7), kw: r2(c.kw * 0.85) } } : {}),
+    })),
+  ),
 ];
+/** the office's own bays, for the sample driver with a wallet */
+const OFFICE = `more${MORE_SITES.findIndex((s) => s.name === "WayTara Office")}`;
 
 const PLACES: Record<SiteKey, SitePlace> = {
   home: { facilities: ["cctv", "security"], note: "Block C basement, next to the lift", open_from: null, open_to: null, open_now: true, seller_name: null, gst_pct: null, cashback: null },
   hub: { facilities: ["restroom", "cafe", "drinking_water", "rest_area", "wifi", "air", "wheelchair"], note: "Behind the showroom, enter from the service road", open_from: null, open_to: null, open_now: true, seller_name: "WayTara Hub", gst_pct: 18, cashback: { [id(201)]: { pct: 5, max: 25 } } },
   mall: { facilities: ["restroom", "food", "shop", "parking", "atm", "play_area"], note: null, open_from: "10:00", open_to: "22:00", weekend: "hours", weekend_from: "09:00", weekend_to: "23:00", open_now: true, seller_name: "Phoenix Mall", gst_pct: 18, cashback: null },
   cafe: { facilities: ["cafe", "restroom", "wifi"], note: null, open_from: "08:00", open_to: "21:00", open_now: true, seller_name: null, gst_pct: null, cashback: null },
+  ...Object.fromEntries(MORE_SITES.map((s, i) => [`more${i}`, { facilities: s.facilities, note: s.note, open_from: s.open?.[0] ?? null, open_to: s.open?.[1] ?? null, open_now: true, seller_name: s.gst ? s.name : null, gst_pct: s.gst ?? null, cashback: null }])),
 };
 
 const charger = (equipment: string) => CHARGERS.find((c) => c.id === equipment) ?? null;
 /** 22 kW and more is DC on a stand; the number is made from the id */
 const infoOf = (c: SampleCharger): ChargerInfo => (c.kw >= 22 ? { code: `4${c.id.slice(-5)}`, plug: "ccs2", connectors: 2, mount: "stand" } : { code: `4${c.id.slice(-5)}`, plug: "type2", connectors: 1, mount: "wall" });
+/** the owner lets drivers book it */
+const isBookable = (c: SampleCharger) => c.site !== "cafe" && c.status?.down == null;
 const priceNow = (c: SampleCharger) => (c.discount ? r2(c.price * (1 - c.discount / 100)) : c.price);
 export const isSampleSite = (site: string) => Object.values(SITES).some((s) => s.id === site);
 export const sampleChargerSite = (equipment: string) => {
@@ -297,6 +352,7 @@ function persona(s: Scenario): Persona {
         id: id(902),
         phone: "+919000000102",
         name: "Priya",
+        email: "priya@example.com",
         access: [
           {
             site: "home",
@@ -326,6 +382,7 @@ function persona(s: Scenario): Persona {
         id: id(903),
         phone: "+919000000103",
         name: "Karthik",
+        email: "karthik@example.com",
         access: [
           {
             site: "home",
@@ -364,6 +421,7 @@ function persona(s: Scenario): Persona {
         id: id(904),
         phone: "+919000000104",
         name: "Divya",
+        email: "divya@example.com",
         memberOf: {
           ...member({
             n: 1,
@@ -395,6 +453,7 @@ function persona(s: Scenario): Persona {
         phone: "+919000000106",
         name: "Rahul",
         email: "rahul@example.com",
+        access: [{ site: OFFICE, chargers: CHARGERS.filter((c) => c.site === OFFICE && !c.public).map((c) => c.id), name: "Rahul, WayTara team", label: null, billing: "free", price: null, daily: 15, monthly: 300, ends: null, use: { used_today: 4.5, used_month: 71.2, left_today: 10.5, left_month: 228.8 } }],
         wallet: w,
         afterLimit: "wallet",
         limits: { daily_kwh: null, weekly_kwh: 60, monthly_kwh: 150, total_kwh: null, total_from: ago(60 * 24 * 90), use_overall: false },
@@ -433,6 +492,7 @@ function persona(s: Scenario): Persona {
         id: id(907),
         phone: "+919000000109",
         name: "Sneha",
+        email: "sneha@example.com",
         charges: [
           charge({ equipment: id(201), minutesAgo: 60 * 5, minutes: 21, kwh: 9.4, source: "paid", payment_id: id(7011), amount_used: 152.28, stop_reason: "Local" }),
           charge({ equipment: id(301), minutesAgo: 60 * 24 * 2 + 100, minutes: 52, kwh: 9, source: "paid", payment_id: id(7012), amount_used: 144 }),
@@ -485,8 +545,50 @@ function runCharge(p: Persona, run: Run): Charge {
   });
 }
 
+const CARS: Partial<Record<Scenario, SavedCar[]>> = {
+  free: [{ id: id(9501), name: "Tata Tiago EV", plate: null, battery_kwh: 24 }],
+  guest: [{ id: id(9502), name: "MG Windsor EV", plate: null, battery_kwh: 38 }],
+  family: [{ id: id(9503), name: "Tata Nexon EV", plate: null, battery_kwh: 45 }],
+  wallet: [{ id: id(9504), name: "Tata Nexon EV", plate: null, battery_kwh: 45 }, { id: id(9505), name: "Mahindra BE 6", plate: null, battery_kwh: 59 }],
+  upi: [{ id: id(9506), name: "MG Comet EV", plate: null, battery_kwh: 17.3 }],
+};
+let made = 0;
+const newId = () => id((Date.now() % 1e10) * 100 + (made++ % 100));
+
+/** What savedCall needs to know of the sample world. */
+const placeOf = (s: Scenario, p: Persona): Place => ({
+  names: (e) => {
+    const c = charger(e);
+    return c ? { charger: c.label, site: SITES[c.site].name, bookable: isBookable(c) } : null;
+  },
+  cars: CARS[s] ?? [],
+  members: persona(s).members.map((m) => ({ id: m.id, phone: m.phone, name: m.name, daily_kwh: m.daily_kwh, weekly_kwh: m.weekly_kwh, monthly_kwh: m.monthly_kwh, hours_from: m.hours_from, hours_to: m.hours_to, carry_forward: m.carry_forward, extra_kwh: m.extra_kwh })),
+  balance: r2(p.wallet.balance - p.wallet.held),
+  taken: (e) => {
+    const t = charger(e)?.status?.taken;
+    return t ? [{ from: Date.parse(t.from), to: Date.parse(t.to) }] : [];
+  },
+});
+
+/** The persona with what was saved in this browser. */
+function withSaved(p: Persona, v: Saved): Persona {
+  const before = new Map(p.members.map((m) => [m.id, m]));
+  const money = (v.money ?? []).reduce((a, m) => a + m.amount, 0);
+  return {
+    ...p,
+    name: v.name === undefined ? p.name : v.name,
+    email: v.email === undefined ? p.email : v.email,
+    limits: v.limits ? { ...p.limits, ...v.limits } : p.limits,
+    memberOf: v.left ? null : p.memberOf,
+    members: v.members ? v.members.map((m, i) => ({ ...(before.get(m.id) ?? member({ n: 20 + i, phone: m.phone, name: m.name ?? "", signed_up: false, use: familyUse({ left: m.daily_kwh }), days: [] })), ...m })) : p.members,
+    wallet: money ? wallet({ ...p.wallet, balance: r2(p.wallet.balance + money) }) : p.wallet,
+    entries: [...(v.money ?? []).map((m, i) => ({ id: id(6100 + i), kind: m.amount > 0 ? ("topup" as const) : ("withdraw" as const), amount: m.amount, is_test: true, note: null, created_at: iso(m.at), by_phone: null, order_id: null, payment_method: m.amount > 0 ? "upi" : null, method_detail: null, cf_payment_id: null, bank_reference: null, kwh_charged: null, price_per_kwh: null, session_id: null, site: null, charger: null, withdraw_status: null })).reverse(), ...p.entries],
+  };
+}
+
 async function world(s: Scenario) {
-  const p = persona(s);
+  const saved = await readSaved();
+  const p = withSaved(persona(s), saved);
   const st = await readState();
   const run = st.run && charger(st.run.e) ? st.run : null;
   const live = run && !runNow(run).ended ? run : null;
@@ -506,7 +608,7 @@ async function world(s: Scenario) {
     if (p.memberOf) p.memberOf.owner_wallet = wallet({ ...p.memberOf.owner_wallet, held });
     else p.wallet = wallet({ ...p.wallet, held });
   }
-  return { p, st, live };
+  return { p, st, live, saved };
 }
 
 // ---- answers in the shapes the screens expect -----------------------------------------------------------------------------------------
@@ -636,7 +738,15 @@ export async function sampleChargeView(token: string, equipment: string) {
   const c = charger(equipment);
   if (!c) return { ok: false as const, message: "This charger was not found.", signedOut: false, status: 404 };
   const { p, st, live } = await world(s);
-  return { ok: true as const, view: { ...view(p, st, live, c), place: PLACES[c.site] } };
+  const seen = view(p, st, live, c);
+  if (seen.availability === "free") {
+    const now = Date.now();
+    const since = st.look?.e === c.id && now - st.look.t < LOOKING ? st.look.t : null;
+    // a page of the old site cannot keep it, only its own calls can
+    if (since === null) await writeState({ ...st, look: { e: c.id, t: now } }).catch(() => undefined);
+    else if (now - since > PLUG_AFTER) seen.availability = "plugged";
+  }
+  return { ok: true as const, view: { ...seen, place: PLACES[c.site] } };
 }
 
 export async function sampleBoard(site: string, token: string | null): Promise<SiteBoard | null> {
@@ -725,6 +835,7 @@ export async function sampleFind(lat: number | null, lng: number | null, q: stri
       free_kwh_day: c.free,
       price_now: (p && accessFor(p, c)?.price) || priceNow(c),
       private: !c.public,
+      bookable: isBookable(c),
       registered: reg(c),
       busy: c.availability === "in_use",
       availability: c.availability,
@@ -747,7 +858,7 @@ const NOT_SAVED = { code: "SAMPLE", message: "Sample data is on, so this is not 
 /** A database call made with a sample token: reads get the sample data; a charge or a test payment is simulated; anything else is refused. */
 export async function sampleRpc(fn: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { code: string; message: string } | null }> {
   const s = tokenScenario(args.p_token)!;
-  const { p, st, live } = await world(s);
+  const { p, st, live, saved } = await world(s);
   const ok = (data: unknown) => ({ data, error: null });
   switch (fn) {
     case "charge_history":
@@ -804,6 +915,10 @@ export async function sampleRpc(fn: string, args: Record<string, unknown>): Prom
         k = r3(Math.max(0.5, a?.use.left_today ?? 10));
       }
       await writeState({ run: { e: c.id, t: Date.now(), k, s: src, p: price } });
+      // a booking for now is used up by this charge
+      const now = Date.now();
+      if (openBookings(saved, now).some((b) => b.equipment_id === c.id && b.start - now < 15 * 60_000))
+        await writeSaved({ ...saved, bookings: (saved.bookings ?? []).map((b) => (b.equipment_id === c.id && b.state === "booked" && b.start - now < 15 * 60_000 && b.end > now ? { ...b, state: "used" } : b)) });
       return ok({ pass_id: id(9002), kwh: k, price_per_kwh: price, token: "sample-session" });
     }
     case "charge_begin_undo":
@@ -815,13 +930,18 @@ export async function sampleRpc(fn: string, args: Record<string, unknown>): Prom
       return ok("sample-session");
     case "charge_driver_sign_out":
       return ok(true);
-    default:
-      return { data: null, error: NOT_SAVED };
+    default: {
+      const r = savedCall(fn, args, saved, placeOf(s, p), Date.now(), newId);
+      if (!r) return { data: null, error: NOT_SAVED };
+      if ("error" in r) return { data: null, error: { code: r.code ?? "55000", message: r.error } };
+      if (r.saved) await writeSaved(r.saved);
+      return ok(r.data);
+    }
   }
 }
 
 export function sampleReviews(site: string): PublicReview[] {
-  if (site !== SITES.hub.id) return [];
+  if (!Object.values(SITES).some((s) => s.id === site && s.rating)) return [];
   return [
     { name: "Karthik", stars: 5, at: ago(60 * 24 * 3), text: "Easy to find and it started at the first try.", reply: null },
     { name: "Rahul", stars: 4, at: ago(60 * 24 * 16), text: "Good charger. The bay is a bit narrow for a big SUV.", reply: "Thank you. Bay 2 is wider, please take that one." },

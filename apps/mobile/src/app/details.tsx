@@ -4,31 +4,36 @@ import { useRouter } from "expo-router";
 import { emailOk, nameOk } from "@/data/person";
 import { useStore } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
+import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
+import { gated } from "@/ui/gate";
 import { Page } from "@/ui/page";
+import { useSave } from "@/ui/save";
 import { T } from "@/ui/text";
 import { color, space } from "@/ui/tokens";
 
 /** Name and email, and the number that signs in (it cannot be changed here). */
-export default function Details() {
+function Details() {
   const router = useRouter();
   const s = useStore();
   const [name, setName] = React.useState(s.name);
   const [email, setEmail] = React.useState(s.email);
   const ok = nameOk(name) && emailOk(email);
+  const [busy, save] = useSave();
   return (
     <Page
       title="Your details"
       foot={
         <Button
-          title="Save"
-          disabled={!ok || (name === s.name && email === s.email)}
-          onPress={() => {
-            s.setName(name.trim());
-            s.setEmail(email.trim());
-            router.back();
-          }}
+          title={busy ? "Saving" : "Save"}
+          disabled={!ok || busy || (name === s.name && email === s.email)}
+          onPress={() =>
+            void save(
+              () => s.saveYou(name.trim(), email.trim()),
+              () => goBack(router, "/profile"),
+            )
+          }
         />
       }
     >
@@ -55,3 +60,5 @@ const Labelled = ({ text, children }: { text: string; children: React.ReactNode 
     {children}
   </View>
 );
+
+export default gated(Details);

@@ -2,9 +2,10 @@ import * as React from "react";
 import { ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Lock, MapPinOff, Search as Glass } from "lucide-react-native";
-import { FILTERS, findChargers, kmText, rupees, type Charger, type Filter } from "@/data/chargers";
+import { FILTERS, findChargers, kmText, placeText, rupees, type Charger, type Filter } from "@/data/chargers";
 import { useStore } from "@/data/store";
 import { State } from "@/screens/chargers";
+import { goBack } from "@/ui/back";
 import { Press } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { Empty, Group, Page } from "@/ui/page";
@@ -14,14 +15,14 @@ import { color, margin, space } from "@/ui/tokens";
 
 export default function Search() {
   const router = useRouter();
-  const { setAsk, favs, km } = useStore();
+  const { setAsk, favs, km, chargers } = useStore();
   const [q, setQ] = React.useState("");
   const [on, setOn] = React.useState<Filter[]>([]);
-  const list = findChargers(q, on, undefined, km);
+  const list = findChargers(q, on, chargers, km);
   const mine = q || on.length ? [] : list.filter((c) => favs.includes(c.id));
   const open = (c: Charger) => {
     setAsk({ charger: c.id });
-    router.back();
+    goBack(router);
   };
   return (
     <Page
@@ -69,20 +70,20 @@ function Found({ c, onPress }: { c: Charger; onPress: () => void }) {
           <T s="headline" numberOfLines={1} style={{ flex: 1 }}>
             {c.site}
           </T>
-          <T s="headline">{c.allowance ? "Free" : rupees(c.price)}</T>
-          {c.allowance ? null : (
+          <T s="headline">{c.allowance ? "Free" : c.noPrice ? "No price" : rupees(c.price)}</T>
+          {c.allowance || c.noPrice ? null : (
             <T s="footnote" c={color.text2} style={{ marginLeft: -4 }}>
               /kWh
             </T>
           )}
         </View>
         <T s="footnote" c={color.text2} numberOfLines={1}>
-          {c.label}, {c.area}
+          {placeText(c)}
         </T>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
           <State c={c} />
           <T s="footnote" c={color.text2}>
-            · {kmText(km(c))} · {c.kw} kW
+            {[kmText(km(c)), c.kw && `${c.kw} kW`].filter(Boolean).map((x) => `· ${x}`).join(" ")}
           </T>
         </View>
       </View>

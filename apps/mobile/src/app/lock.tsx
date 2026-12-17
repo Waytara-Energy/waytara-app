@@ -8,6 +8,7 @@ import { CHARGERS } from "@/data/chargers";
 import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { WORDING } from "@/data/notices";
 import { useStore } from "@/data/store";
+import { goBack } from "@/ui/back";
 import { Circle } from "@/ui/buttons";
 import { useNow } from "@/ui/now";
 import { T } from "@/ui/text";
@@ -25,8 +26,9 @@ export default function Lock() {
   const now = useNow(1000);
   const c = s.live?.c ?? CHARGERS[0];
   const run = s.live ?? { kwh: 18.6, target: 33.3, paid: 500 };
-  const share = run.kwh / run.target;
-  const left = minutesText(minutesFor(run.target - run.kwh, c.kw));
+  const target = run.target ?? 10;
+  const share = run.kwh / target;
+  const left = minutesText(minutesFor(target - run.kwh, c.kw));
   const cost = rupees(billOf(run.paid, run.kwh, c.price).cost);
   const list = [
     WORDING.done(c.site, "33.3 kWh", "₹499.50"),
@@ -83,7 +85,7 @@ export default function Lock() {
           </View>
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: space.s }}>
             <T s="footnote" maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
-              {run.kwh.toFixed(1)} of {kwhText(run.target)}
+              {run.kwh.toFixed(1)} of {kwhText(target)}
             </T>
             <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
               {cost} so far
@@ -113,7 +115,7 @@ export default function Lock() {
         </View>
       </ScrollView>
       <View style={{ position: "absolute", left: margin, top: Math.max(inset.top, margin) }}>
-        <Circle icon={ArrowLeft} label="Back" onPress={() => router.back()} inCard />
+        <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router)} inCard />
       </View>
     </View>
   );

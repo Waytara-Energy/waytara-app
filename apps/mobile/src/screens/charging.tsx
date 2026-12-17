@@ -1,5 +1,5 @@
 import * as React from "react";
-import { TextInput, View } from "react-native";
+import { TextInput, View, Platform } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import Svg, { Circle as Ring, Defs, LinearGradient, Stop } from "react-native-svg";
 import { Car, Check, CircleAlert, ReceiptText, Star } from "lucide-react-native";
@@ -13,43 +13,71 @@ import { broke, WHY_TEXT } from "@/data/ending";
 import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { kmFor } from "@/data/vehicles";
 import { PAY_NAME, type Charge, type Live } from "@/data/store";
-import { Top } from "./amount";
+import { TEST, Top } from "./amount";
 
 /** A charge that is running: the kWh in a ring that fills up, what it costs so far, and stopping it. */
-export function ChargingStep({ live, onStop }: { live: Live; onStop: () => void }) {
+export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promise<string | null> }) {
   const [sure, setSure] = React.useState(false);
+  const [stopping, setStopping] = React.useState(false);
+  const [wrong, setWrong] = React.useState("");
+  // the charger should have stopped by now: the button comes back
+  React.useEffect(() => {
+    if (!stopping) return;
+    const t = setTimeout(() => setStopping(false), 40_000);
+    return () => clearTimeout(t);
+  }, [stopping]);
+  const stop = async () => {
+    setWrong("");
+    setStopping(true);
+    const e = await onStop();
+    if (!e) return;
+    haptic.bad();
+    setStopping(false);
+    setWrong(e);
+  };
   const short = useShort();
-  const { cost, back } = billOf(live.paid, live.kwh, live.c.price);
-  const left = minutesFor(live.target - live.kwh, live.c.kw);
+  const { target } = live;
+  // nothing was paid before: the bill of the site, or a charge without an end
+  const { cost, back } = live.by === "bill" || target === null ? { cost: Math.round(live.kwh * live.c.price * 100) / 100, back: 0 } : billOf(live.paid, live.kwh, live.c.price);
+  const kw = live.kw ?? live.c.kw;
+  const left = target === null ? "Until full" : kw ? minutesText(minutesFor(Math.max(0, target - live.kwh), kw)) : "…";
   const at = short ? 176 : 208;
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
       <Top c={live.c}>
         <Pulse lost={live.lost} />
       </Top>
-      <View accessible accessibilityLabel={`${live.kwh.toFixed(1)} of ${kwhText(live.target)}`} style={{ width: at, height: at, alignSelf: "center", alignItems: "center", justifyContent: "center", marginTop: short ? space.m : space.l, marginBottom: short ? space.m : space.l }}>
-        <Progress at={at} share={live.kwh / live.target} />
+      <View accessible accessibilityLabel={target === null ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(target)}`} style={{ width: at, height: at, alignSelf: "center", alignItems: "center", justifyContent: "center", marginTop: short ? space.m : space.l, marginBottom: short ? space.m : space.l }}>
+        <Progress at={at} share={target === null ? 1 : Math.min(1, live.kwh / target)} />
         <T s="hero" maxFontSizeMultiplier={1} style={{ fontSize: 56, lineHeight: 64, fontVariant: ["tabular-nums"] }}>
           {live.kwh.toFixed(1)}
         </T>
         <T s="subhead" c={color.text2} maxFontSizeMultiplier={1.2}>
-          of {kwhText(live.target)}
+          {target === null ? "kWh" : `of ${kwhText(target)}`}
         </T>
       </View>
-      <Range km={kmFor(live.kwh, live.car)} of={kmFor(live.target, live.car)} />
+      <Range km={kmFor(live.kwh, live.car)} of={target === null ? null : kmFor(target, live.car)} />
       <View style={{ flexDirection: "row" }}>
-        <Stat label="Time left" value={minutesText(left)} />
-        <Stat label="Power" value={`${live.c.kw} kW`} line />
+        <Stat label="Time left" value={left} />
+        <Stat label="Power" value={kw ? `${Math.round(kw * 10) / 10} kW` : "…"} line />
         <Stat label="So far" value={live.by === "free" ? "Free" : rupees(cost)} line />
       </View>
       <T s="footnote" c={color.text2} center style={{ marginTop: space.l, minHeight: 36 }}>
-        {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? "You can leave the app. We tell you when it is done." : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "wallet" ? `Only ${rupees(cost)} is taken from your wallet.` : `${rupees(back)} goes back to where you paid from.`}
+        {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? `You can leave the ${Platform.OS === "web" ? "page" : "app"}. We tell you when it is done.` : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "bill" ? `${rupees(cost)} is written on the bill of the site.` : live.by === "wallet" || live.by === "family" ? `Only ${rupees(cost)} is taken from ${live.by === "wallet" ? "your" : "the"} wallet.` : `${rupees(back)} goes back to where you paid from.`}
+        {live.c.test ? ` ${TEST}` : ""}
       </T>
+      {wrong ? (
+        <T s="footnote" c={color.red} center accessibilityLiveRegion="assertive">
+          {wrong}
+        </T>
+      ) : null}
       <View style={{ flexDirection: "row", gap: space.m, marginTop: space.m, marginHorizontal: space.l - pad }}>
-        {sure && !live.lost ? (
+        {stopping ? (
+          <Button title="Stopping" quiet disabled style={{ flex: 1 }} />
+        ) : sure && !live.lost ? (
           <>
             <Button title="Keep charging" quiet onPress={() => setSure(false)} style={{ flex: 1 }} />
-            <Button title="Stop now" danger onPress={onStop} style={{ flex: 1 }} />
+            <Button title="Stop now" danger onPress={() => void stop()} style={{ flex: 1 }} />
           </>
         ) : (
           <Button title="Stop charging" quiet disabled={live.lost} onPress={() => setSure(true)} style={{ flex: 1 }} />
@@ -60,15 +88,15 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => void 
 }
 
 /** How much further the car goes with what is in it now, worked out from the battery and the range of this car. */
-function Range({ km, of }: { km: number; of: number }) {
+function Range({ km, of }: { km: number; of: number | null }) {
   return (
-    <View accessible accessibilityLabel={`About ${km} of ${of} kilometres of range added`} style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: space.s, height: 40, paddingHorizontal: space.l, marginBottom: space.l, borderRadius: 20, backgroundColor: "rgba(74,222,128,0.14)" }}>
+    <View accessible accessibilityLabel={of === null ? `About ${km} kilometres of range added` : `About ${km} of ${of} kilometres of range added`} style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: space.s, height: 40, paddingHorizontal: space.l, marginBottom: space.l, borderRadius: 20, backgroundColor: "rgba(74,222,128,0.14)" }}>
       <Car size={18} color={color.greenText} />
       <T s="subhead" c={color.greenText} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold", fontVariant: ["tabular-nums"] }}>
         +{km} km
       </T>
       <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
-        range added, {of} km in all
+        range added{of === null ? "" : `, ${of} km in all`}
       </T>
     </View>
   );
@@ -147,12 +175,12 @@ export function DoneStep({ x, onRate, onReceipt, onReport, onDone }: { x: Charge
           <T s="title2"> kWh</T>
         </T>
         <T s="subhead" center c={color.text2}>
-          {x.by === "free" ? "Free for you" : x.by === "wallet" ? `${rupees(x.cost)} from your wallet` : `${rupees(x.cost)}, paid with ${PAY_NAME[x.by]}`}
+          {x.test ? "A test: nothing was taken" : x.by === "free" ? "Free for you" : x.by === "bill" ? `${rupees(x.cost)} on the monthly bill of the site` : x.by === "wallet" || x.by === "family" ? `${rupees(x.cost)} from ${x.by === "wallet" ? "your" : "the family"} wallet` : `${rupees(x.cost)}, paid with ${PAY_NAME[x.by]}`}
         </T>
         <T s="subhead" center c={color.text2} style={{ marginTop: 2 }}>
           About {kmFor(x.kwh, x.car)} km of range added
         </T>
-        {x.back >= 1 && x.by !== "wallet" ? (
+        {x.back >= 1 && !["wallet", "family"].includes(x.by) ? (
           <T s="subhead" center c={color.greenText} style={{ marginTop: 2 }}>
             {rupees(x.back)} is on its way back to you
           </T>

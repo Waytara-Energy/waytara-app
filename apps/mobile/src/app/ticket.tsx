@@ -6,19 +6,22 @@ import { PROBLEM_NAME, STATE_NAME } from "@/data/help";
 import { timeText, useStore } from "@/data/store";
 import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Empty, Group, Page, Row } from "@/ui/page";
+import { useSave } from "@/ui/save";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 
 /** One report: what was written on both sides, writing more, and saying that it is solved. */
-export default function Ticket() {
+function Ticket() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const s = useStore();
   const r = s.reports.find((x) => x.id === id);
   const charge = s.charges.find((c) => c.id === r?.charge);
   const [text, setText] = React.useState("");
+  const [busy, save] = useSave();
 
   const read = React.useEffectEvent(() => {
     if (r && !r.seen) s.readReport(r.id);
@@ -40,26 +43,28 @@ export default function Ticket() {
           <Button
             title="It is solved"
             icon={Check}
-            onPress={() => {
-              s.closeReport(r.id);
-              haptic.good();
-            }}
+            disabled={busy}
+            onPress={() => void save(() => s.closeReport(r.id), haptic.good)}
           />
         ) : open ? (
           <Button
             title="Send"
-            disabled={text.trim().length < 2}
-            onPress={() => {
-              s.writeReport(r.id, text.trim());
-              setText("");
-              haptic.good();
-            }}
+            disabled={text.trim().length < 2 || busy}
+            onPress={() =>
+              void save(
+                () => s.writeReport(r.id, text.trim()),
+                () => {
+                  setText("");
+                  haptic.good();
+                },
+              )
+            }
           />
         ) : undefined
       }
     >
       <Group>
-        <Row title={`No. ${r.id}`} sub={timeText(r.at)} value={STATE_NAME[r.state]} valueTint={r.state === "answered" ? color.greenText : undefined} />
+        <Row title={`No. ${r.no}`} sub={timeText(r.at)} value={STATE_NAME[r.state]} valueTint={r.state === "answered" ? color.greenText : undefined} />
         {charge ? <Row icon={ReceiptText} title={charge.c.site} sub={timeText(charge.end)} onPress={() => router.push(`/receipt/${charge.id}`)} /> : null}
       </Group>
       <View accessibilityLiveRegion="polite" style={{ gap: space.m }}>
@@ -89,3 +94,5 @@ export default function Ticket() {
     </Page>
   );
 }
+
+export default gated(Ticket);

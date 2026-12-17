@@ -1,17 +1,17 @@
 import * as React from "react";
 import { ScrollView, View } from "react-native";
-import { ArrowLeft, ArrowRight, CalendarPlus, Clock3, Coffee, Heart, Info, Lock, MapPin, Navigation, ShoppingBag, SquareParking, Star, Tag, Toilet, UserRound, Utensils, Wifi, type LucideIcon } from "lucide-react-native";
-import { hoursText, kmText, type Charger, type Facility, type Review } from "@/data/chargers";
+import { Accessibility, ArrowLeft, ArrowRight, Banknote, Blocks, CalendarPlus, Cctv, Clock3, Coffee, GlassWater, Heart, Info, Lock, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, UserRound, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
+import { hoursText, kmText, placeText, type Charger, type Facility, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
 import { Button, Circle } from "@/ui/buttons";
 import { Fold } from "@/ui/fold";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
-import { color, margin, pad, radius, space } from "@/ui/tokens";
+import { color, margin, pad, radius, space, widest } from "@/ui/tokens";
 import { ChargeButton, Dial, Price } from "./chargers";
 import { Photos } from "./photos";
 
-const FACILITY: Record<Facility, [LucideIcon, string]> = { restroom: [Toilet, "Restroom"], cafe: [Coffee, "Cafe"], shop: [ShoppingBag, "Shop"], food: [Utensils, "Food"], wifi: [Wifi, "Wi-Fi"], parking: [SquareParking, "Parking"] };
+const FACILITY: Record<Facility, [LucideIcon, string]> = { restroom: [Toilet, "Restroom"], cafe: [Coffee, "Cafe"], shop: [ShoppingBag, "Shop"], food: [Utensils, "Food"], wifi: [Wifi, "Wi-Fi"], parking: [SquareParking, "Parking"], drinking_water: [GlassWater, "Water"], rest_area: [Sofa, "Rest area"], air: [Wind, "Air"], cctv: [Cctv, "CCTV"], security: [ShieldCheck, "Security"], wheelchair: [Accessibility, "Wheelchair"], play_area: [Blocks, "Play area"], atm: [Banknote, "ATM"] };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 interface Props {
@@ -43,7 +43,8 @@ export function Detail({ list, at, onAt, km, top, bottom, fav, onFav, onBack, on
   const c = list[at];
   const [box, setBox] = React.useState<{ w: number; h: number } | null>(null);
   return (
-    <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: top, paddingHorizontal: margin, paddingBottom: bottom }}>
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
+      <View style={{ flex: 1, width: "100%", maxWidth: widest.page, alignSelf: "center", paddingTop: top, paddingHorizontal: margin, paddingBottom: bottom }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
         <Circle icon={ArrowLeft} label="Back to the map" onPress={onBack} inCard />
         <View style={{ flex: 1 }} />
@@ -68,12 +69,13 @@ export function Detail({ list, at, onAt, km, top, bottom, fav, onFav, onBack, on
 
       <View style={{ flexDirection: "row", gap: space.m, marginBottom: space.m }}>
         <Button title="Directions" icon={Navigation} quiet onPress={onDirections} style={{ flex: 1 }} />
-        <Button title="Book a time" icon={CalendarPlus} quiet disabled={c.state === "off"} onPress={onBook} style={{ flex: 1 }} />
+        <Button title="Book a time" icon={CalendarPlus} quiet disabled={c.state === "off" || c.bookable === false} onPress={onBook} style={{ flex: 1 }} />
       </View>
       <View style={{ flexDirection: "row", gap: space.m }}>
         <Circle icon={ArrowLeft} label="Previous charger" disabled={at === 0} onPress={() => onAt(at - 1)} inCard at={52} />
         <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
         <Circle icon={ArrowRight} label="Next charger" disabled={at === list.length - 1} onPress={() => onAt(at + 1)} inCard at={52} />
+      </View>
       </View>
     </View>
   );
@@ -93,7 +95,11 @@ const Fact = ({ value, name }: { value: string; name: string }) => (
 /** What the card says about one charger: what it is, what it costs, what to know, what is around it; the rest opens on a press. */
 const Sheet = React.memo(function Sheet({ c, km, charges }: { c: Charger; km: number; charges: Charge[] }) {
   const today = new Date().getDay();
-  const reviews: Review[] = [...charges.filter((x) => x.c.id === c.id && x.stars).map((x) => ({ name: "You", stars: x.stars!, days: Math.floor((Date.now() - x.end) / 86_400_000), text: x.review ?? "" })), ...(c.reviews ?? [])];
+  const own = charges.filter((x) => x.c.id === c.id && x.stars).map((x): Review => ({ name: "You", stars: x.stars!, days: Math.floor((Date.now() - x.end) / 86_400_000), text: x.review ?? "" }));
+  // the server's list has the own one in it, too
+  const reviews = [...own, ...(c.reviews ?? []).filter((r) => !own.some((o) => o.text && o.text === r.text && o.stars === r.stars))];
+  const facts = [c.kw ? { value: `${c.kw} kW`, name: c.current || "Power" } : null, c.plug ? { value: c.connectors === 1 ? "1 connector" : `${c.connectors} connectors`, name: c.plug } : null, c.mount ? { value: c.mount, name: "Charger" } : null].filter((x) => x !== null);
+  const notes = [c.back, c.update].filter(Boolean);
   return (
     <ScrollView indicatorStyle="white" style={{ flex: 1 }} contentContainerStyle={{ padding: space.l, paddingBottom: space.s }}>
       <Photos c={c} />
@@ -107,16 +113,16 @@ const Sheet = React.memo(function Sheet({ c, km, charges }: { c: Charger; km: nu
               </T>
             </View>
             <T s="footnote" c={color.text2}>
-              {c.label}, {c.area} · {kmText(km).replace(" ", "\u00a0")}
+              {[placeText(c), kmText(km).replace(" ", "\u00a0")].filter(Boolean).join(" · ")}
             </T>
           </View>
           <Dial c={c} at={52} />
         </View>
 
         <View style={{ flexDirection: "row", gap: space.s, marginTop: space.l }}>
-          <Fact value={`${c.kw} kW`} name={c.current} />
-          <Fact value={c.connectors === 1 ? "1 connector" : `${c.connectors} connectors`} name={c.plug} />
-          <Fact value={c.mount} name="Charger" />
+          {facts.map((f) => (
+            <Fact key={f.name} {...f} />
+          ))}
         </View>
 
         <View style={{ height: space.m }} />
@@ -127,16 +133,16 @@ const Sheet = React.memo(function Sheet({ c, km, charges }: { c: Charger; km: nu
           </T>
         ) : null}
 
-        {c.update || c.back ? (
+        {notes.length ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.m, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(251,191,36,0.12)" }}>
             <Info size={16} color={color.amber} />
             <T s="footnote" style={{ flex: 1 }}>
-              {c.back ?? c.update}
+              {notes.join(". ")}
             </T>
           </View>
         ) : null}
 
-        <View style={{ flexDirection: "row", justifyContent: "space-evenly", marginTop: space.l, marginBottom: space.l }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-evenly", gap: space.s, marginTop: space.l, marginBottom: space.l }}>
           {c.facilities.map((f) => {
             const [Icon, name] = FACILITY[f];
             return (
@@ -230,7 +236,7 @@ function Reviews({ c, list }: { c: Charger; list: Review[] }) {
             </T>
           </View>
           <View style={{ flex: 1, gap: 5 }}>
-            {c.rating.stars.map((n, i) => (
+            {(c.rating.stars ?? []).map((n, i) => (
               <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
                 <T s="caption" c={color.text3} maxFontSizeMultiplier={1} style={{ width: 8, fontSize: 10, lineHeight: 12 }}>
                   {5 - i}
@@ -259,6 +265,11 @@ function Reviews({ c, list }: { c: Charger; list: Review[] }) {
           {r.text ? (
             <T s="footnote" c={color.text2}>
               {r.text}
+            </T>
+          ) : null}
+          {r.reply ? (
+            <T s="footnote" c={color.text2} style={{ marginTop: 4, paddingLeft: space.m, borderLeftWidth: 2, borderLeftColor: color.line }}>
+              The site: {r.reply}
             </T>
           ) : null}
         </View>

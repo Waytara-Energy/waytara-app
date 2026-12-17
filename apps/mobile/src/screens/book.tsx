@@ -30,25 +30,27 @@ const MINE = { bg: "rgba(96,165,250,0.24)", edge: "#60A5FA", ink: "#BFDBFE" };
  * A day as in a calendar: grey is taken, blue is an own booking (pressing it opens it), green is the new one. How long it takes is chosen as a time or
  * as units; pressing the calendar puts it there. `own`: the bookings that are in the way; with `move` another time for that booking.
  */
-export function BookStep({ c, car, move, taken, own, full, onCar, onClose, onSee, onBook }: { c: Charger; car: Vehicle | null; move?: Booking; taken: Span[]; own: Booking[]; full?: boolean; onCar: () => void; onClose: () => void; onSee: (id: string) => void; onBook: (s: Span) => void }) {
+export function BookStep({ c, car, move, taken, own, full, busy, onCar, onClose, onSee, onBook }: { /** it is being booked */ busy?: boolean; c: Charger; car: Vehicle | null; move?: Booking; taken: Span[]; own: Booking[]; full?: boolean; onCar: () => void; onClose: () => void; onSee: (id: string) => void; onBook: (s: Span) => void }) {
   const now = useNow(30_000);
   const days = daysFrom(now);
   const [day, setDay] = React.useState(() => Math.max(0, days.findLastIndex((d) => !!move && d <= move.start)));
   const [by, setBy] = React.useState<"time" | "units">("time");
   const [length, setLength] = React.useState(() => (move ? (move.end - move.start) / MIN : 60));
-  const most = Math.floor((c.kw * LONG_MAX) / 60);
+  // a charger without its power written down is counted as a slow one
+  const kw = c.kw || 3.3;
+  const most = Math.floor((kw * LONG_MAX) / 60);
   const [units, setUnits] = React.useState(() => String(Math.min(15, most)));
   const [at, setAt] = React.useState<number | null>(move?.start ?? null);
   const [no, setNo] = React.useState(false);
 
   const n = Math.min(most, Math.max(1, Number(units) || 1));
-  const long = by === "time" ? length : minutesForUnits(n, c.kw);
-  const kwh = by === "units" ? n : Math.round(((c.kw * long) / 60) * 10) / 10;
+  const long = by === "time" ? length : minutesForUnits(n, kw);
+  const kwh = by === "units" ? n : Math.round(((kw * long) / 60) * 10) / 10;
   const starts = startsOf(c, days[day], long, [...taken, ...own], now);
   const start = starts.find((x) => x.at === at && x.free)?.at;
   const same = !!move && start === move.start && long * MIN === move.end - move.start;
   const stop = !!full && !move;
-  const price = c.allowance ? "Free kWh first" : `About ${rupees(Math.round(kwh * c.price))}`;
+  const price = c.noPrice ? "No price yet" : c.allowance ? "Free kWh first" : `About ${rupees(Math.round(kwh * c.price))}`;
   const step = (d: number) => {
     haptic.pick();
     setUnits(String(Math.min(most, Math.max(1, n + d))));
@@ -183,7 +185,7 @@ export function BookStep({ c, car, move, taken, own, full, onCar, onClose, onSee
                 {whenText(start, now)} to {clockText(start + long * MIN)}
               </T>
               <T s="caption" c={color.text2} numberOfLines={1}>
-                {by === "units" ? `${kwh} kWh take ${minutesText(Math.ceil((kwh / c.kw) * 60))}` : `Up to ${kwh} kWh`}
+                {by === "units" ? `${kwh} kWh take ${minutesText(Math.ceil((kwh / kw) * 60))}` : `Up to ${kwh} kWh`}
               </T>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -200,7 +202,7 @@ export function BookStep({ c, car, move, taken, own, full, onCar, onClose, onSee
             {no ? `There is no room for ${minutesText(long)} here. Choose a shorter time or another place.` : `Press the calendar where ${minutesText(long)} should start.`}
           </T>
         )}
-        <Button title={stop ? `${BOOKINGS_MAX} bookings is the most` : same ? "Choose another time" : start ? (move ? "Confirm the new time" : "Confirm booking, pay later") : "Choose a start time"} disabled={!start || same || stop} onPress={() => start && onBook({ start, end: start + long * MIN })} />
+        <Button title={busy ? "Booking" : stop ? `${BOOKINGS_MAX} bookings is the most` : same ? "Choose another time" : start ? (move ? "Confirm the new time" : "Confirm booking, pay later") : "Choose a start time"} disabled={!start || same || stop || busy} onPress={() => start && onBook({ start, end: start + long * MIN })} />
         <T s="caption" c={color.text3} center style={{ marginTop: -4 }}>
           Booking is free. {HOLD_MIN} minutes late and it is cancelled.
         </T>

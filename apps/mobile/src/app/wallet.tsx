@@ -6,13 +6,14 @@ import { kwhFor } from "@/data/chargers";
 import { rupees } from "@/data/money";
 import { timeText, useStore } from "@/data/store";
 import { Button } from "@/ui/buttons";
+import { gated } from "@/ui/gate";
 import { Empty, Group, Page, Row } from "@/ui/page";
 import { T } from "@/ui/text";
 import { color, pad, radius, space } from "@/ui/tokens";
 
 const KIND = { add: { icon: ArrowDownLeft, title: "Added" }, charge: { icon: Zap, title: "Charge" }, out: { icon: ArrowUpRight, title: "Taken out" }, auto: { icon: Landmark, title: "AutoPay" } } as const;
 
-export default function Wallet() {
+function Wallet() {
   const router = useRouter();
   const s = useStore();
   const last = s.charges.find((x) => x.by !== "free");
@@ -37,6 +38,12 @@ export default function Wallet() {
         </View>
       </View>
 
+      {s.walletTest ? (
+        <T s="footnote" c={color.amber} center>
+          Test money: the wallet is not open for real payments yet.
+        </T>
+      ) : null}
+
       <Group note={s.auto.status === "off" ? "Keep charging when your wallet is empty. Your bank pays the rest the next day." : undefined}>
         <Row icon={Landmark} title="UPI AutoPay" sub={autoText(s.auto)} onPress={() => router.push("/autopay")} />
       </Group>
@@ -53,3 +60,5 @@ export default function Wallet() {
     </Page>
   );
 }
+
+export default gated(Wallet);

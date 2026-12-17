@@ -5,21 +5,22 @@ import { upcoming } from "@/data/booking";
 import { useStore } from "@/data/store";
 import { carFacts, carName, type Vehicle } from "@/data/vehicles";
 import { Button, Press } from "@/ui/buttons";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Empty, Group, Page } from "@/ui/page";
 import { Badge } from "@/ui/parts";
-import { say, sure } from "@/ui/say";
+import { done, say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, size, space } from "@/ui/tokens";
 
 /** All vehicles of this driver. The ticked one is used for the next charge or booking. */
-export default function Vehicles() {
+function Vehicles() {
   const router = useRouter();
   const s = useStore();
   const remove = (v: Vehicle) => {
     if (s.cars.length < 2) return say("Keep one vehicle", "Add another one first, then remove this one.");
     if (upcoming(s.bookings).some((b) => carName(b.car) === carName(v))) return say("This vehicle has a booking", "Cancel the booking first.");
-    sure(`Remove ${carName(v)}?`, "Past charges keep it on their receipts.", "Remove", () => s.removeCar(v));
+    sure(`Remove ${carName(v)}?`, "Past charges keep it on their receipts.", "Remove", () => void done(s.removeCar(v)));
   };
   return (
     <Page title="Vehicles" foot={<Button title="Add a vehicle" icon={Plus} onPress={() => router.push("/vehicle")} />}>
@@ -67,3 +68,5 @@ export default function Vehicles() {
     </Page>
   );
 }
+
+export default gated(Vehicles);

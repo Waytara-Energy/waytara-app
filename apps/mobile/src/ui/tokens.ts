@@ -6,6 +6,8 @@ export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32 } as const;
 
 /** The gap between a glass card and the edge of the screen. */
 export const margin = 16;
+/** On a wide screen (a computer, a tablet) the card and the pages do not get wider than this. */
+export const widest = { card: 480, page: 720 } as const;
 /** Inside a glass card. */
 export const pad = 24;
 

@@ -3,22 +3,24 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { CircleAlert, Landmark, Plus, Wallet, Zap, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AUTO_LIMITS, AUTO_OFF, owedOf } from "@/data/autopay";
+import { AUTO_LIMITS, owedOf } from "@/data/autopay";
 import { rupees } from "@/data/money";
 import { dayText, PAY_NAME, useStore, type PayKey } from "@/data/store";
 import { PayingStep, UpiApps } from "@/screens/pay";
+import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Group, Page, Row } from "@/ui/page";
 import { Badge, Chip } from "@/ui/parts";
-import { say, sure } from "@/ui/say";
+import { done, say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
-import { color, margin, pad, radius, space } from "@/ui/tokens";
+import { color, margin, pad, radius, space, widest } from "@/ui/tokens";
 
 const surface = { borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line } as const;
 
 /** UPI AutoPay: setting it up (limit, UPI app, approval), what is due, and switching it off. */
-export default function AutoPayPage() {
+function AutoPayPage() {
   const s = useStore();
   return s.auto.status === "off" ? <SetUp /> : <Running />;
 }
@@ -29,30 +31,31 @@ function SetUp() {
   const [limit, setLimit] = React.useState(500);
   const [app, setApp] = React.useState<PayKey>("gpay");
   const [waiting, setWaiting] = React.useState(false);
-  const [failed, setFailed] = React.useState(false);
+  const [failed, setFailed] = React.useState("");
 
-  // design only: the approval comes in by itself
-  const approved = React.useEffectEvent(() => {
+  const ended = React.useEffectEvent((wrong: string | null) => {
     setWaiting(false);
-    if (s.payFails) {
-      s.setPayFails(false);
-      setFailed(true);
-      return haptic.bad();
-    }
-    haptic.good();
-    s.setAuto({ status: "on", limit, app, since: Date.now() });
+    if (wrong === null) return haptic.good();
+    if (wrong) haptic.bad();
+    setFailed(wrong);
+  });
+  const asks = React.useEffectEvent((off: AbortSignal) => {
+    void s.autoOn(limit, app, off).then((wrong) => {
+      if (!off.aborted) ended(wrong);
+    });
   });
   React.useEffect(() => {
     if (!waiting) return;
-    const t = setTimeout(approved, 2500);
-    return () => clearTimeout(t);
+    const off = new AbortController();
+    asks(off.signal);
+    return () => off.abort();
   }, [waiting]);
 
   if (waiting)
     return (
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: color.bg, padding: margin, paddingBottom: Math.max(inset.bottom, margin) }}>
-        <View style={surface}>
-          <PayingStep title="Waiting for your approval" text={`Approve AutoPay up to ${rupees(limit)} in ${PAY_NAME[app]}. ₹1 is taken and given back.`} onCancel={() => setWaiting(false)} />
+        <View style={[surface, { width: "100%", maxWidth: widest.card, alignSelf: "center" }]}>
+          <PayingStep title="Waiting for your approval" text={`Approve AutoPay up to ${rupees(limit)} in ${PAY_NAME[app]}. ₹1 is taken and given back.`} view={s.payView} onCancel={() => setWaiting(false)} />
         </View>
       </View>
     );
@@ -63,7 +66,7 @@ function SetUp() {
         <Button
           title={`Set up with ${PAY_NAME[app]}`}
           onPress={() => {
-            setFailed(false);
+            setFailed("");
             setWaiting(true);
           }}
         />
@@ -72,7 +75,7 @@ function SetUp() {
       {failed ? (
         <View accessibilityLiveRegion="assertive" style={{ padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(252,165,165,0.12)" }}>
           <T s="subhead" c={color.red}>
-            AutoPay was not approved, so it is still off. Try again or choose another app.
+            {failed}
           </T>
         </View>
       ) : null}
@@ -109,10 +112,7 @@ function Running() {
   const off = () => {
     if (s.live) return say("Your car is charging", "You can switch AutoPay off when the charge is finished.");
     if (owed) return say(`${rupees(owed)} is still due`, "Add it to your wallet first. Then you can switch AutoPay off.");
-    sure("Switch AutoPay off?", "You can then charge only with the money in your wallet, or pay each time.", "Switch off", () => {
-      s.setAuto(AUTO_OFF);
-      router.back();
-    });
+    sure("Switch AutoPay off?", "You can then charge only with the money in your wallet, or pay each time.", "Switch off", () => void done(s.autoOff()).then((ok) => ok && goBack(router, "/wallet")));
   };
   return (
     <Page title="UPI AutoPay" foot={<Button title="Switch AutoPay off" quiet onPress={off} />}>
@@ -160,3 +160,5 @@ const Point = ({ icon, text }: { icon: LucideIcon; text: string }) => (
     </T>
   </View>
 );
+
+export default gated(AutoPayPage);

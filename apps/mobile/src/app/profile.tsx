@@ -4,6 +4,8 @@ import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, Headset, LogOu
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
+import { LIVE } from "@/data/live/on";
+import { useSample } from "@/data/live/sample";
 import { rupees } from "@/data/money";
 import { NOTICES } from "@/data/notices";
 import { tapText } from "@/data/tap";
@@ -11,14 +13,18 @@ import { carName } from "@/data/vehicles";
 import { useStore } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
 import { Press } from "@/ui/buttons";
+import { gated } from "@/ui/gate";
 import { Group, Page, Row } from "@/ui/page";
+import { useSave } from "@/ui/save";
 import { say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 
-export default function Profile() {
+function Profile() {
   const router = useRouter();
   const s = useStore();
+  const [, save] = useSave();
+  const sample = useSample();
   const on = NOTICES.filter((n) => s.notices[n.key]).length;
   return (
     <Page title="Profile">
@@ -55,8 +61,8 @@ export default function Profile() {
       <Group>
         <Row icon={Users} title="Family and friends" sub={s.members.length ? `${s.members.length} ${s.members.length === 1 ? "person charges" : "people charge"} on your account` : "Let others charge on your account"} onPress={() => router.push("/family")} />
         <Row icon={Gauge} title="Limits" sub={limitsText(s.limits)} onPress={() => router.push("/limits")} />
-        <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />
-        <Row icon={Bell} title="Notifications" sub={on === NOTICES.length ? "All on" : on ? `${on} of ${NOTICES.length} on` : "Off"} onPress={() => router.push("/notifications")} />
+        {LIVE ? null : <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />}
+        <Row icon={Bell} title="Notifications" sub={LIVE ? "Charging, bookings and money" : on === NOTICES.length ? "All on" : on ? `${on} of ${NOTICES.length} on` : "Off"} onPress={() => router.push("/notifications")} />
       </Group>
       <Group>
         <Row icon={Headset} title="Help" sub={s.reports.some((r) => !r.seen) ? "WayTara answered you" : "Report a problem, call us, answers"} onPress={() => router.push("/help")} />
@@ -66,10 +72,7 @@ export default function Profile() {
         <Row
           icon={LogOut}
           title="Sign out"
-          onPress={() => {
-            s.signOut();
-            router.back();
-          }}
+          onPress={() => void s.signOut().then(() => router.dismissTo("/"))}
         />
         <Row
           icon={Trash2}
@@ -77,15 +80,25 @@ export default function Profile() {
           tint={color.red}
           onPress={() => {
             if (owedOf(s.balance)) return say(`${rupees(owedOf(s.balance))} is still due`, "Add it to your wallet first. Then you can delete your account.");
-            sure("Delete your account?", `Your name, number, vehicle and favourites are removed for good. ${s.balance > 0 ? `The ${rupees(s.balance)} in your wallet goes back to you first. ` : ""}Invoices are kept for as long as the tax rules ask.`, "Delete", () => {
-              s.signOut();
-              router.back();
-            });
+            sure("Delete your account?", `Your name, number, vehicle and favourites are removed for good. ${s.balance > 0 ? `The ${rupees(s.balance)} in your wallet goes back to you first. ` : ""}Invoices are kept for as long as the tax rules ask.`, "Delete", () =>
+              void save(s.deleteAccount, async () => {
+                // on the website WayTara deletes it by hand
+                if (LIVE) say("We have your request", "We delete your account and tell you when it is done.");
+                await s.signOut();
+                router.dismissTo("/");
+              }),
+            );
           }}
         />
       </Group>
 
-      {__DEV__ ? (
+      {sample.may ? (
+        <Group note="Only WayTara's test numbers see this.">
+          <Row icon={FlaskConical} title="Sample data" value={sample.on ? "On" : "Off"} onPress={() => router.push("/samples")} />
+        </Group>
+      ) : null}
+
+      {__DEV__ && !LIVE ? (
         <Group note="Only here while we design. Not in the finished app.">
           <Row icon={FlaskConical} title="Design preview" sub="Faults, bookings, AutoPay, lock screen" onPress={() => router.push("/preview")} />
         </Group>
@@ -93,3 +106,5 @@ export default function Profile() {
     </Page>
   );
 }
+
+export default gated(Profile);

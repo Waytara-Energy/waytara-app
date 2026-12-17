@@ -4,67 +4,80 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { owedOf } from "@/data/autopay";
 import { rupees } from "@/data/money";
-import { PAY_NAME, useStore, type PayKey } from "@/data/store";
-import { PayingStep, payingText, PayStep } from "@/screens/pay";
+import { useStore, type PayKey } from "@/data/store";
+import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
+import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Keypad } from "@/ui/keypad";
 import { Page } from "@/ui/page";
 import { Chip } from "@/ui/parts";
+import { useSave } from "@/ui/save";
+import { say } from "@/ui/say";
 import { T } from "@/ui/text";
-import { color, margin, radius, space } from "@/ui/tokens";
+import { color, margin, radius, space, widest } from "@/ui/tokens";
 
 /** Adding money to the wallet (then paying for it), or taking it out. */
-export default function Money() {
+function Money() {
   const router = useRouter();
   const inset = useSafeAreaInsets();
-  const out = useLocalSearchParams<{ way?: string }>().way === "out";
+  const { way, order } = useLocalSearchParams<{ way?: string; /** paid on the bank's page: only the answer is missing */ order?: string }>();
+  const out = way === "out";
   const s = useStore();
+  const [busy, save] = useSave();
   const free = Math.max(0, Math.round((s.balance - s.held) * 100) / 100);
   const owed = owedOf(s.balance);
   const [text, setText] = React.useState(out ? String(free) : String(Math.max(500, Math.ceil(owed))));
   const [fresh, setFresh] = React.useState(true);
-  const [step, setStep] = React.useState<"amount" | "pay" | "paying">("amount");
-  const [by, setBy] = React.useState<PayKey>("gpay");
-  const [failed, setFailed] = React.useState(false);
+  const [step, setStep] = React.useState<"amount" | "pay" | "paying">(order ? "paying" : "amount");
+  const [by, setBy] = React.useState<PayKey>(FIRST);
+  const [failed, setFailed] = React.useState("");
   const n = Number(text) || 0;
 
-  const paid = React.useEffectEvent(() => {
-    if (s.payFails) {
-      s.setPayFails(false);
-      setFailed(true);
-      setStep("pay");
-      return haptic.bad();
+  const leave = () => goBack(router, "/wallet");
+  const ended = React.useEffectEvent((wrong: string | null) => {
+    if (wrong === null) {
+      haptic.good();
+      return leave();
     }
-    haptic.good();
-    s.move("add", n, PAY_NAME[by]);
-    router.back();
+    if (wrong) haptic.bad();
+    setFailed(wrong);
+    setStep(order ? "amount" : "pay");
+    if (order && wrong) say("Your payment", wrong);
+  });
+  const pays = React.useEffectEvent((off: AbortSignal) => {
+    void s.topUp(n, by, off, order).then((wrong) => {
+      if (!off.aborted) ended(wrong);
+    });
   });
   React.useEffect(() => {
     if (step !== "paying") return;
-    const t = setTimeout(paid, 2500); // design only: the payment comes in by itself
-    return () => clearTimeout(t);
+    const off = new AbortController();
+    pays(off.signal);
+    return () => off.abort();
   }, [step]);
 
   if (step !== "amount")
     return (
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: color.bg, padding: margin, paddingBottom: Math.max(inset.bottom, margin) }}>
-        <View style={{ borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
+        <View style={{ width: "100%", maxWidth: widest.card, alignSelf: "center", borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
           {step === "pay" ? (
             <PayStep
               amount={n}
               by={by}
               setBy={setBy}
               failed={failed}
+              test={s.walletTest}
               note="It is in your wallet as soon as you have paid."
               onBack={() => setStep("amount")}
               onPay={() => {
-                setFailed(false);
+                setFailed("");
                 setStep("paying");
               }}
             />
           ) : (
-            <PayingStep text={payingText(n, by)} onCancel={() => setStep("pay")} />
+            <PayingStep text={order ? "Your bank tells us in a moment if it worked." : payingText(n, by)} view={s.payView} onCancel={() => setStep(order ? "amount" : "pay")} />
           )}
         </View>
       </View>
@@ -87,12 +100,16 @@ export default function Money() {
           {out ? (
             <Button
               title={tooMuch ? `At most ${rupees(free)}` : n >= 1 ? `Take out ${rupees(n)}` : "Enter an amount"}
-              disabled={tooMuch || n < 1}
-              onPress={() => {
-                s.move("out", n, "Back to your bank");
-                haptic.good();
-                router.back();
-              }}
+              disabled={tooMuch || n < 1 || busy}
+              onPress={() =>
+                void save(
+                  () => s.takeOut(n),
+                  () => {
+                    haptic.good();
+                    leave();
+                  },
+                )
+              }
             />
           ) : (
             <Button title={n >= 10 ? `Add ${rupees(n)}` : "At least ₹10"} disabled={n < 10} onPress={() => setStep("pay")} />
@@ -124,3 +141,5 @@ export default function Money() {
     </Page>
   );
 }
+
+export default gated(Money);

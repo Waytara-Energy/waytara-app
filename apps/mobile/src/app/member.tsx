@@ -7,20 +7,24 @@ import { nameOk } from "@/data/person";
 import { useStore } from "@/data/store";
 import { HoursFields, LimitFields, limitsFrom, textsOf } from "@/screens/limit-fields";
 import { phoneText } from "@/screens/sign-in";
+import { goBack } from "@/ui/back";
 import { Button, Link, Press } from "@/ui/buttons";
 import { Field } from "@/ui/field";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Group, Page, Row } from "@/ui/page";
 import { Chip } from "@/ui/parts";
+import { useSave } from "@/ui/save";
 import { sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, space } from "@/ui/tokens";
 
 /** Adding somebody to the account, or changing their name and limits. */
-export default function MemberPage() {
+function MemberPage() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { members, setMembers, phone: own } = useStore();
+  const { members, saveMember, removeMember, phone: own } = useStore();
+  const [busy, saves] = useSave();
   const m = members.find((x) => x.id === id);
   const [name, setName] = React.useState(m?.name ?? "");
   const [phone, setPhone] = React.useState(m?.phone ?? "");
@@ -35,13 +39,17 @@ export default function MemberPage() {
   const ok = nameOk(name) && /^[6-9]\d{9}$/.test(phone) && !there && !!limits;
   const save = () => {
     if (!limits) return;
-    const next = { name: name.trim(), phone, ...limits, hours, carry: carry && daily, extra: had.extra + more, extraUsed: had.extraUsed };
-    setMembers((x) => (m ? x.map((y) => (y.id === m.id ? { ...y, ...next } : y)) : [...x, { id: Date.now().toString(36), used: { day: 0, week: 0, month: 0 }, ...next }]));
-    haptic.good();
-    router.back();
+    const next = { id: m?.id, name: name.trim(), phone, ...limits, hours, carry: carry && daily, extra: had.extra, extraUsed: had.extraUsed };
+    void saves(
+      () => saveMember(next, more),
+      () => {
+        haptic.good();
+        goBack(router, "/family");
+      },
+    );
   };
   return (
-    <Page title={m ? m.name : "Add someone"} foot={<Button title={m ? "Save" : "Add"} disabled={!ok} onPress={save} />}>
+    <Page title={m ? m.name : "Add someone"} foot={<Button title={busy ? "Saving" : m ? "Save" : "Add"} disabled={!ok || busy} onPress={save} />}>
       <View style={{ gap: space.m }}>
         <Field label="Name" placeholder="Name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} maxLength={40} />
         {m ? (
@@ -92,13 +100,17 @@ export default function MemberPage() {
         <Link
           title="Remove from my account"
           onPress={() =>
-            sure(`Remove ${m.name}?`, "They can no longer charge with your wallet or your free kWh.", "Remove", () => {
-              setMembers((x) => x.filter((y) => y.id !== m.id));
-              router.back();
-            })
+            sure(`Remove ${m.name}?`, "They can no longer charge with your wallet or your free kWh.", "Remove", () =>
+              void saves(
+                () => removeMember(m.id),
+                () => goBack(router, "/family"),
+              ),
+            )
           }
         />
       ) : null}
     </Page>
   );
 }
+
+export default gated(MemberPage);

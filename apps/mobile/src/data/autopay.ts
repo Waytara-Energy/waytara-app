@@ -1,7 +1,7 @@
 // UPI AutoPay: charging goes on when the wallet is empty, up to a limit, and the bank pays the rest the next day.
 // The rules are the server's: the limit is approved once in a UPI app, and never more than that is due at the same time.
 
-import type { PayKey } from "./store";
+import type { PayKey } from "./account";
 
 /** "refused": the bank did not pay, so nothing more is charged on AutoPay until the wallet is filled up. */
 export interface AutoPay {

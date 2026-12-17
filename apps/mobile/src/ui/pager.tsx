@@ -55,7 +55,7 @@ export function Pager({ count, at, onAt, width, height, children }: { count: num
     >
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={{ width, height }}>
-          {height === undefined || Math.abs(i - at) < 3 ? children(i) : null}
+          {(height === undefined && count <= 12) || Math.abs(i - at) < 3 ? children(i) : null}
         </View>
       ))}
     </ScrollView>

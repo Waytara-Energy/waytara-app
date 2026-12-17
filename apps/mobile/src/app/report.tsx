@@ -5,23 +5,27 @@ import { Check } from "lucide-react-native";
 import { PROBLEMS, reportOk, type Problem } from "@/data/help";
 import { kwhText } from "@/data/money";
 import { timeText, useStore } from "@/data/store";
+import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Choice, Group, Page } from "@/ui/page";
 import { Badge } from "@/ui/parts";
+import { useSave } from "@/ui/save";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 
 /** What went wrong, with which charge, and some words about it. */
-export default function ReportPage() {
+function ReportPage() {
   const router = useRouter();
   const s = useStore();
   const { charge: from } = useLocalSearchParams<{ charge?: string }>();
   const [problem, setProblem] = React.useState<Problem | null>(null);
   const [charge, setCharge] = React.useState(from ?? "");
   const [text, setText] = React.useState("");
-  const [sent, setSent] = React.useState<string | null>(null);
+  const [sent, setSent] = React.useState<{ id: string; no: string } | null>(null);
+  const [busy, save] = useSave();
   // the last three, and the one this was opened from
   const list = s.charges.filter((c, i) => i < 3 || c.id === from);
 
@@ -29,8 +33,8 @@ export default function ReportPage() {
     return (
       <Page title="Report a problem" foot={
           <View style={{ flexDirection: "row", gap: space.m }}>
-            <Button title="See the report" quiet onPress={() => router.replace(`/ticket?id=${sent}`)} style={{ flex: 1 }} />
-            <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
+            <Button title="See the report" quiet onPress={() => router.replace(`/ticket?id=${sent.id}`)} style={{ flex: 1 }} />
+            <Button title="Done" onPress={() => goBack(router, "/help")} style={{ flex: 1 }} />
           </View>
         }>
         <View accessibilityLiveRegion="polite" style={{ alignItems: "center", padding: pad, paddingTop: 72 }}>
@@ -39,7 +43,7 @@ export default function ReportPage() {
             We have your report
           </T>
           <T s="subhead" c={color.text2} center style={{ marginTop: space.xs }}>
-            Number {sent}. We look into it. The answer comes here, under Help, and by email.
+            Number {sent.no}. We look into it. The answer comes here, under Help, and by email.
           </T>
         </View>
       </Page>
@@ -50,12 +54,17 @@ export default function ReportPage() {
       title="Report a problem"
       foot={
         <Button
-          title={!problem ? "Choose what went wrong" : ok ? "Send" : "Write a few words"}
-          disabled={!ok}
+          title={busy ? "Sending" : !problem ? "Choose what went wrong" : ok ? "Send" : "Write a few words"}
+          disabled={!ok || busy}
           onPress={() => {
             if (!problem) return;
-            haptic.good();
-            setSent(s.addReport(problem, text.trim(), charge || undefined));
+            void save(async () => {
+              const r = await s.addReport(problem, text.trim(), charge || undefined);
+              if ("error" in r) return r.error;
+              setSent(r);
+              haptic.good();
+              return null;
+            });
           }}
         />
       }
@@ -82,3 +91,5 @@ export default function ReportPage() {
     </Page>
   );
 }
+
+export default gated(ReportPage);

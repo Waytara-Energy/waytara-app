@@ -4,13 +4,14 @@ import { ReceiptText, Zap } from "lucide-react-native";
 import { broke } from "@/data/ending";
 import { kwhText, rupees } from "@/data/money";
 import { monthText, timeText, useStore, type Charge } from "@/data/store";
+import { gated } from "@/ui/gate";
 import { Empty, Group, Page, Row } from "@/ui/page";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 
 const sum = (x: Charge[], f: (c: Charge) => number) => x.reduce((s, c) => s + f(c), 0);
 
-export default function History() {
+function History() {
   const router = useRouter();
   const { charges } = useStore();
   const months: [string, Charge[]][] = [];
@@ -45,10 +46,12 @@ export default function History() {
       {months.map(([m, list]) => (
         <Group key={m} title={m}>
           {list.map((c) => (
-            <Row key={c.id} icon={Zap} title={c.c.site} sub={c.why === "nostart" ? `${timeText(c.end)} · Did not start, ${rupees(c.back)} went back` : `${timeText(c.end)} · ${kwhText(c.kwh)}${broke(c.why) ? ", stopped early" : ""}`} value={c.by === "free" ? "Free" : rupees(c.cost)} valueTint={color.text} onPress={() => router.push(`/receipt/${c.id}`)} />
+            <Row key={c.id} icon={Zap} title={c.c.site} sub={c.why === "nostart" ? `${timeText(c.end)} · Did not start, ${rupees(c.back)} went back` : `${timeText(c.end)} · ${kwhText(c.kwh)}${broke(c.why) ? ", stopped early" : ""}`} value={c.by === "free" ? "Free" : c.test ? "Test" : rupees(c.cost)} valueTint={color.text} onPress={() => router.push(`/receipt/${c.id}`)} />
           ))}
         </Group>
       ))}
     </Page>
   );
 }
+
+export default gated(History);

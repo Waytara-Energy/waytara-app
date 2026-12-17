@@ -2,38 +2,47 @@ import * as React from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { Hand } from "lucide-react-native";
-import { CHARGERS } from "@/data/chargers";
+import { placeText } from "@/data/chargers";
+import { LIVE } from "@/data/live/on";
 import { useStore } from "@/data/store";
 import { LimitBars, LimitFields, limitsFrom, textsOf } from "@/screens/limit-fields";
+import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
+import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Group, Page, Row } from "@/ui/page";
 import { Bar } from "@/ui/parts";
+import { useSave } from "@/ui/save";
 import { T } from "@/ui/text";
 import { color, space } from "@/ui/tokens";
 
 const inset = { padding: space.l, gap: space.l } as const;
 
 /** The driver's own limits, what is used of them, and the free kWh a site gives. */
-export default function Limits() {
+function Limits() {
   const router = useRouter();
   const s = useStore();
   const [text, setText] = React.useState(() => textsOf(s.limits));
   const next = limitsFrom(text);
   const changed = JSON.stringify(next) !== JSON.stringify(s.limits);
-  const free = CHARGERS.filter((c) => c.free);
+  const free = s.chargers.filter((c) => c.free && (c.free.day !== null || c.free.month !== null));
+  const [busy, save] = useSave();
   return (
     <Page
       title="Limits"
       foot={
         <Button
-          title={next ? "Save" : "Enter a number above 0"}
-          disabled={!next || !changed}
+          title={busy ? "Saving" : next ? "Save" : "Enter a number above 0"}
+          disabled={!next || !changed || busy}
           onPress={() => {
             if (!next) return;
-            s.setLimits(next);
-            haptic.good();
-            router.back();
+            void save(
+              () => s.saveLimits(next),
+              () => {
+                haptic.good();
+                goBack(router, "/profile");
+              },
+            );
           }}
         />
       }
@@ -48,18 +57,21 @@ export default function Limits() {
           <LimitFields value={text} onChange={setText} />
         </View>
       </Group>
-      <Group>
-        <Row icon={Hand} title="Stop at the limit" sub={s.limitStops ? "Charging ends when a limit is reached" : "Charging goes on, the limit is only shown"} toggle={s.limitStops} onToggle={s.setLimitStops} />
-      </Group>
+      {/* on the website the server always keeps to the limit */}
+      {LIVE ? null : (
+        <Group>
+          <Row icon={Hand} title="Stop at the limit" sub={s.limitStops ? "Charging ends when a limit is reached" : "Charging goes on, the limit is only shown"} toggle={s.limitStops} onToggle={s.setLimitStops} />
+        </Group>
+      )}
       {free.length ? (
         <Group title="Free kWh from a site" note="Set by the owner of the charger.">
           {free.map((c) => (
             <View key={c.id} style={inset}>
               <T s="headline">{c.site}</T>
-              <Bar label="Today" used={c.free!.dayUsed} of={c.free!.day} />
-              <Bar label="This month" used={c.free!.monthUsed} of={c.free!.month} />
+              {c.free!.day === null ? null : <Bar label="Today" used={c.free!.dayUsed} of={c.free!.day} />}
+              {c.free!.month === null ? null : <Bar label="This month" used={c.free!.monthUsed} of={c.free!.month} />}
               <T s="footnote" c={color.text2}>
-                {c.label}, {c.area}
+                {placeText(c)}
               </T>
             </View>
           ))}
@@ -68,3 +80,5 @@ export default function Limits() {
     </Page>
   );
 }
+
+export default gated(Limits);

@@ -3,11 +3,14 @@ import { Platform, ScrollView, Switch, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { goBack } from "./back";
 import { Circle, Press } from "./buttons";
 import { haptic } from "./haptics";
 import { Badge, Tick } from "./parts";
 import { T } from "./text";
-import { color, margin, pad, space } from "./tokens";
+import { color, margin, pad, space, widest } from "./tokens";
+
+const MIDDLE = { width: "100%", maxWidth: widest.page, alignSelf: "center" } as const;
 
 /** A page that is pushed over the map: back, a title, and what scrolls. `foot` stays at the bottom. */
 export function Page({ title, right, foot, head, children }: { title: string; right?: React.ReactNode; foot?: React.ReactNode; head?: React.ReactNode; children?: React.ReactNode }) {
@@ -16,18 +19,18 @@ export function Page({ title, right, foot, head, children }: { title: string; ri
   const bottom = Math.max(inset.bottom, margin);
   return (
     <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: Math.max(inset.top, margin) }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: margin, minHeight: 48 }}>
-        <Circle icon={ArrowLeft} label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} inCard />
+      <View style={[MIDDLE, { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: margin, minHeight: 48 }]}>
+        <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router)} inCard />
         <T s="title2" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>
           {title}
         </T>
         {right}
       </View>
-      {head}
-      <ScrollView indicatorStyle="white" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ padding: margin, paddingTop: space.l, paddingBottom: foot ? space.l : bottom, gap: pad }}>
+      {head ? <View style={MIDDLE}>{head}</View> : null}
+      <ScrollView indicatorStyle="white" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ ...MIDDLE, padding: margin, paddingTop: space.l, paddingBottom: foot ? space.l : bottom, gap: pad }}>
         {children}
       </ScrollView>
-      {foot ? <View style={{ paddingHorizontal: margin, paddingTop: space.m, paddingBottom: bottom }}>{foot}</View> : null}
+      {foot ? <View style={{ ...MIDDLE, paddingHorizontal: margin, paddingTop: space.m, paddingBottom: bottom }}>{foot}</View> : null}
     </View>
   );
 }

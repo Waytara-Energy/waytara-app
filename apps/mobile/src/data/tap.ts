@@ -1,4 +1,4 @@
-import type { Charger } from "./chargers";
+import { freeLeft, type Charger } from "./chargers";
 import { rupees } from "./money";
 
 // Charging by holding the phone to the charger. The tag on a charger holds https://charge.waytaraenergy.com/c/<charger>?via=tap, which opens the
@@ -33,7 +33,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** What a tap pays for at this charger: the free kWh of a site first, otherwise from the wallet. "Until full" takes what can be spent, if that is worth it. */
 export function tapJob(t: TapSet, c: Charger, can: number): { by: "wallet" | "free"; paid: number; kwh: number } {
-  const free = c.free ? round2(Math.min(c.free.day - c.free.dayUsed, c.free.month - c.free.monthUsed)) : 0;
+  const free = c.free ? (freeLeft(c.free) ?? t.units) : 0;
   if (free >= 0.5) return { by: "free", paid: 0, kwh: t.how === "units" ? Math.min(free, t.units) : free };
   if (t.how === "units") return { by: "wallet", paid: round2(t.units * c.price), kwh: t.units };
   const paid = t.how === "full" ? (can >= TAP_RANGE.most[0] ? Math.min(t.most, can) : t.most) : t.amount;

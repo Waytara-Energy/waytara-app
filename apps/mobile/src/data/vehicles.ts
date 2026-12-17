@@ -4,6 +4,8 @@
 // come after that.
 
 export interface Vehicle {
+  /** on the server */
+  id?: string;
   brand: string;
   model: string;
   variant?: string;

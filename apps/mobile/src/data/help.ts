@@ -49,6 +49,8 @@ export const PROBLEM_NAME = Object.fromEntries(PROBLEMS.map((p) => [p.key, p.tit
 /** What was reported, and what was written since. The real app makes a support ticket of it. */
 export interface Report {
   id: string;
+  /** the number the driver sees */
+  no: string;
   problem: Problem;
   state: "sent" | "answered" | "closed";
   /** the last answer was read */
