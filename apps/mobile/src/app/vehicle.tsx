@@ -18,7 +18,6 @@ export default function AddVehicle() {
       <View style={{ flex: 1, borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
         <VehicleStep
           title="Add a vehicle"
-          sub="Choose it from the list, or write it yourself."
           action="Add"
           onNext={(v) => {
             addCar(v);

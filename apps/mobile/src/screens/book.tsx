@@ -1,8 +1,9 @@
 import * as React from "react";
-import { ScrollView, View } from "react-native";
-import { CalendarCheck, CalendarX, Navigation, X, Zap } from "lucide-react-native";
-import { canStart, clockText, countText, dayName, daysFrom, EARLY_MIN, HOLD_MIN, holdEnd, LENGTHS, MIN, phaseOf, startsOf, whenText, type Booking, type Span } from "@/data/booking";
-import type { Charger } from "@/data/chargers";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
+import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import { CalendarCheck, CalendarX, ChevronRight, Minus, Navigation, Plus, X, Zap } from "lucide-react-native";
+import { BOOKINGS_MAX, canStart, clockText, countText, dayName, daysFrom, EARLY_MIN, HOLD_MIN, holdEnd, LENGTHS, LONG_MAX, MIN, minutesForUnits, phaseOf, startAt, startsOf, whenText, type Booking, type Span } from "@/data/booking";
+import { hoursOn, type Charger } from "@/data/chargers";
 import { minutesText, rupees } from "@/data/money";
 import { carName, type Vehicle } from "@/data/vehicles";
 import { Button, Circle, Link, Press } from "@/ui/buttons";
@@ -12,24 +13,54 @@ import { useShort } from "@/ui/keypad";
 import { useNow } from "@/ui/now";
 import { Badge, CarLine, Chip } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, pad, radius, size, space } from "@/ui/tokens";
+import { color, pad, radius, size, space, type } from "@/ui/tokens";
 import { Top } from "./amount";
 import { Progress } from "./charging";
 
 const WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
 const held = `Start charging within ${HOLD_MIN} minutes of your time. After that the booking is cancelled.`;
 
-/** Choosing a day, how long, and a start; with `move` another time for that booking. One booking for each vehicle, so nobody holds several chargers. */
-export function BookStep({ c, car, move, taken, has, onCar, onClose, onSee, onBook }: { c: Charger; car: Vehicle | null; move?: Booking; taken: Span[]; has?: Booking; onCar: () => void; onClose: () => void; onSee: () => void; onBook: (s: Span) => void }) {
+/** height of half an hour in the calendar */
+const HALF = 34;
+/** room for the hours, left of the calendar */
+const GUTTER = 58;
+const MINE = { bg: "rgba(96,165,250,0.24)", edge: "#60A5FA", ink: "#BFDBFE" };
+
+/**
+ * A day as in a calendar: grey is taken, blue is an own booking (pressing it opens it), green is the new one. How long it takes is chosen as a time or
+ * as units; pressing the calendar puts it there. `own`: the bookings that are in the way; with `move` another time for that booking.
+ */
+export function BookStep({ c, car, move, taken, own, full, onCar, onClose, onSee, onBook }: { c: Charger; car: Vehicle | null; move?: Booking; taken: Span[]; own: Booking[]; full?: boolean; onCar: () => void; onClose: () => void; onSee: (id: string) => void; onBook: (s: Span) => void }) {
   const now = useNow(30_000);
   const days = daysFrom(now);
   const [day, setDay] = React.useState(() => Math.max(0, days.findLastIndex((d) => !!move && d <= move.start)));
-  const [long, setLong] = React.useState(() => (move ? (move.end - move.start) / MIN : 60));
+  const [by, setBy] = React.useState<"time" | "units">("time");
+  const [length, setLength] = React.useState(() => (move ? (move.end - move.start) / MIN : 60));
+  const most = Math.floor((c.kw * LONG_MAX) / 60);
+  const [units, setUnits] = React.useState(() => String(Math.min(15, most)));
   const [at, setAt] = React.useState<number | null>(move?.start ?? null);
-  const starts = startsOf(c, days[day], long, taken, now);
+  const [no, setNo] = React.useState(false);
+
+  const n = Math.min(most, Math.max(1, Number(units) || 1));
+  const long = by === "time" ? length : minutesForUnits(n, c.kw);
+  const kwh = by === "units" ? n : Math.round(((c.kw * long) / 60) * 10) / 10;
+  const starts = startsOf(c, days[day], long, [...taken, ...own], now);
   const start = starts.find((x) => x.at === at && x.free)?.at;
   const same = !!move && start === move.start && long * MIN === move.end - move.start;
-  const kwh = Math.round(((c.kw * long) / 60) * 10) / 10;
+  const stop = !!full && !move;
+  const price = c.allowance ? "Free kWh first" : `About ${rupees(Math.round(kwh * c.price))}`;
+  const step = (d: number) => {
+    haptic.pick();
+    setUnits(String(Math.min(most, Math.max(1, n + d))));
+    setNo(false);
+  };
+  const press = (half: number) => {
+    const to = startAt(starts, half, long);
+    if (to) haptic.pick();
+    else haptic.bad();
+    setNo(!to);
+    if (to) setAt(to);
+  };
   return (
     <View style={{ flex: 1, paddingTop: pad }}>
       <View style={{ paddingHorizontal: pad }}>
@@ -44,95 +75,228 @@ export function BookStep({ c, car, move, taken, has, onCar, onClose, onSee, onBo
           <CarLine car={car} onPress={onCar} />
         ) : null}
       </View>
-      <ScrollView indicatorStyle="white" style={{ flex: 1, marginTop: space.s }} contentContainerStyle={{ paddingBottom: space.l }}>
-        <Label text="Day" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }}>
+      <View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: space.m }} contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }}>
           {days.map((d, i) => {
             const on = i === day;
+            const mine = own.some((b) => b.start < d + 1440 * MIN && b.end > d);
             return (
               <Press
                 key={d}
-                label={dayName(d, now)}
+                label={`${dayName(d, now)}${mine ? ", you have a booking" : ""}`}
                 selected={on}
                 buzz={false}
                 onPress={() => {
                   haptic.pick();
                   setDay(i);
                   setAt(null);
+                  setNo(false);
                 }}
               >
-                <View style={{ minWidth: 56, height: 64, paddingHorizontal: space.s, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: on ? color.text : color.fill }}>
+                <View style={{ minWidth: 52, height: 60, paddingHorizontal: space.s, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: on ? color.text : color.fill }}>
                   <T s="caption" c={on ? "#000000" : color.text2} maxFontSizeMultiplier={1.2}>
                     {i === 0 ? "Today" : WEEKDAY.format(d)}
                   </T>
-                  <T s="title3" c={on ? "#000000" : color.text} maxFontSizeMultiplier={1.2}>
+                  <T s="headline" c={on ? "#000000" : color.text} maxFontSizeMultiplier={1.2}>
                     {new Date(d).getDate()}
                   </T>
+                  <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: mine ? MINE.edge : "transparent" }} />
                 </View>
               </Press>
             );
           })}
         </ScrollView>
-        <Label text="How long" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }}>
-          {LENGTHS.map((m) => (
-            <Chip key={m} title={minutesText(m)} on={m === long} onPress={() => setLong(m)} />
-          ))}
-        </ScrollView>
-        <Label text="Start" />
-        {starts.some((x) => x.free) ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s, paddingHorizontal: pad }}>
-            {starts.map((x) => {
-              const on = x.at === start;
-              return (
-                <Press
-                  key={x.at}
-                  label={x.free ? clockText(x.at) : `${clockText(x.at)}, taken`}
-                  selected={on}
-                  disabled={!x.free}
-                  buzz={false}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.m, paddingLeft: pad }}>
+          <View style={{ flexDirection: "row", height: size.tap, padding: 3, borderRadius: size.tap / 2, backgroundColor: color.fill }}>
+            {(["time", "units"] as const).map((k) => (
+              <Press
+                key={k}
+                label={k === "time" ? "Choose how long" : "Choose how many units"}
+                selected={by === k}
+                buzz={false}
+                onPress={() => {
+                  haptic.pick();
+                  setBy(k);
+                  setNo(false);
+                }}
+                style={{ height: size.tap - 6 }}
+              >
+                <View style={{ height: size.tap - 6, paddingHorizontal: space.m, borderRadius: size.tap / 2, justifyContent: "center", backgroundColor: by === k ? "rgba(255,255,255,0.22)" : "transparent" }}>
+                  <T s="footnote" c={by === k ? color.text : color.text2} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                    {k === "time" ? "Time" : "Units"}
+                  </T>
+                </View>
+              </Press>
+            ))}
+          </View>
+          {by === "time" ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s, paddingRight: pad }}>
+              {LENGTHS.map((m) => (
+                <Chip
+                  key={m}
+                  title={minutesText(m)}
+                  on={m === length}
                   onPress={() => {
-                    haptic.pick();
-                    setAt(x.at);
+                    setLength(m);
+                    setNo(false);
                   }}
-                  style={{ width: "22.8%" }}
-                >
-                  <View style={{ height: size.tap, borderRadius: 14, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: on ? color.text : x.free ? color.fill : "transparent" }}>
-                    <T s="footnote" c={on ? "#000000" : x.free ? color.text : color.text3} numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontFamily: "Poppins_500Medium", textDecorationLine: x.free ? "none" : "line-through" }}>
-                      {clockText(x.at)}
-                    </T>
-                  </View>
-                </Press>
-              );
-            })}
+                />
+              ))}
+            </ScrollView>
+          ) : (
+            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: pad }}>
+              <Circle icon={Minus} label="5 units less" onPress={() => step(-5)} inCard at={size.tap} />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, height: size.tap, paddingHorizontal: space.m, borderRadius: size.tap / 2, backgroundColor: color.fill }}>
+                <TextInput
+                  accessibilityLabel={`Units to charge, at most ${most}`}
+                  value={units}
+                  onChangeText={(v) => {
+                    setUnits(v.replace(/\D/g, "").slice(0, 3));
+                    setNo(false);
+                  }}
+                  onBlur={() => setUnits(String(n))}
+                  keyboardType="number-pad"
+                  keyboardAppearance="dark"
+                  returnKeyType="done"
+                  selectTextOnFocus
+                  maxFontSizeMultiplier={1.2}
+                  selectionColor={color.greenText}
+                  style={[{ minWidth: 34, width: 14 + units.length * 11, textAlign: "right", color: color.text, fontSize: type.headline.fontSize, fontFamily: type.headline.fontFamily, padding: 0 }, { outlineStyle: "none" } as object]}
+                />
+                <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.2}>
+                  kWh
+                </T>
+              </View>
+              <Circle icon={Plus} label="5 units more" onPress={() => step(5)} inCard at={size.tap} />
+            </View>
+          )}
+        </View>
+      </View>
+
+      <Day key={days[day]} c={c} day={days[day]} now={now} taken={taken} own={own} pick={start ? { start, end: start + long * MIN } : null} text={`${kwh} kWh`} onPress={press} onSee={onSee} />
+
+      <View style={{ padding: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, gap: space.m }}>
+        {start ? (
+          <View accessible style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.s }}>
+            <View style={{ flex: 1 }}>
+              <T s="subhead" numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                {whenText(start, now)} to {clockText(start + long * MIN)}
+              </T>
+              <T s="caption" c={color.text2} numberOfLines={1}>
+                {by === "units" ? `${kwh} kWh take ${minutesText(Math.ceil((kwh / c.kw) * 60))}` : `Up to ${kwh} kWh`}
+              </T>
+            </View>
+            <View style={{ alignItems: "flex-end" }}>
+              <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+                {price}
+              </T>
+              <T s="caption" c={color.text2}>
+                {c.allowance ? `then ${rupees(c.price)}/kWh` : `at ${rupees(c.price)}/kWh`}
+              </T>
+            </View>
           </View>
         ) : (
-          <T s="subhead" c={color.text2} style={{ paddingHorizontal: pad }}>
-            No free time for {minutesText(long)} on this day. Choose a shorter time or another day.
+          <T s="footnote" c={no ? color.amber : color.text2} center accessibilityLiveRegion="polite">
+            {no ? `There is no room for ${minutesText(long)} here. Choose a shorter time or another place.` : `Press the calendar where ${minutesText(long)} should start.`}
           </T>
         )}
-      </ScrollView>
-      <View style={{ padding: space.l, paddingTop: space.m, borderTopWidth: 1, borderTopColor: color.line, gap: space.m }}>
-        {has ? (
-          <T s="footnote" c={color.amber} center>
-            This vehicle already has a booking: {has.c.site}, {whenText(has.start, now).replace(/^To/, "to")}. Cancel it to book another.
-          </T>
-        ) : (
-          <T s="footnote" c={color.text2} center>
-            Booking is free. You pay when you charge, up to {kwh} kWh at {rupees(c.price)}/kWh. {HOLD_MIN} minutes late and the booking is cancelled.
-          </T>
-        )}
-        {has ? <Button title="See that booking" quiet onPress={onSee} /> : <Button title={same ? "Choose another time" : start ? `${move ? "Change to" : "Book for"} ${whenText(start, now).replace(/^To/, "to")}` : "Choose a start time"} disabled={!start || same} onPress={() => start && onBook({ start, end: start + long * MIN })} />}
+        <Button title={stop ? `${BOOKINGS_MAX} bookings is the most` : same ? "Choose another time" : start ? (move ? "Confirm the new time" : "Confirm booking, pay later") : "Choose a start time"} disabled={!start || same || stop} onPress={() => start && onBook({ start, end: start + long * MIN })} />
+        <T s="caption" c={color.text3} center style={{ marginTop: -4 }}>
+          Booking is free. {HOLD_MIN} minutes late and it is cancelled.
+        </T>
       </View>
     </View>
   );
 }
 
-const Label = ({ text }: { text: string }) => (
-  <T s="footnote" c={color.text2} accessibilityRole="header" style={{ marginHorizontal: pad, marginTop: space.l, marginBottom: space.s }}>
-    {text}
-  </T>
-);
+/** The hours of one day, from now on, with what is taken and what is chosen. */
+function Day({ c, day, now, taken, own, pick, text, onPress, onSee }: { c: Charger; day: number; now: number; taken: Span[]; own: Booking[]; pick: Span | null; text: string; onPress: (half: number) => void; onSee: (id: string) => void }) {
+  const open = hoursOn(c, new Date(day).getDay()) ?? [0, 24];
+  const clock = (h: number) => new Date(day).setHours(h, 0, 0, 0);
+  const halfNow = Math.floor(now / (30 * MIN)) * 30 * MIN;
+  const from = Math.max(clock(open[0]), day <= now ? halfNow : 0);
+  const to = clock(open[1]);
+  const halves = Math.max(0, Math.round((to - from) / (30 * MIN)));
+  const y = (t: number) => ((Math.min(to, Math.max(from, t)) - from) / (30 * MIN)) * HALF;
+  const view = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const placed = React.useRef(false);
+  // another day opens at the own booking, or in the morning
+  const first = Math.max(0, y(pick?.start ?? own.find((b) => b.start >= from && b.start < to)?.start ?? clock(8)) - HALF);
+  const seen = (s: Span) => s.end > from && s.start < to;
+  const block = (s: Span) => ({ position: "absolute", left: GUTTER, right: pad, top: y(s.start) + 1, height: Math.max(14, y(s.end) - y(s.start) - 2), borderRadius: 10, borderCurve: "continuous", overflow: "hidden" }) as const;
+  if (!halves)
+    return (
+      <View style={{ flex: 1, justifyContent: "center" }}>
+        <T s="subhead" c={color.text2} center>
+          Closed for today. Choose another day.
+        </T>
+      </View>
+    );
+  return (
+    <ScrollView
+      ref={view}
+      indicatorStyle="white"
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      onContentSizeChange={() => {
+        if (placed.current) return;
+        placed.current = true;
+        if (day > now || pick) view.current?.scrollTo({ y: first, animated: false });
+      }}
+      style={{ flex: 1, marginTop: space.m, borderTopWidth: 1, borderTopColor: color.line }}
+      contentContainerStyle={{ paddingVertical: space.m }}
+    >
+      <View style={{ height: halves * HALF }}>
+        {Array.from({ length: halves + 1 }, (_, i) => {
+          const t = from + i * 30 * MIN;
+          const whole = new Date(t).getMinutes() === 0;
+          return whole ? (
+            <View key={i} pointerEvents="none" style={{ position: "absolute", top: i * HALF - 8, left: 0, right: pad, height: 16, flexDirection: "row", alignItems: "center" }}>
+              <T s="caption" c={color.text3} maxFontSizeMultiplier={1.1} style={{ width: GUTTER - 8, textAlign: "right", fontSize: 11 }}>
+                {clockText(t)}
+              </T>
+              <View style={{ flex: 1, height: 1, marginLeft: 8, backgroundColor: "rgba(255,255,255,0.10)" }} />
+            </View>
+          ) : null;
+        })}
+        {Array.from({ length: halves }, (_, i) => {
+          const t = from + i * 30 * MIN;
+          const is = taken.some((s) => s.start < t + 30 * MIN && s.end > t);
+          return <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${clockText(t)}${is ? ", taken" : ""}`} onPress={() => onPress(t)} style={{ position: "absolute", left: GUTTER, right: pad, top: i * HALF, height: HALF }} />;
+        })}
+        {taken.filter(seen).map((s) => (
+          <View key={`t${s.start}`} pointerEvents="none" style={[block(s), { paddingHorizontal: space.m, justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)", borderLeftWidth: 3, borderLeftColor: "rgba(255,255,255,0.25)" }]}>
+            <T s="caption" c={color.text3} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+              {s.start <= now ? `In use until ${clockText(s.end)}` : "Taken"}
+            </T>
+          </View>
+        ))}
+        {own.filter(seen).map((b) => (
+          <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`Your booking at ${b.c.site}, ${clockText(b.start)} to ${clockText(b.end)}. Open`} onPress={() => onSee(b.id)} style={[block(b), { flexDirection: "row", alignItems: "center", paddingHorizontal: space.m, backgroundColor: MINE.bg, borderLeftWidth: 3, borderLeftColor: MINE.edge }]}>
+            <View style={{ flex: 1 }}>
+              <T s="caption" c={MINE.ink} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                {b.c.id === c.id ? "Your booking" : `Your booking, ${b.c.site}`}
+              </T>
+              {b.end - b.start > 30 * MIN ? (
+                <T s="caption" c={MINE.ink} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 11 }}>
+                  {clockText(b.start)} to {clockText(b.end)} · {carName(b.car)}
+                </T>
+              ) : null}
+            </View>
+            <ChevronRight size={16} color={MINE.ink} />
+          </Pressable>
+        ))}
+        {pick ? (
+          <Animated.View key="pick" pointerEvents="none" entering={FadeIn.duration(160)} layout={LinearTransition.springify().duration(320).dampingRatio(1)} style={[block(pick), { paddingHorizontal: space.m, justifyContent: "center", backgroundColor: color.green, borderWidth: 1, borderColor: color.greenText }]}>
+            <T s="caption" numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+              {clockText(pick.start)} to {clockText(pick.end)} · {text}
+            </T>
+          </Animated.View>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
+}
 
 /** Right after booking. */
 export function BookedStep({ b, moved, onDirections, onDone }: { b: Booking; moved?: boolean; onDirections: () => void; onDone: () => void }) {

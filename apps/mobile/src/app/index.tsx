@@ -20,13 +20,13 @@ import { TapNewStep, TapStep } from "@/screens/tap";
 import { NoStartStep, StartingStep, type Job } from "@/screens/start";
 import { NoChargers, NoInternet, NoLocation } from "@/screens/trouble";
 import { VehicleStep } from "@/screens/vehicle";
-import { MIN, upcoming } from "@/data/booking";
+import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
 import { CHARGERS, type Charger } from "@/data/chargers";
 import { CLOSE_ZOOM, nearest, ROUGH, zoomFor, type Here } from "@/data/here";
 import { TAP_OFF, tapJob } from "@/data/tap";
 import { emailOk, nameOk } from "@/data/person";
 import { carName } from "@/data/vehicles";
-import { STEPS, useStore, type PayKey, type Step } from "@/data/store";
+import { SAMPLE_CAR, STEPS, useStore, type PayKey, type Step } from "@/data/store";
 import { Circle, Press } from "@/ui/buttons";
 import { BlurTarget, Glass } from "@/ui/glass";
 import { haptic } from "@/ui/haptics";
@@ -43,12 +43,17 @@ import { color, margin, size, space, spring } from "@/ui/tokens";
 
 /** Steps where a charger is chosen: the map shows it. */
 const CHOSEN: Step[] = ["chargers", "tap", "tapnew", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed"];
+/** Before anything is chosen: all chargers are shown behind the card. The map can be moved and zoomed, but nothing can be pressed on it. */
+const LOOK: Step[] = ["phone", "code", "you", "vehicle", "asklocation"];
 /** Steps where money is on its way or has just been paid: a booking is not cancelled meanwhile. */
 const IN_PAY: Step[] = ["paying", "starting", "nostart"];
 /** Steps under the reminder of the next booking. */
 const REMIND: Step[] = ["chargers", "amount", "allowance", "pay"];
 const TROUBLE: Step[] = ["nolocation", "nointernet", "empty"];
 const BACK: Partial<Record<Step, Step>> = { code: "phone", tap: "chargers", tapnew: "chargers", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers", book: "chargers", booked: "chargers", booking: "chargers", missed: "chargers" };
+
+/** The middle of the chargers, far enough away to see them all. */
+const ALL = { lat: CHARGERS.reduce((a, x) => a + x.lat, 0) / CHARGERS.length, lng: CHARGERS.reduce((a, x) => a + x.lng, 0) / CHARGERS.length, zoom: 12.6, key: 0 };
 
 const directions = (c: Charger) => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}&travelmode=driving`);
 
@@ -101,9 +106,9 @@ export default function Home() {
     if (dev !== "you" && dev !== "vehicle") {
       s.setName("Asha Rao");
       s.setEmail("asha@example.com");
-      s.addCar({ brand: "Tata", model: "Nexon EV" });
+      s.addCar(SAMPLE_CAR);
     }
-    if (dev === "booked" || dev === "booking") setShown(s.book(c, { brand: "Tata", model: "Nexon EV" }, { start: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 60 * MIN, end: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 120 * MIN }));
+    if (dev === "booked" || dev === "booking") setShown(s.book(c, SAMPLE_CAR, { start: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 60 * MIN, end: Math.ceil(Date.now() / (30 * MIN)) * 30 * MIN + 120 * MIN }));
     if (dev === "tap") s.setTap({ ...TAP_OFF, on: true });
     if (dev === "missed") s.tryBooking(0);
     if (dev === "charging" || dev === "done") s.start(c, "gpay", 500, 500 / c.price);
@@ -238,10 +243,11 @@ export default function Home() {
     }, []),
   );
 
-  const pins = React.useMemo(() => (chosen ? CHARGERS.map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen]);
+  const look = LOOK.includes(step);
+  const pins = React.useMemo(() => (chosen || look ? CHARGERS.map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen, look]);
   const browsing = step === "chargers";
   const onMe = browsing && aim?.at === at ? aim.here : null;
-  const focus = React.useMemo(() => (onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen ? { lat: c.lat, lng: c.lng, zoom: CLOSE_ZOOM, key } : null), [onMe, chosen, c, key]);
+  const focus = React.useMemo(() => (onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen ? { lat: c.lat, lng: c.lng, zoom: CLOSE_ZOOM, key } : look ? ALL : null), [onMe, chosen, look, c, key]);
   const onPin = React.useCallback(
     async (id: string) => {
       if (!browsing) return;
@@ -367,10 +373,6 @@ export default function Home() {
             setPhone={s.setPhone}
             onNext={() => setStep("code")}
             onDoc={(doc) => router.push(`/terms?doc=${doc}`)}
-            onBrowse={() => {
-              setWant(null);
-              find();
-            }}
           />
         );
       case "code":
@@ -493,6 +495,12 @@ export default function Home() {
         return (
           <PayStep
             amount={paying}
+            bill={{ c, kwh: paying / c.price }}
+            onAdd={() => {
+              // whoever adds money wants to pay with it: it is used as soon as it is enough
+              setBy("wallet");
+              router.push("/money?way=add");
+            }}
             balance={s.balance}
             can={s.spendable}
             by={by === "wallet" && s.spendable < paying ? "gpay" : by}
@@ -519,7 +527,7 @@ export default function Home() {
       case "charging":
         return s.live ? <ChargingStep live={s.live} onStop={s.stop} /> : null;
       case "done":
-        return s.last ? <DoneStep x={s.last} onRate={(n) => s.rate(s.last!.id, n)} onReceipt={() => router.push(`/receipt/${s.last!.id}`)} onReport={() => router.push(`/report?charge=${s.last!.id}`)} onDone={() => setStep("chargers")} /> : null;
+        return s.last ? <DoneStep x={s.last} onRate={(n, text) => s.rate(s.last!.id, n, text)} onReceipt={() => router.push(`/receipt/${s.last!.id}`)} onReport={() => router.push(`/report?charge=${s.last!.id}`)} onDone={() => setStep("chargers")} /> : null;
       case "book":
         return (
           <BookStep
@@ -527,14 +535,12 @@ export default function Home() {
             c={c}
             car={moving && booking ? booking.car : s.car}
             move={moving ? booking : undefined}
-            taken={s.takenAt(c, moving ? booking?.id : undefined)}
-            has={moving ? undefined : upcoming(s.bookings).find((b) => s.car && carName(b.car) === carName(s.car))}
+            taken={s.takenAt(c)}
+            own={s.ownAt(c, moving && booking ? booking.car : s.car, moving ? booking?.id : undefined)}
+            full={upcoming(s.bookings).filter((b) => s.car && carName(b.car) === carName(s.car)).length >= BOOKINGS_MAX}
             onCar={toCars}
             onClose={() => setStep(moving ? "booking" : home)}
-            onSee={() => {
-              const b = upcoming(s.bookings).find((x) => s.car && carName(x.car) === carName(s.car));
-              if (b) see(b.id);
-            }}
+            onSee={see}
             onBook={(span) => {
               if (moving && booking) s.moveBooking(booking.id, span);
               else if (s.car) setShown(s.book(c, s.car, span));
@@ -596,7 +602,7 @@ export default function Home() {
     }
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} selected={chosen ? c.id : null} me={mapNeedsMe ? s.here : null} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={chosen ? c.id : null} me={mapNeedsMe ? s.here : null} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {Platform.OS === "android" ? (
@@ -644,15 +650,15 @@ export default function Home() {
       {open ? (
         <Animated.View entering={SlideInDown.springify().duration(480).dampingRatio(1)} exiting={SlideOutDown.duration(260)} style={StyleSheet.absoluteFill}>
           <Detail
-            c={CHARGERS[at]}
-            km={s.km(CHARGERS[at])}
+            list={CHARGERS}
+            at={at}
+            onAt={setAt}
+            km={s.km}
             top={top}
             bottom={Math.max(inset.bottom, margin)}
             fav={s.favs.includes(CHARGERS[at].id)}
             onFav={() => s.fav(CHARGERS[at].id)}
             onBack={() => setOpen(false)}
-            onPrev={at > 0 ? () => setAt(at - 1) : undefined}
-            onNext={at < CHARGERS.length - 1 ? () => setAt(at + 1) : undefined}
             onCharge={charge}
             onBook={() => go("book")}
             told={s.tell.includes(CHARGERS[at].id)}
@@ -660,6 +666,7 @@ export default function Home() {
             charging={!!s.live}
             onDirections={() => directions(CHARGERS[at])}
             onProfile={toProfile}
+            charges={s.charges}
           />
         </Animated.View>
       ) : null}

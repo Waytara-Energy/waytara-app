@@ -1,90 +1,226 @@
-import { Platform, Share, View } from "react-native";
+import * as React from "react";
+import { Image, Platform, Text, View, type TextStyle } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
+import { isAvailableAsync, shareAsync } from "expo-sharing";
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
+import Svg, { Path, Rect } from "react-native-svg";
+import { captureRef } from "react-native-view-shot";
 import { ReceiptText, Share as ShareIcon } from "lucide-react-native";
+import { code39 } from "@/data/barcode";
 import { broke, WHY } from "@/data/ending";
 import { gstIn, minutesFor, minutesText, rupees } from "@/data/money";
-import { PAY_NAME, timeText, useStore, type Charge } from "@/data/store";
+import { PAY_NAME, useStore, type Charge } from "@/data/store";
 import { carName } from "@/data/vehicles";
 import { Button, Link } from "@/ui/buttons";
-import { Logo } from "@/ui/header";
+import { haptic } from "@/ui/haptics";
 import { Empty, Page } from "@/ui/page";
 import { say } from "@/ui/say";
 import { T } from "@/ui/text";
-import { color, pad, radius, space } from "@/ui/tokens";
+import { color, space } from "@/ui/tokens";
 
-const asText = (x: Charge) => `WayTara Charge receipt ${x.id}\n${x.c.site}, ${x.c.label}\n${timeText(x.end)}\n${x.kwh.toFixed(2)} kWh, ${x.by === "free" ? "free" : rupees(x.cost)}`;
+const INK = "#16201B";
+const PAPER = "#FCFCF8";
+/** a receipt printer has letters that are all as wide */
+const MONO: TextStyle = { fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" }), color: INK, fontSize: 12, lineHeight: 18 };
+/** the paper comes out line by line */
+const LINES = 20;
+const LINE_MS = 110;
 
 export default function Receipt() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const x = useStore().charges.find((c) => c.id === id);
+  const paper = React.useRef<React.ComponentRef<typeof View>>(null);
+  const [high, setHigh] = React.useState(0);
+  const [printed, setPrinted] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const still = useReducedMotion();
+  const out = useSharedValue(0);
+
+  React.useEffect(() => {
+    if (!high) return;
+    if (still) {
+      out.value = 1;
+      setPrinted(true);
+      return;
+    }
+    out.value = withSequence(...Array.from({ length: LINES }, (_, i) => withDelay(i ? 30 : 350, withTiming((i + 1) / LINES, { duration: LINE_MS - 30, easing: Easing.out(Easing.quad) }))));
+    let n = 0;
+    const tick = setInterval(() => {
+      if (++n <= LINES) haptic.pick();
+      else {
+        clearInterval(tick);
+        haptic.good();
+        setPrinted(true);
+      }
+    }, LINE_MS);
+    return () => clearInterval(tick);
+  }, [high, still, out]);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: (out.value - 1) * (high || 2000) }] }));
+
   if (!x)
     return (
       <Page title="Receipt">
         <Empty icon={ReceiptText} title="Receipt not found" text="Open it again from My charges." />
       </Page>
     );
-  const share = () => {
-    if (Platform.OS === "web") say("Share receipt", asText(x));
-    else void Share.share({ message: asText(x) });
+
+  /** The whole receipt as a picture, the way payment apps share one. */
+  const share = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (Platform.OS === "web" || !(await isAvailableAsync())) return say("Sharing works in the phone app", "This device has no app to share a picture with.");
+      const uri = await captureRef(paper, { format: "png", quality: 1, result: "tmpfile", fileName: `WayTara-receipt-${x.id}` });
+      await shareAsync(uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: "Share receipt" });
+    } catch {
+      say("The picture was not made", "Please try again.");
+    } finally {
+      setBusy(false);
+    }
   };
-  const free = x.by === "free";
-  const none = x.why === "nostart";
   return (
-    <Page title="Receipt" foot={<Button title="Share receipt" icon={ShareIcon} quiet onPress={share} />}>
-      <View style={{ padding: pad, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
-        <Logo />
-        <T s="hero" center style={{ marginTop: pad }}>
-          {none ? "₹0" : free ? "Free" : rupees(x.cost)}
-        </T>
-        <T s="subhead" center c={color.text2}>
-          {none ? "Charging did not start" : `${x.kwh.toFixed(2)} kWh in ${minutesText(minutesFor(x.kwh, x.c.kw))}`}
-        </T>
-        <Cut />
-        <Line k="Site" v={x.c.site} />
-        <Line k="Charger" v={`${x.c.label}, ${x.c.kw} kW`} />
-        {x.car ? <Line k="Vehicle" v={carName(x.car)} /> : null}
-        {none ? (
-          <Line k="Tried" v={timeText(x.start)} />
-        ) : (
-          <>
-            <Line k="Started" v={timeText(x.start)} />
-            <Line k="Ended" v={timeText(x.end)} />
-            {broke(x.why) ? <Line k="Stopped early" v={WHY[x.why!]} tint={color.amber} /> : null}
-          </>
-        )}
-        <Cut />
-        {free ? (
-          <Line k="Paid with" v="Your free kWh" />
-        ) : (
-          <>
-            <Line k="Price" v={`${rupees(x.c.price)}/kWh`} />
-            {none ? null : <Line k="GST in it (18%)" v={rupees(gstIn(x.cost))} />}
-            <Line k="Paid with" v={PAY_NAME[x.by]} />
-            {x.by === "wallet" ? null : <Line k="Paid" v={rupees(x.paid)} />}
-            {x.by !== "wallet" && x.back > 0 ? <Line k="Back to you" v={rupees(x.back)} tint={color.greenText} /> : null}
-          </>
-        )}
-        <Line k="Sold by" v={x.c.site} />
-        <Cut />
-        <T s="footnote" center c={color.text3}>
-          Receipt {x.id} · charge.waytaraenergy.com
-        </T>
+    <Page title="Receipt" foot={<Button title={printed ? (busy ? "Making the picture" : "Share as a picture") : "Printing your receipt"} icon={ShareIcon} disabled={!printed || busy} onPress={() => void share()} />}>
+      <View>
+        <Machine on={!printed} />
+        <View style={{ marginTop: -16, marginHorizontal: 22, overflow: "hidden" }}>
+          <Animated.View style={[{ opacity: high ? 1 : 0 }, slide]} onLayout={(e) => setHigh(Math.ceil(e.nativeEvent.layout.height))}>
+            <View ref={paper} collapsable={false} style={{ backgroundColor: PAPER }}>
+              <Bill x={x} />
+            </View>
+          </Animated.View>
+        </View>
       </View>
       <Link title="Something wrong? Report a problem" onPress={() => router.push(`/report?charge=${x.id}`)} />
     </Page>
   );
 }
 
-const Cut = () => <View style={{ marginVertical: space.l, borderTopWidth: 1, borderStyle: "dashed", borderColor: "rgba(255,255,255,0.22)" }} />;
+/** The printer: a dark box with a light that blinks while it prints, and the slot the paper comes out of. */
+function Machine({ on }: { on: boolean }) {
+  const a = useSharedValue(1);
+  const still = useReducedMotion();
+  React.useEffect(() => {
+    a.value = on && !still ? withRepeat(withTiming(0.25, { duration: 220 }), -1, true) : withTiming(1);
+  }, [a, on, still]);
+  const light = useAnimatedStyle(() => ({ opacity: a.value }));
+  return (
+    <View accessible accessibilityLabel={on ? "Printing your receipt" : "Your receipt is ready"} style={{ zIndex: 2, borderRadius: 26, borderCurve: "continuous", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", boxShadow: "0px 14px 24px rgba(0,0,0,0.55)" }}>
+      <LinearGradient colors={["#36433C", "#1B2420", "#0E1411"]} locations={[0, 0.45, 1]} style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+            {on ? "Printing" : "Ready"}
+          </T>
+          <Animated.View style={[{ width: 10, height: 10, borderRadius: 5, backgroundColor: on ? color.amber : color.greenText }, light]} />
+        </View>
+        {/* the slot */}
+        <View style={{ height: 12, marginTop: 14, borderRadius: 6, backgroundColor: "#000000", borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.28)" }} />
+      </LinearGradient>
+    </View>
+  );
+}
 
-const Line = ({ k, v, tint }: { k: string; v: string; tint?: string }) => (
-  <View accessible style={{ flexDirection: "row", justifyContent: "space-between", gap: space.l, paddingVertical: 6 }}>
-    <T s="subhead" c={color.text2}>
-      {k}
-    </T>
-    <T s="subhead" c={tint} style={{ flexShrink: 1, textAlign: "right" }}>
+/** a bill needs the year */
+const WHEN = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+
+const P = ({ t, center, bold, big }: { t: string; center?: boolean; bold?: boolean; big?: boolean }) => (
+  <Text maxFontSizeMultiplier={1.1} style={[MONO, center && { textAlign: "center" }, bold && { fontWeight: "700" }, big && { fontSize: 20, lineHeight: 28 }]}>
+    {t}
+  </Text>
+);
+const Row = ({ k, v, bold }: { k: string; v: string; bold?: boolean }) => (
+  <View accessible style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+    <P t={k} bold={bold} />
+    <Text maxFontSizeMultiplier={1.1} style={[MONO, { flexShrink: 1, textAlign: "right" }, bold && { fontWeight: "700" }]}>
       {v}
-    </T>
+    </Text>
   </View>
 );
+const Cut = () => <View style={{ marginVertical: 10, borderTopWidth: 1, borderStyle: "dashed", borderColor: "rgba(22,32,27,0.45)" }} />;
+
+/** The paper with everything on it. This is what is shared, so it has to say all by itself. */
+function Bill({ x }: { x: Charge }) {
+  const free = x.by === "free";
+  const none = x.why === "nostart";
+  const gst = gstIn(x.cost);
+  const [w, setW] = React.useState(0);
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 34, paddingBottom: 14 }}>
+        {/* eslint-disable-next-line @typescript-eslint/no-require-imports */}
+        <Image source={require("../../../assets/logo.png")} tintColor={INK} resizeMode="contain" accessibilityLabel="WayTara" style={{ width: 133, height: 28, alignSelf: "center", marginBottom: 6 }} />
+        <P t="EV CHARGING RECEIPT" center bold />
+        <P t={`${x.c.site}, ${x.c.label}`} center />
+        <P t={x.c.area} center />
+        <Cut />
+        <Row k="Receipt" v={x.id} />
+        <Row k={none ? "Tried" : "Started"} v={WHEN.format(x.start)} />
+        {none ? null : <Row k="Ended" v={WHEN.format(x.end)} />}
+        {x.car ? <Row k="Vehicle" v={carName(x.car)} /> : null}
+        <Row k="Charger" v={`${x.c.current} ${x.c.kw} kW`} />
+        {broke(x.why) && !none ? <Row k="Stopped early" v={WHY[x.why!]} /> : null}
+        <Cut />
+        {none ? (
+          <P t="Charging did not start" />
+        ) : (
+          <>
+            <Row k="Energy" v={`${x.kwh.toFixed(2)} kWh`} />
+            <Row k="Time" v={minutesText(minutesFor(x.kwh, x.c.kw))} />
+            <Row k="Price" v={free ? "Your free kWh" : `${rupees(x.c.price)}/kWh`} />
+            {free ? null : (
+              <>
+                <Row k="Without tax" v={rupees(Math.round((x.cost - gst) * 100) / 100)} />
+                <Row k="GST 18%" v={rupees(gst)} />
+              </>
+            )}
+          </>
+        )}
+        <Cut />
+        <View accessible style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <P t="TOTAL" bold big />
+          <P t={none ? "₹0" : free ? "Free" : rupees(x.cost)} bold big />
+        </View>
+        <Cut />
+        <Row k="Paid with" v={free ? "Free allowance" : PAY_NAME[x.by]} />
+        {free || x.by === "wallet" ? null : <Row k="Paid" v={rupees(x.paid)} />}
+        {x.by !== "wallet" && x.back > 0 ? <Row k="Back to you" v={rupees(x.back)} bold /> : null}
+        <Row k="Sold by" v={x.c.site} />
+        <View style={{ alignItems: "center", marginTop: space.l }}>
+          <Barcode id={x.id} />
+        </View>
+        <P t="Thank you for charging" center />
+        <P t="charge.waytaraenergy.com" center />
+      </View>
+      {w ? <Torn w={w} /> : null}
+    </View>
+  );
+}
+
+/** The receipt number for a scanner. */
+function Barcode({ id }: { id: string }) {
+  const bars = code39(id);
+  const all = bars.reduce((a, b) => a + b, 0);
+  const at = 200 / all;
+  let x = 0;
+  return (
+    <Svg width={200} height={44} style={{ marginBottom: 6 }}>
+      {bars.map((b, i) => {
+        const from = x;
+        x += b * at;
+        return i % 2 ? null : <Rect key={i} x={from} y={0} width={b * at} height={44} fill={INK} />;
+      })}
+    </Svg>
+  );
+}
+
+/** Where the paper was torn off: teeth in the colour of the page. */
+function Torn({ w }: { w: number }) {
+  const n = Math.round(w / 12);
+  const step = w / n;
+  return (
+    <Svg width={w} height={8}>
+      <Path d={`M0 8${Array.from({ length: n }, (_, i) => `L${(i + 0.5) * step} 0L${(i + 1) * step} 8`).join("")}Z`} fill={color.bg} />
+    </Svg>
+  );
+}

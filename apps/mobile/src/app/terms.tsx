@@ -1,7 +1,7 @@
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { FileText, ReceiptText, ShieldCheck, type LucideIcon } from "lucide-react-native";
+import { FileText, Map as MapIcon, ReceiptText, ShieldCheck, type LucideIcon } from "lucide-react-native";
 import { CONTACT } from "@/data/contact";
 import { CHECKED, DOCS, type DocKey } from "@/data/legal";
 import { Group, Page, Row } from "@/ui/page";
@@ -23,6 +23,9 @@ export default function Terms() {
         {KEYS.map((k) => (
           <Row key={k} icon={ICON[k]} title={DOCS[k].title} sub={DOCS[k].sub} onPress={() => router.push(`/terms?doc=${k}`)} />
         ))}
+      </Group>
+      <Group title="The map">
+        <Row icon={MapIcon} title="© OpenStreetMap contributors" sub="Map by OpenFreeMap, © OpenMapTiles" onPress={() => void Linking.openURL("https://www.openstreetmap.org/copyright")} />
       </Group>
       <View style={{ marginHorizontal: space.l, gap: space.xs }}>
         <T s="footnote" c={color.text2}>

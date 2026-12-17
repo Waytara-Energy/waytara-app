@@ -18,7 +18,10 @@
         {
           "action": "VIEW",
           "autoVerify": true,
-          "data": [{ "scheme": "https", "host": "charge.waytaraenergy.com", "pathPrefix": "/c/" }],
+          "data": [
+            { "scheme": "https", "host": "charge.waytaraenergy.com", "pathPrefix": "/c/" },
+            { "scheme": "https", "host": "charge.waytaraenergy.com", "pathPrefix": "/s/" }
+          ],
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ],
@@ -56,6 +59,14 @@
           "cameraPermission": "The camera reads the code on a charger, so you can charge there at once. No pictures are taken.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a picture with the code of a charger in it.",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ],
       [

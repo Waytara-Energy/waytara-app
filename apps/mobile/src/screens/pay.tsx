@@ -6,8 +6,9 @@ import { haptic } from "@/ui/haptics";
 import { useShort } from "@/ui/keypad";
 import { Badge, Tick } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, pad, radius, space } from "@/ui/tokens";
-import { rupees } from "@/data/money";
+import { color, pad, radius, size, space } from "@/ui/tokens";
+import { gstIn, rupees } from "@/data/money";
+import type { Charger } from "@/data/chargers";
 import { PAY_NAME, type PayKey } from "@/data/store";
 
 // Letters stand in for the apps' own logos until the payment company's kit brings them.
@@ -20,6 +21,7 @@ const UPI: { key: PayKey; short?: string; mark: string; bg: string; ink: string 
 
 /** The UPI apps next to each other, one chosen. */
 export function UpiApps({ by, onPick }: { by: PayKey; onPick: (k: PayKey) => void }) {
+  const short = useShort();
   return (
     <View style={{ flexDirection: "row", gap: space.s }}>
       {UPI.map((u) => {
@@ -30,7 +32,7 @@ export function UpiApps({ by, onPick }: { by: PayKey; onPick: (k: PayKey) => voi
               haptic.pick();
               onPick(u.key);
             }} style={{ flex: 1 }}>
-            <View style={{ alignItems: "center", gap: space.s, paddingVertical: space.m, borderRadius: radius.inner, borderCurve: "continuous", borderWidth: 1.5, borderColor: on ? color.greenText : "transparent", backgroundColor: color.fill }}>
+            <View style={{ alignItems: "center", gap: short ? 4 : space.s, paddingVertical: short ? space.s : space.m, borderRadius: radius.inner, borderCurve: "continuous", borderWidth: 1.5, borderColor: on ? color.greenText : "transparent", backgroundColor: color.fill }}>
               <View style={{ width: 40, height: 40, borderRadius: 12, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: u.bg }}>
                 <T s="headline" c={u.ink} maxFontSizeMultiplier={1}>
                   {u.mark}
@@ -47,8 +49,47 @@ export function UpiApps({ by, onPick }: { by: PayKey; onPick: (k: PayKey) => voi
   );
 }
 
+/** What the payment is for. */
+export interface Bill {
+  c: Charger;
+  kwh: number;
+}
+
+/** The bill before paying: the energy, the discount and the tax that is already in the price. */
+function Summary({ bill, amount }: { bill: Bill; amount: number }) {
+  const { c, kwh } = bill;
+  const short = useShort();
+  const full = c.was ? Math.round(kwh * c.was * 100) / 100 : amount;
+  const line = (k: string, v: string, tint?: string) => (
+    <View key={k} accessible style={{ flexDirection: "row", justifyContent: "space-between", gap: space.m }}>
+      <T s="footnote" c={color.text2} style={{ flexShrink: 1 }}>
+        {k}
+      </T>
+      <T s="footnote" c={tint} style={{ fontVariant: ["tabular-nums"] }}>
+        {v}
+      </T>
+    </View>
+  );
+  return (
+    <View style={{ marginTop: short ? space.s : space.l, paddingHorizontal: space.l, paddingVertical: short ? space.s : space.l, gap: short ? 2 : 6, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)" }}>
+      {line(`${kwh.toFixed(1)} kWh at ${rupees(c.was ?? c.price)}/kWh`, rupees(full))}
+      {c.was ? line("Discount of this site", `-${rupees(Math.round((full - amount) * 100) / 100)}`, color.greenText) : null}
+      {line("GST (18%), already in the price", rupees(gstIn(amount)))}
+      <View style={{ height: 1, marginVertical: 4, backgroundColor: color.line }} />
+      <View accessible style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+          To pay now
+        </T>
+        <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold", fontVariant: ["tabular-nums"] }}>
+          {rupees(amount)}
+        </T>
+      </View>
+    </View>
+  );
+}
+
 /** How to pay: the wallet when it covers the amount, with AutoPay for what is missing (no `balance`: adding money to it), a UPI app, or a card. */
-export function PayStep({ amount, balance, can = balance, by, setBy, failed, note, onBack, onPay }: { amount: number; balance?: number; can?: number; by: PayKey; setBy: (k: PayKey) => void; failed?: boolean; note: string; onBack: () => void; onPay: () => void }) {
+export function PayStep({ amount, balance, can = balance, by, setBy, failed, note, bill, onAdd, onBack, onPay }: { amount: number; bill?: Bill; /** adds money to the wallet */ onAdd?: () => void; balance?: number; can?: number; by: PayKey; setBy: (k: PayKey) => void; failed?: boolean; note: string; onBack: () => void; onPay: () => void }) {
   const short = useShort();
   const enough = can !== undefined && can >= amount;
   /** what AutoPay may have to pay of it */
@@ -72,9 +113,25 @@ export function PayStep({ amount, balance, can = balance, by, setBy, failed, not
           </T>
         </View>
       ) : null}
-      <View accessibilityRole="radiogroup" style={{ marginTop: short ? space.s : space.l }}>
-        {balance !== undefined ? <Way icon={Wallet} title="Wallet" sub={balance < 0 ? (bank ? "Empty, AutoPay pays" : `${rupees(-balance)} is due, not enough`) : `${rupees(balance)} in it${bank ? `, up to ${rupees(bank)} by AutoPay` : enough ? "" : ", not enough"}`} on={by === "wallet"} disabled={!enough} onPress={() => pick("wallet")} /> : null}
-        <T s="footnote" c={color.text2} style={{ marginTop: space.m, marginBottom: space.s }}>
+      {bill ? <Summary bill={bill} amount={amount} /> : null}
+      <View accessibilityRole="radiogroup" style={{ marginTop: short ? space.s : space.m }}>
+        {balance !== undefined ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
+            <View style={{ flex: 1 }}>
+              <Way icon={Wallet} title={enough && balance >= 0 ? `Wallet balance ${rupees(balance)}` : "Wallet balance"} sub={enough ? (bank ? `Up to ${rupees(bank)} is paid by AutoPay` : undefined) : balance < 0 ? `${rupees(-balance)} is due` : `${rupees(balance)}, too low`} on={by === "wallet"} disabled={!enough} onPress={() => pick("wallet")} />
+            </View>
+            {!enough && onAdd ? (
+              <Press label="Add money to the wallet" onPress={onAdd}>
+                <View style={{ height: size.tap, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.m, borderRadius: size.tap / 2, backgroundColor: "rgba(74,222,128,0.16)" }}>
+                  <T s="footnote" numberOfLines={1} c={color.greenText} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                    Add money
+                  </T>
+                </View>
+              </Press>
+            ) : null}
+          </View>
+        ) : null}
+        <T s="footnote" c={color.text2} style={{ marginTop: short ? 4 : space.m, marginBottom: short ? 4 : space.s }}>
           UPI apps
         </T>
         <UpiApps by={by} onPick={setBy} />
@@ -82,11 +139,11 @@ export function PayStep({ amount, balance, can = balance, by, setBy, failed, not
         <Way icon={CreditCard} title="Card or net banking" on={by === "card"} onPress={() => pick("card")} />
       </View>
       {failed ? null : (
-        <T s="footnote" c={color.text2} style={{ marginTop: space.m }}>
+        <T s="footnote" c={color.text2} style={{ marginTop: short ? 4 : space.m }}>
           {by === "wallet" ? `Only what you charge is taken from your wallet.${bank ? " Your bank pays what is missing, usually tomorrow." : ""}` : note}
         </T>
       )}
-      <Button title={by === "card" ? `Pay ${rupees(amount)} by card` : by === "wallet" ? "Start with the wallet" : `Pay with ${PAY_NAME[by]}`} onPress={onPay} style={{ marginTop: short ? space.m : space.xl, marginHorizontal: space.l - pad }} />
+      <Button title={by === "card" ? `Pay ${rupees(amount)} by card` : by === "wallet" ? `Pay ${rupees(amount)} from the wallet` : `Pay with ${PAY_NAME[by]}`} onPress={onPay} style={{ marginTop: short ? space.m : space.xl, marginHorizontal: space.l - pad }} />
     </View>
   );
 }

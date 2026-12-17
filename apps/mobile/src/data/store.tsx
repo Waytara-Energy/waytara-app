@@ -35,6 +35,8 @@ export interface Charge {
   end: number;
   why?: Why;
   stars?: number;
+  /** what the driver wrote with the stars */
+  review?: string;
 }
 export interface Live {
   c: Charger;
@@ -73,6 +75,8 @@ const past = (id: string, at: number, days: number, hour: number, kwh: number, b
   const bill = by === "free" ? { cost: 0, back: 0 } : billOf(paid, kwh, c.price);
   return { id, c, kwh, by, paid, ...bill, start: d.getTime(), end: d.getTime() + (kwh / c.kw) * 3_600_000 };
 };
+
+export const SAMPLE_CAR: Vehicle = { brand: "Tata", model: "Nexon EV", variant: "Creative 45", kwh: 45, km: 489 };
 
 /** Design only: a whole charge takes this many seconds. */
 const SECONDS = 60;
@@ -154,8 +158,10 @@ function useStoreValue() {
     setBookings((x) => x.map((b) => (b.state === "booked" && b.c.id === c.id && (inPay || canStart(b, now)) && b.start - now < 15 * MIN ? { ...b, state: "used" } : b)));
   };
 
-  /** Times that cannot be booked at a charger: other drivers', and the own bookings for another vehicle. */
-  const takenAt = (c: Charger, except?: string): Span[] => [...(others[c.id] ?? []), ...upcoming(bookings).filter((b) => b.c.id === c.id && b.id !== except)];
+  /** The times others have booked at a charger. */
+  const takenAt = (c: Charger): Span[] => others[c.id] ?? [];
+  /** The own bookings that are in the way of another one: at this charger, or for this vehicle anywhere. */
+  const ownAt = (c: Charger, v: Vehicle | null, except?: string): Booking[] => upcoming(bookings).filter((b) => b.id !== except && (b.c.id === c.id || (!!v && carName(b.car) === carName(v))));
   const book = (c: Charger, v: Vehicle, span: Span) => {
     const id = Date.now().toString(36);
     setBookings((x) => [{ id, c, car: v, ...span, state: "booked" }, ...x]);
@@ -168,7 +174,7 @@ function useStoreValue() {
   /** Design only: moves the next booking so that this much of the 5 minutes is left, or makes one. */
   const tryBooking = (leftMs: number) => {
     const begin = Date.now() + leftMs - 5 * MIN;
-    const b: Booking = soon ?? { id: Date.now().toString(36), c: CHARGERS[0], car: car ?? { brand: "Tata", model: "Nexon EV" }, start: 0, end: 0, state: "booked" };
+    const b: Booking = soon ?? { id: Date.now().toString(36), c: CHARGERS[0], car: car ?? SAMPLE_CAR, start: 0, end: 0, state: "booked" };
     const moved = { ...b, start: begin, end: begin + (b.end - b.start || 60 * MIN) };
     setBookings((x) => [moved, ...x.filter((y) => y.id !== b.id)]);
     setAsk({ booking: b.id });
@@ -267,9 +273,10 @@ function useStoreValue() {
   /** set aside in the wallet for the charge that is running */
   const held = live?.by === "wallet" ? live.paid : 0;
   const flip = (set: React.Dispatch<React.SetStateAction<string[]>>) => (id: string) => set((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
-  const rate = (id: string, stars: number) => {
-    setCharges((x) => x.map((c) => (c.id === id ? { ...c, stars } : c)));
-    setLast((l) => (l?.id === id ? { ...l, stars } : l));
+  const rate = (id: string, stars: number, review?: string) => {
+    const put = (c: Charge): Charge => (c.id === id ? { ...c, stars, review: review?.trim() || undefined } : c);
+    setCharges((x) => x.map(put));
+    setLast((l) => l && put(l));
   };
   const signOut = () => {
     setSignedIn(false);
@@ -277,7 +284,7 @@ function useStoreValue() {
     setAsk({ step: "phone" });
   };
 
-  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, moveBooking, cancelBooking, takenAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), here, setHere, km: (c: Charger) => kmTo(here, c), tell, tellMe: flip(setTell), notices, setNotices, explained, setExplained, tap, setTap, auto, setAuto, tryAuto, reports, addReport, writeReport, closeReport, readReport, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live, "you"), tryBreak, startFails, setStartFails, notStarted, rate, ask, setAsk, payFails, setPayFails, signOut };
+  return { signedIn, setSignedIn, phone, setPhone, name, setName, email, setEmail, cars, car, addCar, pickCar, removeCar, bookings, soon, book, moveBooking, cancelBooking, takenAt, ownAt, tryBooking, missed, setMissed, setInPay, limits, setLimits, limitStops, setLimitStops, used, capOf, members, setMembers, favs, fav: flip(setFavs), here, setHere, km: (c: Charger) => kmTo(here, c), tell, tellMe: flip(setTell), notices, setNotices, explained, setExplained, tap, setTap, auto, setAuto, tryAuto, reports, addReport, writeReport, closeReport, readReport, balance, held, spendable: spendable(balance, held, auto), entries, move, charges, live, last, start, stop: () => live && finish(live, "you"), tryBreak, startFails, setStartFails, notStarted, rate, ask, setAsk, payFails, setPayFails, signOut };
 }
 
 const Store = React.createContext<ReturnType<typeof useStoreValue> | null>(null);

@@ -1,30 +1,39 @@
 import * as React from "react";
 import { FlatList, ScrollView, TextInput, View } from "react-native";
-import { Check, Search } from "lucide-react-native";
-import { Button, Link, Press } from "@/ui/buttons";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { Check, ChevronDown, ChevronUp, Plus, Search } from "lucide-react-native";
+import { Button, Circle, Link, Press } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { haptic } from "@/ui/haptics";
-import { Chip } from "@/ui/parts";
+import { Chip, Tick } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, radius, space } from "@/ui/tokens";
-import { BRANDS, carName as keyOf, findVehicles, type Vehicle } from "@/data/vehicles";
+import { BRANDS, carFacts, carName, findModels, type Model, type Vehicle } from "@/data/vehicles";
 
-/** Choosing a vehicle. It cannot be skipped: one that is not in the list is typed in. */
-export function VehicleStep({ title = "Select your vehicle", sub = "You can add more vehicles later in your profile.", action = "Continue with", onNext }: { title?: string; sub?: string; action?: string; onNext: (v: Vehicle) => void }) {
+/** Choosing a vehicle: the model, then its variant. It cannot be skipped: one that is not in the list is typed in (the plus at the top). */
+export function VehicleStep({ title = "Select your vehicle", action = "Continue with", onNext }: { title?: string; action?: string; onNext: (v: Vehicle) => void }) {
   const [picked, onPick] = React.useState<Vehicle | null>(null);
   const [own, setOwn] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [brand, setBrand] = React.useState<string | null>(null);
-  const list = React.useMemo(() => findVehicles(q, brand), [q, brand]);
+  /** the model whose variants are shown */
+  const [open, setOpen] = React.useState<string | null>(null);
+  const list = React.useMemo(() => findModels(q, brand), [q, brand]);
   if (own) return <OwnVehicle onBack={() => setOwn(false)} onNext={onNext} />;
+  const pick = (v: Vehicle) => {
+    haptic.pick();
+    onPick(picked && carName(picked) === carName(v) ? null : v);
+  };
   return (
     <View style={{ flex: 1, paddingTop: pad }}>
       <View style={{ paddingHorizontal: pad }}>
-        <T s="title2">{title}</T>
-        <T s="subhead" c={color.text2} style={{ marginTop: space.xs, marginBottom: space.l }}>
-          {sub}
-        </T>
-        <Field label="Search" icon={Search} pill placeholder="Brand or model" value={q} onChangeText={setQ} autoCorrect={false} returnKeyType="search" />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, marginBottom: space.m }}>
+          <T s="title2" style={{ flex: 1 }}>
+            {title}
+          </T>
+          <Circle icon={Plus} label="My vehicle is not in the list: add it yourself" onPress={() => setOwn(true)} inCard />
+        </View>
+        <Field label="Search" icon={Search} pill placeholder="Brand, model or variant" value={q} onChangeText={setQ} autoCorrect={false} returnKeyType="search" />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 0, marginTop: space.m }} contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }}>
         {[null, ...BRANDS].map((b) => (
@@ -33,46 +42,88 @@ export function VehicleStep({ title = "Select your vehicle", sub = "You can add 
       </ScrollView>
       <FlatList
         data={list}
-        keyExtractor={keyOf}
+        keyExtractor={(m) => `${m.brand} ${m.model}`}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         indicatorStyle="white"
         style={{ flex: 1, marginTop: space.m }}
         contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: space.l }}
+        extraData={[open, picked]}
         ListEmptyComponent={
           <T s="subhead" c={color.text2} center style={{ paddingVertical: space.xxl }}>
-            No vehicle matches. Check the spelling, or add it yourself below.
+            No vehicle matches. Check the spelling, or add it yourself with the plus at the top.
           </T>
         }
-        renderItem={({ item }) => {
-          const on = !!picked && keyOf(picked) === keyOf(item);
-          return (
-            <Press
-              label={keyOf(item)}
-              selected={on}
-              buzz={false}
-              onPress={() => {
-                haptic.pick();
-                onPick(on ? null : item);
-              }}
-            >
-              <View style={{ minHeight: 60, flexDirection: "row", alignItems: "center", gap: space.m, marginHorizontal: -space.m, paddingHorizontal: space.m, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? color.fill : "transparent" }}>
-                <View style={{ flex: 1 }}>
-                  <T s="headline">{item.model}</T>
-                  <T s="footnote" c={color.text2}>
-                    {item.brand}
-                  </T>
-                </View>
-                <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: on ? color.green : "transparent", borderWidth: on ? 0 : 1.5, borderColor: color.line }}>{on ? <Check size={16} strokeWidth={3} color={color.text} /> : null}</View>
-              </View>
-            </Press>
-          );
-        }}
+        renderItem={({ item }) => (
+          <ModelRow
+            m={item}
+            // a search that leaves one model shows its variants at once
+            open={open === item.model || (!!q && list.length === 1)}
+            picked={picked}
+            onOpen={() => {
+              haptic.pick();
+              setOpen(open === item.model ? null : item.model);
+            }}
+            onPick={pick}
+          />
+        )}
       />
-      <View style={{ paddingHorizontal: pad, paddingTop: space.m, paddingBottom: space.s, borderTopWidth: 1, borderTopColor: color.line }}>
-        <Button title={picked ? `${action} ${picked.model}` : "Choose a vehicle"} disabled={!picked} onPress={() => picked && onNext(picked)} />
-        <Link title="My vehicle is not listed" onPress={() => setOwn(true)} />
+      <View style={{ padding: space.l, borderTopWidth: 1, borderTopColor: color.line }}>
+        {picked?.variant ? (
+          <T s="footnote" c={color.text2} center numberOfLines={1} style={{ marginBottom: space.s }}>
+            {[picked.variant, carFacts(picked)].filter(Boolean).join(" · ")}
+          </T>
+        ) : null}
+        <Button title={picked ? `${action} ${picked.model}` : "Choose your variant"} disabled={!picked} onPress={() => picked && onNext(picked)} />
       </View>
+    </View>
+  );
+}
+
+function ModelRow({ m, open, picked, onOpen, onPick }: { m: Model; open: boolean; picked: Vehicle | null; onOpen: () => void; onPick: (v: Vehicle) => void }) {
+  const mine = picked?.brand === m.brand && picked.model === m.model;
+  const Arrow = open ? ChevronUp : ChevronDown;
+  /** for who does not know the variant: the model alone is enough */
+  const all: Vehicle[] = [...m.variants, { brand: m.brand, model: m.model }];
+  const many = `${m.variants.length} ${m.variants.length === 1 ? "variant" : "variants"}`;
+  return (
+    <View>
+      <Press label={`${m.brand} ${m.model}, ${many}`} selected={open} buzz={false} onPress={onOpen}>
+        <View style={{ minHeight: 60, flexDirection: "row", alignItems: "center", gap: space.m }}>
+          <View style={{ flex: 1 }}>
+            <T s="headline">{m.model}</T>
+            <T s="footnote" c={mine ? color.greenText : color.text2} numberOfLines={1}>
+              {mine ? (picked.variant ?? "Variant not known") : `${m.brand} · ${many}`}
+            </T>
+          </View>
+          {mine ? <Check size={18} color={color.greenText} /> : null}
+          <Arrow size={20} color={color.text3} />
+        </View>
+      </Press>
+      {open ? (
+        <Animated.View entering={FadeIn.duration(200)} style={{ borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)", marginHorizontal: -space.s, marginBottom: space.m }}>
+          {all.map((v, i) => {
+            const on = !!picked && carName(picked) === carName(v);
+            return (
+              <Press key={carName(v)} label={[v.variant ?? "I do not know the variant", carFacts(v)].filter(Boolean).join(", ")} selected={on} buzz={false} onPress={() => onPick(v)}>
+                <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.m, borderTopWidth: i ? 0.5 : 0, borderTopColor: "rgba(255,255,255,0.18)" }}>
+                  <View style={{ flex: 1, paddingVertical: space.s }}>
+                    <T s="subhead" c={v.variant ? color.text : color.text2} style={{ fontFamily: "Poppins_500Medium" }}>
+                      {v.variant ?? "I do not know the variant"}
+                    </T>
+                    {carFacts(v) ? (
+                      <T s="caption" c={color.text2}>
+                        {carFacts(v)}
+                      </T>
+                    ) : null}
+                  </View>
+                  <Tick on={on} />
+                </View>
+              </Press>
+            );
+          })}
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { Car, Check, Plus, Trash2 } from "lucide-react-native";
 import { upcoming } from "@/data/booking";
 import { useStore } from "@/data/store";
-import { carName, type Vehicle } from "@/data/vehicles";
+import { carFacts, carName, type Vehicle } from "@/data/vehicles";
 import { Button, Press } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
 import { Empty, Group, Page } from "@/ui/page";
@@ -46,7 +46,7 @@ export default function Vehicles() {
                         {v.model}
                       </T>
                       <T s="footnote" c={color.text2} numberOfLines={1}>
-                        {v.brand}
+                        {[v.brand, v.variant, carFacts(v)].filter(Boolean).join(" · ")}
                       </T>
                     </View>
                     <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: on ? color.green : "transparent", borderWidth: on ? 0 : 1.5, borderColor: "rgba(255,255,255,0.4)" }}>{on ? <Check size={16} strokeWidth={3} color={color.text} /> : null}</View>

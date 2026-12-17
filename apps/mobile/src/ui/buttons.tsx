@@ -42,16 +42,16 @@ export function Press({ onPress, label, disabled, selected, style, children, buz
 }
 
 /** A round button. Over the map it is glass; inside a card it is a plain fill. */
-export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, at = size.circle }: { icon: LucideIcon; label: string; onPress?: () => void; inCard?: boolean; on?: boolean; tint?: string; busy?: boolean; at?: number }) {
+export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, disabled, at = size.circle }: { icon: LucideIcon; label: string; onPress?: () => void; inCard?: boolean; on?: boolean; tint?: string; busy?: boolean; disabled?: boolean; at?: number }) {
   // in a view of its own, so a browser also draws it above the glass layers
   const glyph = (
     <View>
-      {busy ? <ActivityIndicator size="small" color={tint ?? color.text} /> : <Icon size={20} strokeWidth={1.75} color={tint ?? color.text} fill={on ? (tint ?? color.text) : "none"} />}
+      {busy ? <ActivityIndicator size="small" color={tint ?? color.text} /> : <Icon size={20} strokeWidth={1.75} color={disabled ? "rgba(255,255,255,0.3)" : (tint ?? color.text)} fill={on ? (tint ?? color.text) : "none"} />}
     </View>
   );
   const box: ViewStyle = { width: at, height: at, alignItems: "center", justifyContent: "center" };
   return (
-    <Press label={label} onPress={onPress} selected={on} style={{ width: at, height: at }}>
+    <Press label={label} onPress={onPress} disabled={disabled} selected={on} style={{ width: at, height: at }}>
       {inCard ? (
         <View style={[box, { borderRadius: at / 2, backgroundColor: color.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line }]}>{glyph}</View>
       ) : (
@@ -64,10 +64,10 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, at 
 }
 
 /** The main action: green, one per screen. "quiet" is for a second choice, "danger" for an action that ends or removes something. */
-export function Button({ title, icon: Icon, onPress, disabled, quiet, danger, style }: { title: string; icon?: LucideIcon; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Button({ title, label, icon: Icon, onPress, disabled, quiet, danger, style }: { title: string; label?: string; icon?: LucideIcon; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; style?: StyleProp<ViewStyle> }) {
   const ink = disabled ? color.text3 : color.text;
   return (
-    <Press label={title} onPress={onPress} disabled={disabled} style={style}>
+    <Press label={label ?? title} onPress={onPress} disabled={disabled} style={style}>
       <View style={[st.button, (quiet || disabled) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
         {quiet || disabled || danger ? null : <LinearGradient colors={[color.greenTop, color.green]} style={StyleSheet.absoluteFill} />}
         {Icon ? (

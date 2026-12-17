@@ -3,7 +3,6 @@
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 
 const C = { land: "#0a0f0c", green: "#0f2418", water: "#08191c", building: "#17211c", edge: "#26352d", small: "#1b2721", mid: "#24342c", big: "#2c4a3a", label: "#8ea398", halo: "#060a08" };
-const CREDIT = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 
 const width = (...stops: [number, number][]) => ["interpolate", ["exponential", 1.5], ["zoom"], ...stops.flat()] as never;
 const isClass = (...c: string[]) => ["in", ["get", "class"], ["literal", c]] as never;
@@ -23,7 +22,7 @@ export const mapStyle: StyleSpecification = {
   version: 8,
   name: "WayTara Charge",
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: { t: { type: "vector", url: MAP_DATA, attribution: CREDIT } },
+  sources: { t: { type: "vector", url: MAP_DATA } },
   layers: [
     { id: "land", type: "background", paint: { "background-color": C.land } },
     { ...src("cover", "landcover"), type: "fill", filter: isClass("wood", "grass", "wetland"), paint: { "fill-color": C.green } },

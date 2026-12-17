@@ -1,20 +1,21 @@
 import * as React from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { ArrowLeft } from "lucide-react-native";
 import { Button, Circle, Link } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { haptic } from "@/ui/haptics";
-import { emailOk, nameOk } from "@/data/person";
+import { emailHints, emailOk, nameOk } from "@/data/person";
+import { Chip } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, radius, space } from "@/ui/tokens";
 
 export const phoneText = (d: string) => (d.length > 5 ? `${d.slice(0, 5)} ${d.slice(5)}` : d);
 
-export function PhoneStep({ phone, setPhone, onNext, onDoc, onBrowse }: { phone: string; setPhone: (v: string) => void; onNext: () => void; onDoc: (doc: "terms" | "privacy") => void; onBrowse: () => void }) {
+export function PhoneStep({ phone, setPhone, onNext, onDoc }: { phone: string; setPhone: (v: string) => void; onNext: () => void; onDoc: (doc: "terms" | "privacy") => void }) {
   const ok = /^[6-9]\d{9}$/.test(phone);
   return (
-    <View style={{ padding: pad, paddingBottom: space.m }}>
+    <View style={{ padding: pad }}>
       <T s="title2">Sign in</T>
       <T s="subhead" c={color.text2} style={{ marginTop: space.xs }}>
         Enter your mobile number. We send a code by SMS.
@@ -45,8 +46,6 @@ export function PhoneStep({ phone, setPhone, onNext, onDoc, onBrowse }: { phone:
         </T>
         .
       </T>
-      <View style={{ height: space.xs }} />
-      <Link title="Look at chargers first" onPress={onBrowse} />
     </View>
   );
 }
@@ -157,6 +156,7 @@ export function YouStep({ onNext }: { onNext: (name: string, email: string) => v
   const [email, setEmail] = React.useState("");
   const mail = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const ok = nameOk(name) && emailOk(email);
+  const hints = emailHints(email);
   const next = () => onNext(name.trim(), email.trim());
   return (
     <View style={{ padding: pad }}>
@@ -167,6 +167,13 @@ export function YouStep({ onNext }: { onNext: (name: string, email: string) => v
       <View style={{ gap: space.m, marginTop: space.xl }}>
         <Field label="Name" placeholder="Name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" autoCapitalize="words" returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => mail.current?.focus()} />
         <Field ref={mail} label="Email" placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => ok && next()} />
+        {hints.length ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ marginHorizontal: -pad }} contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }}>
+            {hints.map((h) => (
+              <Chip key={h} title={h} label={`Use ${h}`} onPress={() => setEmail(h)} />
+            ))}
+          </ScrollView>
+        ) : null}
         <Button title="Continue" onPress={next} disabled={!ok} />
       </View>
     </View>

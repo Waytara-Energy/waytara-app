@@ -1,4 +1,4 @@
-import { CHARGERS, type Charger } from "./chargers";
+import { CHARGERS, hoursOn, type Charger } from "./chargers";
 import type { Vehicle } from "./vehicles";
 
 // Booking a charger for a day and a time. No screen code, so the rules can be tested. In the real app the server keeps the bookings and applies
@@ -45,10 +45,11 @@ const clash = (a: Span, b: Span) => a.start < b.end && b.start < a.end;
 
 /** Every half hour of a day that a booking of this length can start at, while the site is open; `free` is false when it touches a taken time. */
 export function startsOf(c: Charger, day: number, minutes: number, taken: Span[], now: number): { at: number; free: boolean }[] {
-  const [from, to] = c.open ?? [0, 24];
+  const open = hoursOn(c, new Date(day).getDay());
+  const [from, to] = open ?? [0, 24];
   const out: { at: number; free: boolean }[] = [];
   for (let m = from * 60; m < to * 60; m += 30) {
-    if (c.open && m + minutes > to * 60) break;
+    if (open && m + minutes > to * 60) break;
     const d = new Date(day);
     d.setHours(0, m, 0, 0);
     const at = d.getTime();
@@ -58,6 +59,19 @@ export function startsOf(c: Charger, day: number, minutes: number, taken: Span[]
   }
   return out;
 }
+
+/** The start that a press on this half hour means: the half hour itself, or an earlier one whose booking still covers it. Null: there is no room. */
+export function startAt(starts: { at: number; free: boolean }[], half: number, minutes: number): number | null {
+  const fits = starts.filter((x) => x.free && x.at <= half && x.at + minutes * MIN > half);
+  return fits.length ? fits[fits.length - 1].at : null;
+}
+
+/** The longest booking. */
+export const LONG_MAX = Math.max(...LENGTHS);
+/** A vehicle can have this many bookings to come, never two at the same time. */
+export const BOOKINGS_MAX = 3;
+/** The booking that is long enough for these units: whole half hours. */
+export const minutesForUnits = (kwh: number, kw: number) => Math.max(30, Math.ceil((kwh / kw) * 2 - 1e-9) * 30);
 
 /** When the next booking of somebody else starts. A charge has to end by then. */
 export const nextTaken = (taken: Span[], now: number) => taken.filter((t) => t.start > now).sort((a, b) => a.start - b.start)[0];

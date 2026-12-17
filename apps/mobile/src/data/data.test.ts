@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { afterAdding, AUTO_OFF, owedOf, spendable, type AutoPay } from "./autopay";
 import { reportOk } from "./help";
-import { CHARGERS, findChargers, kmText, kwhFor, typeKey } from "./chargers";
+import { CHARGERS, findChargers, hoursText, kmText, kwhFor, plugText, stateText, typeKey } from "./chargers";
 import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees } from "./money";
-import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, nextTaken, phaseOf, startsOf, whenText } from "./booking";
+import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, minutesForUnits, nextTaken, phaseOf, startAt, startsOf, whenText } from "./booking";
 import { kmBetween, kmTo, nearest, ring, zoomFor } from "./here";
 import { inHours, leftOf, minuteText, NO_LIMITS, readLimit, stepMinute, todayLimit, usedOf } from "./limits";
 import { WORDING } from "./notices";
+import { emailHints } from "./person";
 import { readScan } from "./scan";
 import { readTap, TAP_OFF, tapJob, tapText } from "./tap";
-import { findVehicles } from "./vehicles";
+import { findModels, kmFor, MODELS } from "./vehicles";
+import { code39 } from "./barcode";
 
 describe("amount", () => {
   it("gives the kWh for the rupees, never rounded up", () => {
@@ -29,11 +31,51 @@ describe("amount", () => {
 
 describe("vehicle search", () => {
   it("finds by brand, model or both, however it is typed", () => {
-    expect(findVehicles("nexon", null)).toEqual([{ brand: "Tata", model: "Nexon EV" }]);
-    expect(findVehicles("tata punch", null)).toHaveLength(1);
-    expect(findVehicles("ipace", null)[0].model).toBe("I-Pace");
-    expect(findVehicles("", "Kia")).toHaveLength(3);
-    expect(findVehicles("zzz", null)).toHaveLength(0);
+    expect(findModels("nexon", null).map((m) => m.model)).toEqual(["Nexon EV"]);
+    expect(findModels("tata punch", null)).toHaveLength(1);
+    expect(findModels("ipace", null)[0].model).toBe("I-Pace");
+    expect(findModels("", "Kia")).toHaveLength(4);
+    expect(findModels("zzz", null)).toHaveLength(0);
+  });
+  it("leaves only the variants that were asked for", () => {
+    const [nexon] = findModels("nexon empowered 45", null);
+    expect(nexon.variants.map((v) => v.variant)).toEqual(["Empowered 45", "Empowered+ A 45", "Empowered+ A 45 Dark", "Empowered+ A 45 Red Dark"]);
+    expect(nexon.variants[0]).toMatchObject({ kwh: 45, km: 489 });
+  });
+  it("has every variant once, with numbers that can be true", () => {
+    for (const m of MODELS) {
+      expect(new Set(m.variants.map((v) => v.variant)).size, m.model).toBe(m.variants.length);
+      for (const v of m.variants) if (v.kwh && v.km) expect(v.km / v.kwh, `${m.model} ${v.variant}`).toSatisfy((x: number) => x > 4 && x < 14);
+    }
+  });
+  it("says how far a charge takes the car, carefully", () => {
+    expect(kmFor(10, { brand: "Tata", model: "Nexon EV", variant: "Creative 45", kwh: 45, km: 489 })).toBe(81);
+    expect([kmFor(10), kmFor(0.1)]).toEqual([60, 0]);
+  });
+});
+
+describe("what a charger says about itself", () => {
+  it("names why it cannot be used", () => {
+    expect(CHARGERS.map(stateText)).toEqual(["Available", "Available", "Available", "Free in 25 min", "Offline", "Under maintenance", "Out of service"]);
+  });
+  it("names the connectors and the hours", () => {
+    expect([CHARGERS[0], CHARGERS[1], CHARGERS[5]].map(plugText)).toEqual(["1 Type 2 connector", "2 CCS2 connectors", "16 A socket"]);
+    expect([hoursText(CHARGERS[0], 1), hoursText(CHARGERS[3], 4), hoursText(CHARGERS[3], 0)]).toEqual(["Open all day", "10 am to 10 pm", "9 am to 11 pm"]);
+  });
+  it("has ratings that add up", () => {
+    for (const { rating: r, site } of CHARGERS)
+      if (r) {
+        expect(r.stars.reduce((a, b) => a + b), site).toBe(r.count);
+        expect(r.stars.reduce((a, n, i) => a + n * (5 - i), 0) / r.count, site).toBeCloseTo(r.avg, 1);
+      }
+  });
+});
+
+describe("email", () => {
+  it("offers the rest of the address", () => {
+    expect(emailHints("asha")[0]).toBe("asha@gmail.com");
+    expect(emailHints("asha@o")).toEqual(["asha@outlook.com"]);
+    expect([emailHints("a"), emailHints("asha@gmail.com"), emailHints("a b"), emailHints("asha@work.in")]).toEqual([[], [], [], []]);
   });
 });
 
@@ -59,7 +101,7 @@ describe("money of a charge", () => {
 
 describe("charger search", () => {
   it("finds by words and filters, nearest first", () => {
-    expect(findChargers("", []).map((c) => c.km)).toEqual([1.6, 2.1, 2.4, 3.8, 4.3]);
+    expect(findChargers("", []).map((c) => c.km)).toEqual([1.6, 2.1, 2.4, 3.8, 4.3, 4.8, 5.2]);
     expect(findChargers("waytara zev", []).map((c) => c.id)).toEqual(["office"]);
     expect(findChargers("", ["free", "fast"]).map((c) => c.id)).toEqual(["hub"]);
     expect(findChargers("", ["mine"]).map((c) => c.id)).toEqual(["home"]);
@@ -87,6 +129,20 @@ describe("booking", () => {
   it("keeps to the opening hours", () => {
     const list = startsOf(mall, at(0, 0, 17), 120, [], at(17, 10));
     expect([list[0].at, list.at(-1)!.at]).toEqual([at(10, 0, 17), at(20, 0, 17)]);
+  });
+  it("keeps to other hours at the weekend", () => {
+    const list = startsOf(mall, at(0, 0, 19), 60, [], at(17, 10));
+    expect([list[0].at, list.at(-1)!.at]).toEqual([at(9, 0, 19), at(22, 0, 19)]);
+  });
+  it("moves a press to a start that still covers it", () => {
+    const list = startsOf(office, at(0), 120, [{ start: at(20), end: at(21) }], at(17, 10));
+    expect(startAt(list, at(17, 30), 120)).toBe(at(17, 30));
+    // 7 pm is free, but two hours from there are not: from 6 pm they are
+    expect(startAt(list, at(19), 120)).toBe(at(18));
+    expect(startAt(list, at(20, 30), 120)).toBeNull();
+  });
+  it("finds the time that units need", () => {
+    expect([minutesForUnits(7.4, 7.4), minutesForUnits(10, 7.4), minutesForUnits(1, 30), minutesForUnits(30, 30)]).toEqual([60, 90, 30, 60]);
   });
   it("ends a charge when the next booking starts", () => {
     const taken = [{ start: at(22), end: at(23) }, span, { start: at(8), end: at(9) }];
@@ -140,6 +196,12 @@ describe("scanning a charger", () => {
     expect(readScan("https://charge.waytaraenergy.com/c/office")).toMatchObject({ kind: "charger", c: { id: "office" } });
     expect(readScan("https://charge.waytaraenergy.com/c/hub/?src=sticker")).toMatchObject({ c: { id: "hub" } });
     expect(readScan(" 1004 ")).toMatchObject({ c: { id: "mall" } });
+  });
+  it("knows the site code of the dashboard, which shows every charger there", () => {
+    expect(readScan("https://charge.waytaraenergy.com/s/hub")).toMatchObject({ kind: "site", list: [{ id: "hub" }] });
+    const site = readScan("https://charge.waytaraenergy.com/s/3f2b8c1e-7a4d-4e0b-9c55-0d1e2f3a4b5c");
+    expect(site.kind === "site" && site.list.map((c) => c.id)).toEqual(["office", "office2"]);
+    expect(readScan("https://charge.waytaraenergy.com/s/nothing").kind).toBe("unknown");
   });
   it("does not open other codes", () => {
     expect(readScan("9999").kind).toBe("unknown");
@@ -217,5 +279,15 @@ describe("where the phone is", () => {
     const r = ring({ ...central, acc: 1000 });
     expect(r[0]).toEqual(r[r.length - 1]);
     for (const [lng, lat] of r) expect(kmBetween(central, { lat, lng })).toBeCloseTo(1, 1);
+  });
+});
+
+describe("the barcode on the receipt", () => {
+  it("starts and ends with a star and has nine bars and gaps for each sign", () => {
+    const b = code39("7F3A21");
+    // eight signs of nine, and a gap between each two
+    expect(b).toHaveLength(8 * 9 + 7);
+    expect(b.slice(0, 9)).toEqual(b.slice(-9));
+    expect(b.slice(0, 9).filter((w) => w === 3)).toHaveLength(3);
   });
 });

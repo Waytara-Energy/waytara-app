@@ -1,13 +1,47 @@
 import * as React from "react";
-import { ScrollView, View } from "react-native";
-import { Bell, BellRing, CalendarPlus, Heart, Lock, Navigation, Star } from "lucide-react-native";
+import { View } from "react-native";
+import Svg, { Circle as Ring } from "react-native-svg";
+import { Ban, Bell, BellRing, CalendarPlus, Clock3, CloudOff, Heart, Lock, Navigation, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { Button, Circle, Press } from "@/ui/buttons";
-import { haptic } from "@/ui/haptics";
+import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, size, space } from "@/ui/tokens";
-import { kmText, rupees, stateText, type Charger } from "@/data/chargers";
+import { kmText, plugText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
+const DOWN: Record<Down, LucideIcon> = { offline: CloudOff, maintenance: Wrench, broken: Ban };
+
+/** The state as a small dial: a full green ring when it is free, the minutes left in an amber one, or why it cannot be used. */
+export function Dial({ c, at = 48 }: { c: Charger; at?: number }) {
+  const w = 4;
+  const round = Math.PI * (at - w);
+  const wait = c.state === "busy" ? c.freeInMin : undefined;
+  // a charge is at most an hour away in the ring; more than that stays nearly empty
+  const share = c.state === "free" ? 1 : wait ? Math.max(0.06, 1 - wait / 60) : 0;
+  const Icon = c.state === "free" ? Zap : c.state === "busy" ? Clock3 : DOWN[c.down ?? "offline"];
+  return (
+    <View accessible accessibilityLabel={stateText(c)} style={{ width: at, height: at, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ position: "absolute", transform: [{ rotate: "-90deg" }] }}>
+        <Svg width={at} height={at}>
+          <Ring cx={at / 2} cy={at / 2} r={(at - w) / 2} stroke="#FFFFFF" strokeOpacity={0.14} strokeWidth={w} fill="none" />
+          {share ? <Ring cx={at / 2} cy={at / 2} r={(at - w) / 2} stroke={DOT[c.state]} strokeWidth={w} strokeLinecap="round" fill="none" strokeDasharray={[share * round, round]} /> : null}
+        </Svg>
+      </View>
+      {wait ? (
+        <>
+          <T s="headline" maxFontSizeMultiplier={1} style={{ lineHeight: 18, fontVariant: ["tabular-nums"] }}>
+            {wait}
+          </T>
+          <T s="caption" c={color.text2} maxFontSizeMultiplier={1} style={{ fontSize: 9, lineHeight: 11 }}>
+            min
+          </T>
+        </>
+      ) : (
+        <Icon size={19} strokeWidth={1.9} color={c.state === "off" ? color.text2 : DOT[c.state]} fill={c.state === "free" ? DOT.free : "none"} />
+      )}
+    </View>
+  );
+}
 
 /** The state now, in words with a dot: never colour alone. */
 export function State({ c }: { c: Charger }) {
@@ -47,8 +81,20 @@ export function Price({ c }: { c: Charger }) {
   );
 }
 
+/** One line under the price: when it is free again or why it is not working, otherwise the stars and the offer. */
 export function Extras({ c }: { c: Charger }) {
   const text = c.allowance ?? c.offer;
+  if (c.state !== "free") {
+    const Icon = c.state === "busy" ? Clock3 : DOWN[c.down ?? "offline"];
+    return (
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 20 }}>
+        <Icon size={15} color={c.state === "busy" ? color.amber : color.text2} />
+        <T s="footnote" c={c.state === "busy" ? color.amber : color.text2} style={{ fontFamily: "Poppins_500Medium" }}>
+          {c.state === "busy" ? stateText(c) : (c.back ?? "No signal from the charger")}
+        </T>
+      </View>
+    );
+  }
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 20 }}>
       {c.rating ? (
@@ -59,94 +105,55 @@ export function Extras({ c }: { c: Charger }) {
           </T>
         </>
       ) : null}
-      {text ? (
-        <T s="footnote" c={color.text2}>
-          {c.rating ? "· " : ""}
-          {text}
-        </T>
-      ) : null}
-      {c.rating || text ? null : (
-        <T s="footnote" c={color.text2}>
-          {c.hours}
-        </T>
-      )}
+      <T s="footnote" c={color.text2}>
+        {c.rating ? "· " : ""}
+        {text ?? `${c.current}, ${plugText(c)}`}
+      </T>
     </View>
   );
 }
 
-/** What can be done with this charger now: charge, be told when it is free, or nothing while it is offline. */
+/** What can be done with this charger now: charge, be told when it is free, or nothing while it does not work. The button says the state, too. */
 export function ChargeButton({ c, told, charging, onTell, onCharge }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void }) {
   if (charging) return <Button title="You are charging now" disabled style={{ flex: 1 }} />;
-  if (c.state === "free") return <Button title={`Charge · ${c.kw} kW`} onPress={onCharge} style={{ flex: 1 }} />;
+  if (c.state === "free") return <Button title={`Available · ${c.kw} kW`} label={`Available, ${c.kw} kilowatts. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   if (c.state === "busy") return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
-  return <Button title="Offline now" disabled style={{ flex: 1 }} />;
+  return <Button title={stateText(c)} disabled style={{ flex: 1 }} />;
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
 export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, onCharge, onBook, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: () => void; onBook: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
-  const pager = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const seen = React.useRef(at);
-  React.useEffect(() => {
-    if (seen.current === at) return;
-    // to a neighbour it slides; further away (picked in search) it jumps, so it does not stop at the cards in between
-    const near = Math.abs(seen.current - at) === 1;
-    seen.current = at;
-    pager.current?.scrollTo({ x: at * width, animated: near });
-  }, [at, width]);
-  const [start] = React.useState({ x: at * width, y: 0 });
-  // not every platform takes the first offset from contentOffset, so it is set once the cards are laid out
-  const placed = React.useRef(false);
   const c = list[at];
   const fav = favs.includes(c.id);
   return (
     <View style={{ paddingBottom: space.l }}>
-      <ScrollView
-        ref={pager}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        contentOffset={start}
-        onContentSizeChange={() => {
-          if (placed.current) return;
-          placed.current = true;
-          pager.current?.scrollTo({ x: seen.current * width, animated: false });
-        }}
-        scrollEventThrottle={16}
-        onScroll={(e) => {
-          const x = e.nativeEvent.contentOffset.x;
-          const i = Math.round(x / width);
-          if (i === seen.current || i < 0 || i >= list.length || Math.abs(x - i * width) > width * 0.12) return;
-          seen.current = i;
-          haptic.pick();
-          onAt(i);
-        }}
-      >
-        {list.map((x) => (
-          <Press key={x.id} label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)} style={{ width }}>
-            <View style={{ padding: pad, paddingBottom: space.l }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 36 }}>
-                {x.private ? <Lock size={16} color={color.text2} /> : null}
-                <T s="title3" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {x.site}
-                </T>
-                <T s="title3" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_400Regular", flexShrink: 0 }}>
-                  · {kmText(km(x))}
-                </T>
-              </View>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.m, marginTop: 2 }}>
-                <T s="footnote" c={color.text2} numberOfLines={1} style={{ flexShrink: 1 }}>
+      <Pager count={list.length} at={at} onAt={onAt} width={width}>
+        {(i) => {
+          const x = list[i];
+          return (
+            <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)} style={{ width }}>
+              <View style={{ padding: pad, paddingBottom: space.l }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 36 }}>
+                  {x.private ? <Lock size={16} color={color.text2} /> : null}
+                  <T s="title3" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {x.site}
+                  </T>
+                  <T s="title3" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_400Regular", flexShrink: 0 }}>
+                    · {kmText(km(x))}
+                  </T>
+                </View>
+                <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: 36 }}>
                   {x.label}, {x.area}
                 </T>
-                <State c={x} />
+                <View style={{ height: space.l }} />
+                <Price c={x} />
+                <View style={{ height: space.s }} />
+                <Extras c={x} />
               </View>
-              <View style={{ height: space.l }} />
-              <Price c={x} />
-              <View style={{ height: space.s }} />
-              <Extras c={x} />
-            </View>
-          </Press>
-        ))}
-      </ScrollView>
+            </Press>
+          );
+        }}
+      </Pager>
       <View style={{ position: "absolute", top: pad - 10, right: pad - 12 }}>
         <Press label={fav ? "Remove from favourites" : "Add to favourites"} selected={fav} onPress={() => onFav(c.id)}>
           <View style={{ width: size.tap, height: size.tap, alignItems: "center", justifyContent: "center" }}>
