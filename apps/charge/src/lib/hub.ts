@@ -1,5 +1,6 @@
 import "server-only";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
+import { holdsNow, type Taken } from "@waytara/charge/booking";
 import { updateNow, type Down } from "@waytara/charge/status";
 import { chargerAvailability, type ChargerAvailability, type OwnerStatus } from "./ev";
 
@@ -31,12 +32,13 @@ export interface ChargerNow {
 }
 
 /** Each charger's state for a guest: its unit's connection, the connector's last status, a charge running there (and the power of the guest's own), and what
- *  its owner says: out of service counts as offline, except for the driver whose charge still runs there. */
-export async function chargersNow(ids: string[], mine: string | null): Promise<Map<string, ChargerNow>> {
+ *  its owner says: out of service counts as offline, except for the driver whose charge still runs there. So does a time somebody else booked
+ *  (`token`: the signed-in driver, whose own booking does not keep them out). */
+export async function chargersNow(ids: string[], mine: string | null, token: string | null = null): Promise<Map<string, ChargerNow>> {
   const out = new Map<string, ChargerNow>();
   if (ids.length === 0) return out;
   const db = guestDb();
-  const [statusRes, openRes, eventsRes, ownerRes] = await Promise.all([
+  const [statusRes, openRes, eventsRes, ownerRes, takenRes] = await Promise.all([
     db.from("equipment_status").select("equipment_id, status").in("equipment_id", ids),
     db.from("ev_sessions").select("id, equipment_id").in("equipment_id", ids).is("ended_at", null).eq("status", "active"),
     Promise.all(
@@ -45,8 +47,10 @@ export async function chargersNow(ids: string[], mine: string | null): Promise<M
       ),
     ),
     db.from("charge_chargers").select("equipment_id, down, down_until, update_text, update_until").in("equipment_id", ids),
+    db.rpc("charge_next_taken", { p_ids: ids, p_token: token ?? undefined }),
   ]);
   const owner = new Map((ownerRes.data ?? []).map((r) => [r.equipment_id, r]));
+  const taken = (takenRes.data ?? {}) as unknown as Record<string, Taken | undefined>;
   const at = Date.now();
   const online = new Map((statusRes.data ?? []).map((r) => [r.equipment_id, r.status === "online"]));
   const open = new Map((openRes.data ?? []).map((r) => [r.equipment_id, r.id]));
@@ -65,10 +69,12 @@ export async function chargersNow(ids: string[], mine: string | null): Promise<M
     const o = owner.get(id);
     const down = (o?.down as Down | null | undefined) ?? null;
     const update = updateNow(o?.update_text, o?.update_until, at);
+    const booked = taken[id] ?? null;
+    const off = down ? availability !== "yours" : holdsNow(booked, at) && (availability === "free" || availability === "plugged");
     out.set(id, {
-      availability: down && availability !== "yours" ? "offline" : availability,
+      availability: off ? "offline" : availability,
       kw: id === mine ? mineKw : null,
-      status: down || update ? { down, back: o?.down_until ?? null, update } : null,
+      status: down || update || booked ? { down, back: o?.down_until ?? null, update, taken: booked } : null,
     });
   });
   return out;

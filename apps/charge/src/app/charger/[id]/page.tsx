@@ -17,7 +17,7 @@ export default async function ChargerPage({ params }: { params: Promise<{ id: st
   const c = all?.find((x) => x.id === id);
   if (!c) notFound();
   if (!c.availability) {
-    const now = (await chargersNow([id], null).catch(() => null))?.get(id);
+    const now = (await chargersNow([id], null, token).catch(() => null))?.get(id);
     c.availability = now?.availability;
     c.status = now?.status ?? null;
   }

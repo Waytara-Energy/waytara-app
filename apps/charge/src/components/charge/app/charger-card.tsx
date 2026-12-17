@@ -4,12 +4,11 @@ import * as React from "react";
 import { Heart, Lock, Navigation, Star, Zap } from "lucide-react";
 import { PlugType2 } from "./plug-icon";
 import { rupeeText } from "@waytara/charge/money";
-import { backText } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
 import { registeredNote, registeredTitle } from "@/lib/charge/registered";
 import { distanceText } from "@/lib/charge/route";
-import { offText } from "@/lib/ev";
+import { offText, whenLine } from "@/lib/ev";
 import { cn } from "@/lib/utils";
 import { cashbackText } from "./place";
 
@@ -48,7 +47,7 @@ export const ChargerCard = React.forwardRef<
     .join(" · ");
   const route = c.latitude !== null && c.longitude !== null ? `https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}` : null;
   const [now] = React.useState(() => Date.now());
-  const back = c.status?.down ? backText(c.status.back, now) : null;
+  const back = whenLine(c.status, now);
   const sub = [c.label, areaOf(c.address)].filter(Boolean).join(" • ");
 
   return (

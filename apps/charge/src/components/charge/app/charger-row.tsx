@@ -5,8 +5,7 @@ import Link from "next/link";
 import { ChevronRight, PlugZap, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { rupeeText } from "@waytara/charge/money";
-import { backText } from "@waytara/charge/status";
-import { offText } from "@/lib/ev";
+import { offText, whenLine } from "@/lib/ev";
 import { kwText, minutesChip, type BoardCharger } from "@/lib/charge/board-types";
 
 // One charger in a list: name, rated power and price (or "Registered numbers"), and its state on the right (Available, In use with the time
@@ -30,7 +29,7 @@ function tariff(c: BoardCharger): string {
 
 export function ChargerRow({ c, href, focused }: { c: BoardCharger; href?: string; focused?: boolean }) {
   const [now] = React.useState(() => Date.now());
-  const words = [c.status?.down ? backText(c.status.back, now) : null, c.status?.update].filter(Boolean).join(" · ");
+  const words = [whenLine(c.status, now), c.status?.update].filter(Boolean).join(" · ");
   const dim = c.mine !== null && !usable(c);
   const body = (
     <>

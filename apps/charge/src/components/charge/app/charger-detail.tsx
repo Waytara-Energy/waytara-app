@@ -3,12 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Megaphone, Navigation, Plug, PlugZap, Tag, Wrench } from "lucide-react";
-import { kwhText, offText } from "@/lib/ev";
+import { CalendarClock, ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Megaphone, Navigation, Plug, PlugZap, Tag, Wrench } from "lucide-react";
+import { kwhText, offText, whenLine } from "@/lib/ev";
 import { cn } from "@/lib/utils";
 import { rupeeText } from "@waytara/charge/money";
 import { codeText, MOUNT_TEXT, plugOf, plugText } from "@waytara/charge/place";
-import { backText, DOWN_TEXT } from "@waytara/charge/status";
+import { DOWN_TEXT } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
 import type { ChargeHistory, FoundCharger } from "@/lib/charge/driver";
 import { registeredNote, registeredTitle } from "@/lib/charge/registered";
@@ -37,7 +37,7 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
 
   const [now] = React.useState(() => Date.now());
   const off = c.availability === "offline";
-  const back = c.status?.down ? backText(c.status.back, now) : null;
+  const back = whenLine(c.status, now);
   const place = c.place ?? null;
   const cashback = cashbackText(place, c.id);
   const plug = c.info && plugText(c.info) ? `${plugOf(c.info.plug)!.current}, ${plugText(c.info)}` : null;
@@ -82,7 +82,7 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
           <Card className="mt-3 space-y-2">
             {back ? (
               <p className="flex items-start gap-2 text-sm">
-                <Wrench className="mt-0.5 size-4 shrink-0 text-amber-500" /> {back}
+                {c.status?.down ? <Wrench className="mt-0.5 size-4 shrink-0 text-amber-500" /> : <CalendarClock className="mt-0.5 size-4 shrink-0 text-amber-500" />} {back}
               </p>
             ) : null}
             {c.status?.update ? (

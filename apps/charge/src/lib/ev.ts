@@ -1,5 +1,6 @@
 // Words and numbers for a charger and a charge as a driver sees them (the same rules as the main site's lib/ev-guest.ts).
 
+import { holdsNow, takenText, type Taken } from "@waytara/charge/booking";
 import { backText, DOWN_TEXT, type Down } from "@waytara/charge/status";
 
 /** "6.8 kWh", "12 kWh", "0 kWh". */
@@ -34,12 +35,16 @@ export interface OwnerStatus {
   down: Down | null;
   back: string | null;
   update: string | null;
+  /** the next booked time there, or one the site keeps for itself */
+  taken?: Taken | null;
 }
 
 /** Why a charger that is "offline" cannot be used: the owner's word when there is one. */
-export const offText = (s: OwnerStatus | null | undefined) => (s?.down ? DOWN_TEXT[s.down] : "Offline");
+export const offText = (s: OwnerStatus | null | undefined) => (s?.down ? DOWN_TEXT[s.down] : s?.taken && holdsNow(s.taken, Date.now()) ? (s.taken.block ? "Reserved" : "Booked") : "Offline");
 /** "Under maintenance · Back tomorrow, 10 am"; null when the owner did not take it out of service */
 export const downLine = (s: OwnerStatus | null | undefined, now: number) => (s?.down ? [DOWN_TEXT[s.down], backText(s.back, now)].filter(Boolean).join(" · ") : null);
+/** When it is back in service, or when it is taken: "Back tomorrow, 10 am", "Booked from 4 pm"; null when there is nothing to say. */
+export const whenLine = (s: OwnerStatus | null | undefined, now: number) => (s?.down ? backText(s.back, now) : takenText(s?.taken, now));
 
 export const AVAILABILITY_TEXT: Record<ChargerAvailability, string> = {
   plugged: "Car plugged in",

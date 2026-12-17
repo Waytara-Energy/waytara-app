@@ -4,12 +4,11 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronRight, Lock, PlugZap, Tag } from "lucide-react";
 import { rupeeText } from "@waytara/charge/money";
-import { backText } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
 import { registeredNote, registeredTitle } from "@/lib/charge/registered";
 import { distanceText } from "@/lib/charge/route";
-import { offText } from "@/lib/ev";
+import { offText, whenLine } from "@/lib/ev";
 import { cn } from "@/lib/utils";
 
 // A charger in the home sheet and on the search page: name and site, distance, power, price (struck through when discounted) or Free,
@@ -49,8 +48,8 @@ export function FoundRow({ c, href, active, onOpen }: { c: FoundCharger; href: s
           {discounted ? <s className="mr-1 text-zinc-400">{rupeeText(c.price_per_kwh!)}</s> : null}
           <span className={discounted ? "font-medium text-emerald-600 dark:text-emerald-400" : undefined}>{priceLine(c)}</span>
         </span>
-        {c.status?.down || c.status?.update ? (
-          <span className="mt-0.5 line-clamp-2 text-xs text-amber-700 dark:text-amber-400">{[c.status.down ? backText(c.status.back, now) : null, c.status.update].filter(Boolean).join(" · ")}</span>
+        {whenLine(c.status, now) || c.status?.update ? (
+          <span className="mt-0.5 line-clamp-2 text-xs text-amber-700 dark:text-amber-400">{[whenLine(c.status, now), c.status?.update].filter(Boolean).join(" · ")}</span>
         ) : null}
         {note ? <span className="mt-0.5 block truncate text-xs text-emerald-700 dark:text-emerald-400">{note}</span> : null}
         {c.offer ? (

@@ -232,7 +232,7 @@ export async function chargeView(token: string, equipment: string): Promise<{ ok
     return { ok: false, ...m, status: m.signedOut ? 401 : error?.code === "P0002" ? 404 : 502 };
   }
   const v = data as unknown as Omit<ChargeView, "availability" | "status" | "kw" | "kwh_now">;
-  const [now, places] = await Promise.all([chargersNow([equipment], v.open ? equipment : null), sitePlaces([v.charger.site_id])]);
+  const [now, places] = await Promise.all([chargersNow([equipment], v.open ? equipment : null, token), sitePlaces([v.charger.site_id])]);
   const a = now.get(equipment) ?? { availability: "offline" as const, kw: null, status: null };
   return { ok: true, view: { ...v, place: places[v.charger.site_id] ?? null, availability: a.availability, status: a.status, kw: a.kw, kwh_now: v.open?.kwh ?? null } };
 }
