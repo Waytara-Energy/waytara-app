@@ -19,7 +19,10 @@ export async function GET(req: NextRequest) {
   const ask = list.slice(0, 60).filter((c) => !c.availability);
   if (ask.length) {
     const now = await chargersNow(ask.map((c) => c.id), null).catch(() => null);
-    for (const c of ask) c.availability = now?.get(c.id)?.availability;
+    for (const c of ask) {
+      c.availability = now?.get(c.id)?.availability;
+      c.status = now?.get(c.id)?.status ?? null;
+    }
   }
   // in use: when the charge running there should be done (kWh asked for, kWh so far, power now)
   const busy = list.filter((c) => c.free_in_min === undefined && (c.availability === "in_use" || c.busy)).slice(0, 15);

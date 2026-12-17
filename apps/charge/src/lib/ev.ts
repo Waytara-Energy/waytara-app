@@ -1,5 +1,7 @@
 // Words and numbers for a charger and a charge as a driver sees them (the same rules as the main site's lib/ev-guest.ts).
 
+import { backText, DOWN_TEXT, type Down } from "@waytara/charge/status";
+
 /** "6.8 kWh", "12 kWh", "0 kWh". */
 export function kwhText(kwh: number | null | undefined): string {
   if (kwh === null || kwh === undefined || !Number.isFinite(kwh)) return "–";
@@ -26,6 +28,18 @@ export function chargerAvailability(a: { online: boolean; status: string | null;
   if (a.status === "Preparing" || a.status === "Finishing") return "plugged";
   return "free";
 }
+
+/** What the owner says about a charger: taken out of service (and when it should be back, ISO), and a short update. */
+export interface OwnerStatus {
+  down: Down | null;
+  back: string | null;
+  update: string | null;
+}
+
+/** Why a charger that is "offline" cannot be used: the owner's word when there is one. */
+export const offText = (s: OwnerStatus | null | undefined) => (s?.down ? DOWN_TEXT[s.down] : "Offline");
+/** "Under maintenance · Back tomorrow, 10 am"; null when the owner did not take it out of service */
+export const downLine = (s: OwnerStatus | null | undefined, now: number) => (s?.down ? [DOWN_TEXT[s.down], backText(s.back, now)].filter(Boolean).join(" · ") : null);
 
 export const AVAILABILITY_TEXT: Record<ChargerAvailability, string> = {
   plugged: "Car plugged in",

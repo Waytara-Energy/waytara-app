@@ -3,9 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Navigation, PlugZap, Tag } from "lucide-react";
-import { kwhText } from "@/lib/ev";
+import { ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Megaphone, Navigation, PlugZap, Tag, Wrench } from "lucide-react";
+import { kwhText, offText } from "@/lib/ev";
+import { cn } from "@/lib/utils";
 import { rupeeText } from "@waytara/charge/money";
+import { backText, DOWN_TEXT } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
 import type { ChargeHistory, FoundCharger } from "@/lib/charge/driver";
 import { registeredNote, registeredTitle } from "@/lib/charge/registered";
@@ -32,6 +34,9 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
 
+  const [now] = React.useState(() => Date.now());
+  const off = c.availability === "offline";
+  const back = c.status?.down ? backText(c.status.back, now) : null;
   const place = c.place ?? null;
   const cashback = cashbackText(place, c.id);
   const own = registeredTitle(c);
@@ -43,7 +48,7 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
     <div className="min-h-dvh bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50">
       <div className="relative mx-auto h-[42dvh] max-w-md overflow-hidden">
         {at ? (
-          <MapView pins={[{ id: c.id, lat: at.lat, lng: at.lng, tone: c.busy ? "busy" : "free", label: c.label }]} me={me} center={route ? null : at} route={route?.line ?? null} selected={c.id} />
+          <MapView pins={[{ id: c.id, lat: at.lat, lng: at.lng, tone: off ? "off" : c.busy ? "busy" : "free", label: c.label }]} me={me} center={route ? null : at} route={route?.line ?? null} selected={c.id} />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-zinc-500">No location for this charger yet</div>
         )}
@@ -61,10 +66,30 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
               {[c.site_name, c.address].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <span className={c.busy ? "shrink-0 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700" : "shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700"}>
-            {c.busy ? "In use" : "Available"}
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-3 py-1 text-xs font-medium",
+              off ? "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" : c.busy ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700",
+            )}
+          >
+            {off ? offText(c.status) : c.busy ? "In use" : "Available"}
           </span>
         </div>
+
+        {back || c.status?.update ? (
+          <Card className="mt-3 space-y-2">
+            {back ? (
+              <p className="flex items-start gap-2 text-sm">
+                <Wrench className="mt-0.5 size-4 shrink-0 text-amber-500" /> {back}
+              </p>
+            ) : null}
+            {c.status?.update ? (
+              <p className="flex items-start gap-2 text-sm">
+                <Megaphone className="mt-0.5 size-4 shrink-0 text-amber-500" /> {c.status.update}
+              </p>
+            ) : null}
+          </Card>
+        ) : null}
 
         {route?.meters ? (
           <p className="mt-3 flex items-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-300">
@@ -153,11 +178,17 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
               <Navigation className="size-4" /> Directions
             </a>
           ) : null}
-          <Link href={`/c/${c.id}`} className={at ? "" : "col-span-2"}>
-            <Pill>
-              <PlugZap className="size-4" /> {signedIn ? "Charge here" : "Sign in and charge"}
+          {c.status?.down ? (
+            <Pill disabled className={at ? "" : "col-span-2"}>
+              {DOWN_TEXT[c.status.down]}
             </Pill>
-          </Link>
+          ) : (
+            <Link href={`/c/${c.id}`} className={at ? "" : "col-span-2"}>
+              <Pill>
+                <PlugZap className="size-4" /> {signedIn ? "Charge here" : "Sign in and charge"}
+              </Pill>
+            </Link>
+          )}
         </div>
       </div>
     </div>

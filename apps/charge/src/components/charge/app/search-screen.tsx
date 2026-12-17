@@ -22,7 +22,7 @@ const FILTERS: [Filter, string][] = [
 export function filterFound(list: FoundCharger[], on: Set<Filter>): FoundCharger[] {
   return list.filter(
     (c) =>
-      (!on.has("available") || !c.busy) &&
+      (!on.has("available") || (!c.busy && c.availability !== "offline")) &&
       (!on.has("free") || (c.free_kwh_day ?? 0) > 0) &&
       (!on.has("fast") || (c.rated_kw ?? 0) >= 22) &&
       (!on.has("offers") || !!c.offer || (c.discount_pct ?? 0) > 0 || !!c.place?.cashback?.[c.id]),

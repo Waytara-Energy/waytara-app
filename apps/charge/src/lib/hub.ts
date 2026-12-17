@@ -1,6 +1,7 @@
 import "server-only";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
-import { chargerAvailability, type ChargerAvailability } from "./ev";
+import { updateNow, type Down } from "@waytara/charge/status";
+import { chargerAvailability, type ChargerAvailability, type OwnerStatus } from "./ev";
 
 // The charger side on the server: whether each charger is free (database, service role) and a driver's start / stop passed on to the hub.
 const GATEWAY_URL = process.env.GATEWAY_URL ?? process.env.NEXT_PUBLIC_GATEWAY_URL ?? "https://hub.waytaraenergy.com";
@@ -22,12 +23,20 @@ export async function siteView(siteId: string): Promise<{ site_id: string; site_
   };
 }
 
-/** Each charger's state for a guest: its unit's connection, the connector's last status, a charge running there (and the power of the guest's own). */
-export async function chargersNow(ids: string[], mine: string | null): Promise<Map<string, { availability: ChargerAvailability; kw: number | null }>> {
-  const out = new Map<string, { availability: ChargerAvailability; kw: number | null }>();
+export interface ChargerNow {
+  availability: ChargerAvailability;
+  kw: number | null;
+  /** the owner's word on it, when there is something to say */
+  status: OwnerStatus | null;
+}
+
+/** Each charger's state for a guest: its unit's connection, the connector's last status, a charge running there (and the power of the guest's own), and what
+ *  its owner says: out of service counts as offline, except for the driver whose charge still runs there. */
+export async function chargersNow(ids: string[], mine: string | null): Promise<Map<string, ChargerNow>> {
+  const out = new Map<string, ChargerNow>();
   if (ids.length === 0) return out;
   const db = guestDb();
-  const [statusRes, openRes, eventsRes] = await Promise.all([
+  const [statusRes, openRes, eventsRes, ownerRes] = await Promise.all([
     db.from("equipment_status").select("equipment_id, status").in("equipment_id", ids),
     db.from("ev_sessions").select("id, equipment_id").in("equipment_id", ids).is("ended_at", null).eq("status", "active"),
     Promise.all(
@@ -35,7 +44,10 @@ export async function chargersNow(ids: string[], mine: string | null): Promise<M
         db.from("ev_events").select("detail").eq("equipment_id", id).eq("kind", "status").order("ts", { ascending: false }).limit(1).maybeSingle(),
       ),
     ),
+    db.from("charge_chargers").select("equipment_id, down, down_until, update_text, update_until").in("equipment_id", ids),
   ]);
+  const owner = new Map((ownerRes.data ?? []).map((r) => [r.equipment_id, r]));
+  const at = Date.now();
   const online = new Map((statusRes.data ?? []).map((r) => [r.equipment_id, r.status === "online"]));
   const open = new Map((openRes.data ?? []).map((r) => [r.equipment_id, r.id]));
   let mineKw: number | null = null;
@@ -49,9 +61,14 @@ export async function chargersNow(ids: string[], mine: string | null): Promise<M
     const status = typeof detail?.status === "string" ? detail.status : null;
     // no verdict for a charger means its unit has not checked in through the status view: trust the connector status alone
     const isOnline = online.has(id) ? online.get(id)! : status !== null;
+    const availability = chargerAvailability({ online: isOnline, status, open: open.has(id), openIsMine: id === mine });
+    const o = owner.get(id);
+    const down = (o?.down as Down | null | undefined) ?? null;
+    const update = updateNow(o?.update_text, o?.update_until, at);
     out.set(id, {
-      availability: chargerAvailability({ online: isOnline, status, open: open.has(id), openIsMine: id === mine }),
+      availability: down && availability !== "yours" ? "offline" : availability,
       kw: id === mine ? mineKw : null,
+      status: down || update ? { down, back: o?.down_until ?? null, update } : null,
     });
   });
   return out;

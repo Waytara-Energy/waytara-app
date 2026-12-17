@@ -4,10 +4,12 @@ import * as React from "react";
 import { Heart, Lock, Navigation, Star, Zap } from "lucide-react";
 import { PlugType2 } from "./plug-icon";
 import { rupeeText } from "@waytara/charge/money";
+import { backText } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
 import type { FoundCharger } from "@/lib/charge/driver";
 import { registeredNote, registeredTitle } from "@/lib/charge/registered";
 import { distanceText } from "@/lib/charge/route";
+import { offText } from "@/lib/ev";
 import { cn } from "@/lib/utils";
 import { cashbackText } from "./place";
 
@@ -18,14 +20,15 @@ export type CardState = "free" | "busy" | "off";
 
 export const cardState = (c: FoundCharger): CardState => (c.availability === "offline" ? "off" : c.availability === "in_use" || c.availability === "yours" || c.busy ? "busy" : "free");
 
-const STATE = { free: "Available", busy: "In use", off: "Offline" };
+const STATE = { free: "Available", busy: "In use" };
 
 /** Where in the city: the last two parts of the address ("12 Rajiv Gandhi Salai, Thoraipakkam, Chennai" -> "Thoraipakkam, Chennai"). */
 const areaOf = (address: string | null) => address?.split(",").map((x) => x.trim()).filter(Boolean).slice(-2).join(", ") || null;
 
 /** The state now; in use with an estimate: when it should be free. */
 function stateText(c: FoundCharger, state: CardState): string {
-  if (state !== "off" && c.place && !c.place.open_now) return "Closed now";
+  if (state === "off") return offText(c.status);
+  if (c.place && !c.place.open_now) return "Closed now";
   if (state === "busy" && c.free_in_min) return c.free_in_min >= 60 ? `Free in ${Math.floor(c.free_in_min / 60)} h ${c.free_in_min % 60 ? `${c.free_in_min % 60} m` : ""}`.trim() : `Free in ${c.free_in_min} min`;
   return STATE[state];
 }
@@ -44,6 +47,8 @@ export const ChargerCard = React.forwardRef<
     .filter(Boolean)
     .join(" · ");
   const route = c.latitude !== null && c.longitude !== null ? `https://www.google.com/maps/dir/?api=1&destination=${c.latitude},${c.longitude}` : null;
+  const [now] = React.useState(() => Date.now());
+  const back = c.status?.down ? backText(c.status.back, now) : null;
   const sub = [c.label, areaOf(c.address)].filter(Boolean).join(" • ");
 
   return (
@@ -96,6 +101,11 @@ export const ChargerCard = React.forwardRef<
         )}
         <Fact icon={<PlugType2 />} text={stateText(c, state)} tone={state} />
       </div>
+
+      {/* the owner's word: when it is back, and the short update */}
+      {back || c.status?.update ? (
+        <p className="mt-5 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-sm leading-snug text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{[back, c.status?.update].filter(Boolean).join(" · ")}</p>
+      ) : null}
 
       {/* ratings and offers, only when there are some */}
       {c.rating || offer ? (

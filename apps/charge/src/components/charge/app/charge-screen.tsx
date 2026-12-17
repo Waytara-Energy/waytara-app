@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CircleSlash, Clock3, Gift, PlugZap, Users, Wallet, Zap } from "lucide-react";
+import { Check, CircleSlash, Clock3, Gift, Megaphone, PlugZap, Users, Wallet, Wrench, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { kwhText } from "@/lib/ev";
+import { downLine, kwhText, offText } from "@/lib/ev";
 import { rupeeText } from "@waytara/charge/money";
+import { backText } from "@waytara/charge/status";
 import type { ChargeHistory, ChargeView } from "@/lib/charge/driver";
 import { kwText } from "@/lib/charge/board-types";
 import { phoneText } from "@/lib/charge/phone";
@@ -323,6 +324,27 @@ export function ChargeScreen({
     );
   }
 
+  // out of service, and nothing paid that waits here: no amount to choose, only why and the other chargers
+  if (v.status?.down && !v.unused_payment)
+    return (
+      <Screen>
+        <TopBar back={backTo} />
+        {header}
+        <div className="flex flex-1 flex-col justify-center py-4">
+          {finished ? <div className="mb-3"><Banner tone="good">Charge finished: {kwhText(finished.kwh)}</Banner></div> : null}
+          <Card className="text-center">
+            <Wrench className="mx-auto size-7 text-amber-500" />
+            <p className="mt-2 text-lg font-semibold">{offText(v.status)}</p>
+            <p className="mt-1 text-sm text-zinc-500">{backText(v.status.back, now) ?? "The site has not said yet when it is back."}</p>
+            {v.status.update ? <p className="mt-3 text-sm">{v.status.update}</p> : null}
+            <Link href="/search" className="mt-5 inline-flex h-11 items-center justify-center rounded-full bg-zinc-900 px-5 text-sm font-medium text-white dark:bg-white dark:text-zinc-900">
+              Find another charger
+            </Link>
+          </Card>
+        </div>
+      </Screen>
+    );
+
   const busyOther = v.availability === "in_use";
   let button: { text: string; disabled: boolean; run: () => void } | null = null;
   if (mode === "ready") button = { text: "Start charging", disabled: !plugged, run: () => void start("paid", v.unused_payment!.id) };
@@ -347,7 +369,12 @@ export function ChargeScreen({
     <Screen>
       <TopBar back={backTo} />
       {header}
-      <PlugLine availability={v.availability} />
+      <PlugLine availability={v.availability} down={downLine(v.status, now)} />
+      {v.status?.update ? (
+        <p className="mt-2 flex items-start gap-2 px-1 text-sm text-zinc-600 dark:text-zinc-300">
+          <Megaphone className="mt-0.5 size-4 shrink-0 text-amber-500" /> {v.status.update}
+        </p>
+      ) : null}
 
       {modes.length > 1 ? (
         <div className="mt-4 flex gap-1 overflow-x-auto rounded-full bg-white p-1 [scrollbar-width:none] dark:bg-zinc-900" role="tablist">
@@ -482,7 +509,7 @@ export function ChargeScreen({
             ready={!button.disabled && busy === null && paying === null && !busyOther && v.availability !== "offline"}
             busy={busy === "start" || busy === "pay"}
             onDone={button.run}
-            text={busyOther ? "Someone is charging here" : v.availability === "offline" ? "The charger is offline" : !plugged ? "Plug in your car" : button.text}
+            text={busyOther ? "Someone is charging here" : v.availability === "offline" ? (v.status?.down ? offText(v.status) : "The charger is offline") : !plugged ? "Plug in your car" : button.text}
           />
         </div>
       ) : null}
@@ -491,7 +518,7 @@ export function ChargeScreen({
   );
 }
 
-function PlugLine({ availability }: { availability: ChargeView["availability"] }) {
+function PlugLine({ availability, down }: { availability: ChargeView["availability"]; down: string | null }) {
   const t =
     availability === "plugged"
       ? { icon: <Check className="size-4" />, text: "Car plugged in", cls: "text-emerald-600 dark:text-emerald-400" }
@@ -499,6 +526,6 @@ function PlugLine({ availability }: { availability: ChargeView["availability"] }
         ? { icon: <PlugZap className="size-4" />, text: "Plug in your car. The button wakes up once the charger sees it.", cls: "text-zinc-500" }
         : availability === "in_use"
           ? { icon: <Zap className="size-4" />, text: "Someone else is charging here right now.", cls: "text-amber-600" }
-          : { icon: <CircleSlash className="size-4" />, text: "The charger is offline right now.", cls: "text-zinc-500" };
+          : { icon: <CircleSlash className="size-4" />, text: down ?? "The charger is offline right now.", cls: down ? "text-amber-700 dark:text-amber-400" : "text-zinc-500" };
   return <p className={cn("mt-3 flex items-center gap-2 px-1 text-sm", t.cls)}>{t.icon}{t.text}</p>;
 }

@@ -6,6 +6,7 @@
   "exports": {
     "./money": "./src/money.ts",
     "./place": "./src/place.ts",
+    "./status": "./src/status.ts",
     "./tap": "./src/tap.ts"
   },
   "scripts": {

@@ -1,9 +1,12 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { ChevronRight, PlugZap, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { rupeeText } from "@waytara/charge/money";
+import { backText } from "@waytara/charge/status";
+import { offText } from "@/lib/ev";
 import { kwText, minutesChip, type BoardCharger } from "@/lib/charge/board-types";
 
 // One charger in a list: name, rated power and price (or "Registered numbers"), and its state on the right (Available, In use with the time
@@ -26,6 +29,8 @@ function tariff(c: BoardCharger): string {
 }
 
 export function ChargerRow({ c, href, focused }: { c: BoardCharger; href?: string; focused?: boolean }) {
+  const [now] = React.useState(() => Date.now());
+  const words = [c.status?.down ? backText(c.status.back, now) : null, c.status?.update].filter(Boolean).join(" · ");
   const dim = c.mine !== null && !usable(c);
   const body = (
     <>
@@ -42,6 +47,7 @@ export function ChargerRow({ c, href, focused }: { c: BoardCharger; href?: strin
         <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
           {[c.ratedKw !== null ? kwText(c.ratedKw) : null, tariff(c)].filter(Boolean).join(" · ")}
         </span>
+        {words ? <span className="mt-0.5 line-clamp-2 text-xs text-amber-700 dark:text-amber-400">{words}</span> : null}
       </span>
       <State c={c} />
       {href ? <ChevronRight className="size-4 shrink-0 text-zinc-300 dark:text-zinc-600" /> : null}
@@ -84,7 +90,7 @@ function State({ c }: { c: BoardCharger }) {
     plugged: ["Car plugged in", "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300", "bg-sky-500"],
     in_use: ["In use", "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300", "bg-amber-500"],
     yours: ["Charging", "bg-emerald-500 text-white", "bg-white"],
-    offline: ["Offline", "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400", "bg-zinc-400"],
+    offline: [offText(c.status), "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400", "bg-zinc-400"],
   } as const;
   const [text, cls, dot] = map[c.availability];
   return (
