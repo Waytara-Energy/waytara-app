@@ -90,7 +90,7 @@ export function readCode(text: string): string | null {
 
 /** Photos of a station: how many, and where a file of the public bucket is. */
 export const PHOTOS_MAX = 8;
-export const photoUrl = (base: string | undefined, path: string) => `${(base ?? "").replace(/\/+$/, "")}/storage/v1/object/public/charge-photos/${path}`;
+export const photoUrl = (base: string | undefined, path: string) => `${base?.endsWith("/") ? base.slice(0, -1) : (base ?? "")}/storage/v1/object/public/charge-photos/${path}`;
 
 /** A GST number's shape: state, PAN, entity, Z, check letter. */
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
