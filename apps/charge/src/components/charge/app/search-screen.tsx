@@ -69,7 +69,7 @@ export function SearchScreen() {
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search a place, site or charger"
+            placeholder="Place, site or charger number"
             className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-zinc-400"
             enterKeyHint="search"
           />

@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createServiceRoleClient } from "@waytara/supabase/service-role";
+import { readCode, type ChargerInfo, type Weekend } from "@waytara/charge/place";
 import { chargersNow } from "@/lib/hub";
 import type { ChargerAvailability, OwnerStatus } from "@/lib/ev";
 import { registrations, type Registered } from "./registered";
@@ -126,7 +127,13 @@ export interface SitePlace {
   /** HH:MM; both null = open all day */
   open_from: string | null;
   open_to: string | null;
+  /** Saturday and Sunday */
+  weekend?: Weekend;
+  weekend_from?: string | null;
+  weekend_to?: string | null;
   open_now: boolean;
+  /** pictures of the station in the bucket charge-photos, the best one first */
+  photos?: string[];
   seller_name: string | null;
   /** the price includes this much GST (null: none) */
   gst_pct: number | null;
@@ -139,6 +146,13 @@ export async function sitePlaces(sites: string[]): Promise<Record<string, SitePl
   if (sites.length === 0) return {};
   const { data, error } = await driverDb().rpc("charge_site_cards", { p_sites: [...new Set(sites)] });
   return error || !data ? {} : (data as unknown as Record<string, SitePlace>);
+}
+
+/** The number, plug, connectors and mount of some chargers, by charger id. Extra information only: empty when it cannot be read. */
+export async function chargerInfos(ids: string[]): Promise<Record<string, ChargerInfo>> {
+  if (ids.length === 0) return {};
+  const { data, error } = await driverDb().rpc("charge_charger_cards", { p_ids: ids });
+  return error || !data ? {} : (data as unknown as Record<string, ChargerInfo>);
 }
 
 export interface ChargeView {
@@ -397,6 +411,8 @@ export interface FoundCharger {
   /** in use: about how many minutes until the charge running there is done (its kWh asked for at the power now); unknown: null */
   free_in_min?: number | null;
   place?: SitePlace | null;
+  /** its number, plug, connectors and mount */
+  info?: ChargerInfo | null;
   /** only for registered numbers: listed because this driver (or their family owner) is one */
   private?: boolean;
   /** what the driver's registration at this charger gives them */
@@ -485,8 +501,12 @@ async function registeredChargers(token: string, lat: number | null, lng: number
 export async function findChargers(lat: number | null, lng: number | null, q: string | null, limit = 50): Promise<FoundCharger[] | null> {
   if (await sampleScenario()) return sampleFind(lat, lng, q, limit);
   const token = await driverToken();
+  // the number under a QR code names one charger
+  const code = readCode(q ?? "");
+  const { data: coded } = code ? await driverDb().rpc("charge_charger_by_code", { p_code: code }) : { data: null };
+  if (coded) q = null;
   const [{ data, error }, own] = await Promise.all([
-    driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: limit }),
+    driverDb().rpc("charge_find_chargers", { p_lat: lat, p_lng: lng, p_q: q, p_limit: coded ? 500 : limit }),
     token
       ? registeredChargers(token, lat, lng).catch((e: unknown) => {
           console.error("[charge] a driver's own chargers could not be read:", e instanceof Error ? e.message : e);
@@ -501,8 +521,9 @@ export async function findChargers(lat: number | null, lng: number | null, q: st
     ...own.filter((c) => !words || `${c.site_name} ${c.label} ${c.address ?? ""}`.toLowerCase().includes(words)),
     ...((data ?? []) as unknown as FoundCharger[]).filter((c) => !ownIds.has(c.id)),
   ].sort((a, b) => (a.distance_km ?? 1e9) - (b.distance_km ?? 1e9) || a.site_name.localeCompare(b.site_name) || a.label.localeCompare(b.label));
-  const places = await sitePlaces(list.map((c) => c.site_id));
-  return list.map((c) => ({ ...c, place: places[c.site_id] ?? null }));
+  const shown = coded ? list.filter((c) => c.id === coded) : list;
+  const [places, infos] = await Promise.all([sitePlaces(shown.map((c) => c.site_id)), chargerInfos(shown.map((c) => c.id))]);
+  return shown.map((c) => ({ ...c, place: places[c.site_id] ?? null, info: infos[c.id] ?? null }));
 }
 
 /** The driver's settings, their own limits (a budget on charges from their wallet) with what is used, pay as you go and the wallet. */

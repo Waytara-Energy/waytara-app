@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Megaphone, Navigation, PlugZap, Tag, Wrench } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Clock3, Coins, Gift, Lock, MapPin, Megaphone, Navigation, Plug, PlugZap, Tag, Wrench } from "lucide-react";
 import { kwhText, offText } from "@/lib/ev";
 import { cn } from "@/lib/utils";
 import { rupeeText } from "@waytara/charge/money";
+import { codeText, MOUNT_TEXT, plugOf, plugText } from "@waytara/charge/place";
 import { backText, DOWN_TEXT } from "@waytara/charge/status";
 import { kwText } from "@/lib/charge/board-types";
 import type { ChargeHistory, FoundCharger } from "@/lib/charge/driver";
@@ -15,7 +16,7 @@ import { distanceText, durationText, googleMapsUrl, type Route } from "@/lib/cha
 import { chargeCost } from "./history-model";
 import { priceLine } from "./found-row";
 import { Card, Pill } from "./kit";
-import { cashbackText, Facilities, OpenLine } from "./place";
+import { cashbackText, Facilities, OpenLine, Photos } from "./place";
 import { MapView, useMyPosition } from "./map-view";
 
 export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger; past: ChargeHistory["charges"]; payments: ChargeHistory["payments"]; signedIn: boolean }) {
@@ -39,6 +40,7 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
   const back = c.status?.down ? backText(c.status.back, now) : null;
   const place = c.place ?? null;
   const cashback = cashbackText(place, c.id);
+  const plug = c.info && plugText(c.info) ? `${plugOf(c.info.plug)!.current}, ${plugText(c.info)}` : null;
   const own = registeredTitle(c);
   const note = registeredNote(c);
   const gst = !own && place?.gst_pct && c.price_now !== null ? `incl. ${place.gst_pct}% GST` : null;
@@ -99,6 +101,8 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
           </p>
         ) : null}
 
+        <Photos place={place} site={c.site_name} />
+
         <div className="mt-4 grid grid-cols-3 gap-2">
           <Card className="p-3.5">
             <p className="text-lg font-semibold">{c.rated_kw !== null ? kwText(c.rated_kw) : "Not listed"}</p>
@@ -112,6 +116,18 @@ export function ChargerDetail({ c, past, payments, signedIn }: { c: FoundCharger
             <p className="text-[11px] text-zinc-500">{[own ? "For your number" : discounted ? `${c.discount_pct}% off` : "Price", gst].filter(Boolean).join(" · ")}</p>
           </Card>
         </div>
+
+        {c.info && (plug || c.info.code) ? (
+          <Card className="mt-2">
+            <p className="flex items-start gap-2 text-sm">
+              <Plug className="mt-0.5 size-4 shrink-0 text-zinc-400" />
+              <span>
+                {plug ? [plug, c.info.mount ? MOUNT_TEXT[c.info.mount] : null].filter(Boolean).join(" · ") : null}
+                {c.info.code ? <span className={cn("text-zinc-500", plug && "block")}>Charger number {codeText(c.info.code)}</span> : null}
+              </span>
+            </p>
+          </Card>
+        ) : null}
 
         {note || c.offer || cashback || (c.free_kwh_day ?? 0) > 0 ? (
           <Card className="mt-2 space-y-2">

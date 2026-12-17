@@ -1,7 +1,7 @@
 "use client";
 
 import { Accessibility, Bath, Camera, Clock3, Coffee, CookingPot, CreditCard, Droplets, ParkingCircle, ShieldCheck, ShoppingBag, Sofa, ToyBrick, Wifi, Wind, type LucideIcon } from "lucide-react";
-import { clockText, facilitiesOf, hoursText, type FacilityId } from "@waytara/charge/place";
+import { facilitiesOf, photoUrl, weekText, type FacilityId } from "@waytara/charge/place";
 import { rupeeText } from "@waytara/charge/money";
 import type { SitePlace } from "@/lib/charge/driver";
 
@@ -51,13 +51,29 @@ export function OpenLine({ place }: { place: SitePlace }) {
   return (
     <p className="flex items-center gap-2 text-sm">
       <Clock3 className="size-4 text-zinc-400" />
-      {place.open_now || !place.open_from ? (
-        hoursText(place.open_from, place.open_to)
+      {place.open_now ? (
+        weekText(place)
       ) : (
         <span>
-          <span className="font-medium text-amber-700 dark:text-amber-400">Closed now</span> · opens at {clockText(place.open_from)}
+          <span className="font-medium text-amber-700 dark:text-amber-400">Closed now</span> · {weekText(place).replace(/^O/, "o")}
         </span>
       )}
     </p>
+  );
+}
+
+/** The station's pictures in one row to swipe through; nothing when there are none. */
+export function Photos({ place, site }: { place: SitePlace | null; site: string }) {
+  const list = place?.photos ?? [];
+  if (list.length === 0) return null;
+  return (
+    <ul className="-mx-4 mt-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 [scrollbar-width:none]" aria-label="Photos">
+      {list.map((p, i) => (
+        <li key={p} className="w-[78%] shrink-0 snap-center first:snap-start">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photoUrl(process.env.NEXT_PUBLIC_SUPABASE_URL, p)} alt={`${site}, photo ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full rounded-3xl bg-zinc-200 object-cover dark:bg-zinc-800" />
+        </li>
+      ))}
+    </ul>
   );
 }
