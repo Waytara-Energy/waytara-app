@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, Headset, LogOut, ReceiptText, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
+import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
@@ -95,12 +95,14 @@ function Profile() {
       {sample.may ? (
         <Group note="Only WayTara's test numbers see this.">
           <Row icon={FlaskConical} title="Sample data" value={sample.on ? "On" : "Off"} onPress={() => router.push("/samples")} />
+          <Row icon={LayoutDashboard} title="Charger management" sub="Design for owners and teams, made-up data" onPress={() => router.push("/manage")} />
         </Group>
       ) : null}
 
       {__DEV__ && !LIVE ? (
         <Group note="Only here while we design. Not in the finished app.">
           <Row icon={FlaskConical} title="Design preview" sub="Faults, bookings, AutoPay, lock screen" onPress={() => router.push("/preview")} />
+          <Row icon={LayoutDashboard} title="Charger management" sub="Design for owners and teams" onPress={() => router.push("/manage")} />
         </Group>
       ) : null}
     </Page>

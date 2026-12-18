@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Platform, ScrollView, Switch, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { goBack } from "./back";
@@ -13,14 +13,15 @@ import { color, margin, pad, space, widest } from "./tokens";
 const MIDDLE = { width: "100%", maxWidth: widest.page, alignSelf: "center" } as const;
 
 /** A page that is pushed over the map: back, a title, and what scrolls. `foot` stays at the bottom. */
-export function Page({ title, right, foot, head, children }: { title: string; right?: React.ReactNode; foot?: React.ReactNode; head?: React.ReactNode; children?: React.ReactNode }) {
+/** `back`: where Back goes when the page was opened by its address (nothing to go back to). */
+export function Page({ title, right, foot, head, back, children }: { title: string; right?: React.ReactNode; foot?: React.ReactNode; head?: React.ReactNode; back?: Href; children?: React.ReactNode }) {
   const router = useRouter();
   const inset = useSafeAreaInsets();
   const bottom = Math.max(inset.bottom, margin);
   return (
     <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: Math.max(inset.top, margin) }}>
       <View style={[MIDDLE, { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: margin, minHeight: 48 }]}>
-        <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router)} inCard />
+        <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router, back)} inCard />
         <T s="title2" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>
           {title}
         </T>
