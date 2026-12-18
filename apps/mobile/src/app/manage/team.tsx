@@ -1,6 +1,7 @@
 import * as React from "react";
 import { View } from "react-native";
 import { UserPlus, UserRound } from "lucide-react-native";
+import { SERVER } from "@/data/live/on";
 import { can, phoneFor, ROLES, unitOf, type Role } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { Button } from "@/ui/buttons";
@@ -31,17 +32,18 @@ export default function Team() {
   const send = () => {
     const digits = phone.replace(/\D/g, "").slice(-10);
     if (!name.trim() || !/^[6-9]\d{9}$/.test(digits)) return say("Name and number", "Their name and 10-digit mobile number.");
-    m.askTeam({ id: `t${Date.now()}`, name: name.trim(), phone: digits, role, chargers: null, asked: true });
+    m.askTeam({ id: `t${Date.now()}`, name: name.trim(), phone: digits, role, chargers: null, asked: !SERVER });
     setAsking(false);
     setName("");
     setPhone("");
-    say("Sent to WayTara", "Design only. WayTara checks the request, sets the role and the chargers, and the person can then sign in with their number.");
+    // on the server the owner adds them directly (it says so itself when it is done)
+    if (!SERVER) say("Sent to WayTara", "Design only. WayTara checks the request, sets the role and the chargers, and the person can then sign in with their number.");
   };
   const chargersText = (ids: string[] | null) => (ids ? ids.map((id) => site.chargers.find((c) => c.id === id)?.name).filter(Boolean).join(", ") : "All chargers");
   return (
-    <Page back="/manage" title="Team" foot={asking ? undefined : <Button title="Ask WayTara to add someone" icon={UserPlus} onPress={() => setAsking(true)} />}>
+    <Page back="/manage" title="Team" foot={asking ? undefined : <Button title={SERVER ? "Add someone" : "Ask WayTara to add someone"} icon={UserPlus} onPress={() => setAsking(true)} />}>
       {asking ? (
-        <Group title="Ask for a new team member" note="WayTara sets the role and the chargers, usually the same day.">
+        <Group title={SERVER ? "Add a team member" : "Ask for a new team member"} note={SERVER ? "They sign in with this number and see every charger of the site. A store or flat gets its admin on its own page." : "WayTara sets the role and the chargers, usually the same day."}>
           <View style={{ padding: space.l, gap: space.m }}>
             <Field label="Name" placeholder="Name" value={name} onChangeText={setName} maxLength={40} />
             <Field label="Mobile number" lead="+91" placeholder="Mobile number" value={phone} onChangeText={(v) => setPhone(v.replace(/[^\d ]/g, ""))} keyboardType="phone-pad" maxLength={12} />
@@ -55,7 +57,7 @@ export default function Team() {
             </T>
             <View style={{ flexDirection: "row", gap: space.m }}>
               <Button title="Cancel" quiet onPress={() => setAsking(false)} style={{ flex: 1 }} />
-              <Button title="Send" onPress={send} style={{ flex: 1 }} />
+              <Button title={SERVER ? "Add" : "Send"} onPress={send} style={{ flex: 1 }} />
             </View>
           </View>
         </Group>

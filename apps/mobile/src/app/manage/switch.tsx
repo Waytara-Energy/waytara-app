@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { PlugZap } from "lucide-react-native";
+import { SERVER } from "@/data/live/on";
 import { KIND_NAME, ROLES } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { goBack } from "@/ui/back";
@@ -17,7 +18,7 @@ export default function Switch() {
         <Row icon={PlugZap} title="Charge my car" sub="Back to the map and your own charges" tint={color.greenText} onPress={() => router.dismissTo("/")} />
       </Group>
 
-      <Group title="Your role here" note="WayTara sets your role and gives you your sites and chargers. Ask your site's owner or WayTara to change it.">
+      <Group title="Your role here" note={SERVER ? (m.seat.role === "owner" ? "WayTara made you the owner. You give your team their roles and chargers." : "The site's owner gives you your role and chargers. Ask them to change it.") : "WayTara sets your role and gives you your sites and chargers. Ask your site's owner or WayTara to change it."}>
         <Row title={ROLES[m.seat.role].title} sub={ROLES[m.seat.role].text} />
       </Group>
 
@@ -38,6 +39,8 @@ export default function Switch() {
         </Group>
       ) : null}
 
+      {SERVER ? null : (
+        <>
       <Group title="Design: see it as" note="Only while we design. Each person sees only what their role allows.">
         {m.personas.map((p) => (
           <Choice key={p.id} title={`${p.name} · ${ROLES[Object.values(p.seats)[0].role].title}`} sub={p.text} on={p.id === m.persona.id} onPress={() => {
@@ -53,6 +56,8 @@ export default function Switch() {
       <T s="footnote" c={color.text3} center>
         Made-up data. Nothing is sent or saved.
       </T>
+        </>
+      )}
     </Page>
   );
 }

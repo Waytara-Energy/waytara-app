@@ -439,6 +439,59 @@ await check("a site's reviews show the first name only", async () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+group("What the management screens read");
+await check("each person's seats: role, store or flat, and chargers", async () => {
+  const owner = await rows("sanjay", "select s.name, m.role, m.chargers from public.my_seats() m join public.sites s on s.id = m.site_id");
+  eq(owner.map((r) => `${r.name}:${r.role}`), ["Lakeview Mall:owner", "Marina Heights Apartments:owner", "Palm Court Hotel:owner", "WayTara Office (sample):viewer"]);
+  eq(owner.every((r) => r.chargers === null), true);
+  const ravi = await one("ravi", "select role, chargers from public.my_seats()");
+  eq(ravi.role, "operator");
+  eq([...ravi.chargers].sort(), [sid("m1"), sid("m2"), sid("m3")].sort());
+  const divya = await one("divya", "select role, unit_id, chargers from public.my_seats()");
+  eq([divya.role, divya.unit_id], ["unit_admin", sid("u-cafe")]);
+  eq(divya.chargers.length > 0, true);
+  eq(await count("test", "select * from public.my_seats()"), 0);
+  await refused("anon", "select * from public.my_seats()", [], "permission denied");
+});
+await check("ratings for the team: first names, only their chargers, not for store admins", async () => {
+  const all = await rows("kavya", "select * from public.team_reviews($1)", [site("lakeview")]);
+  eq(all.length > 0, true);
+  eq(all.every((r) => !/\s|\d{5}/.test(r.name)), true);
+  const mine = await rows("ravi", "select charger_id from public.team_reviews($1)", [site("lakeview")]);
+  eq(mine.every((r) => [sid("m1"), sid("m2"), sid("m3")].includes(r.charger_id)), true);
+  eq(await count("divya", "select * from public.team_reviews($1)", [site("lakeview")]), 0);
+  eq(await count("kavya", "select * from public.team_reviews($1)", [site("marina")]), 0);
+});
+await check("an operator restarts their own charger, once; a viewer and other operators cannot", async () => {
+  await keep("ravi", "select public.restart_charger($1)", [sid("m1")]);
+  await refused("ravi", "select public.restart_charger($1)", [sid("m1")], "a moment ago");
+  await refused("ravi", "select public.restart_charger($1)", [sid("m4")], "not given to you");
+  await refused("deepa", "select public.restart_charger($1)", [sid("m2")], "not given to you");
+  await db.query("delete from public.charger_commands where kind = 'restart'");
+});
+await check("the driver map lists only chargers the person may charge at", async () => {
+  // Sanjay runs Lakeview's chargers, private ones included; as a driver he may charge only at public ones and where his number is listed
+  const runs = await count("sanjay", "select id from public.chargers where retired_at is null");
+  const map = await count("sanjay", "select public.my_driver_chargers()");
+  eq(map < runs, true, "fewer on his driver map than he runs");
+  const stray = (
+    await db.query(
+      `select c.name from public.chargers c join auth.users u on u.phone = '919999900010'
+        where c.id in (select x from unnest($1::uuid[]) x) and not c.is_public
+          and not exists (select 1 from public.access_entries e where e.phone = '+919999900010' and e.removed_at is null and e.site_id = c.site_id)`,
+      [(await rows("sanjay", "select public.my_driver_chargers() as id")).map((r) => r.id)],
+    )
+  ).rows;
+  eq(stray.length, 0, "no private charger he is not listed for");
+  eq((await count("test", "select public.my_driver_chargers()")) > 0, true, "a driver sees public chargers");
+  await refused("anon", "select public.my_driver_chargers()", [], "permission denied");
+});
+await check("charges show the offer they used", async () => {
+  const r = await one("kavya", "select count(*) filter (where offer_id is not null)::int n from public.site_sessions where site_id = $1", [site("lakeview")]);
+  eq(r.n > 0, true);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 group("Removing the sample data");
 await check("leaves nothing behind", async () => {
   await db.query("delete from public.customers where name = 'Test Hospital'").catch(() => {});

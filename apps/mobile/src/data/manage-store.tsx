@@ -1,5 +1,11 @@
 import * as React from "react";
-import { Platform } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
+import { PlugZap } from "lucide-react-native";
+import { SERVER } from "./live/on";
+import { useServerManage } from "./server/manage";
+import { Empty } from "@/ui/page";
+import { Button } from "@/ui/buttons";
+import { color, space } from "@/ui/tokens";
 import { PERSONAS, sampleSites, type MBooking, type MCharger, type Offer, type Person, type Persona, type Seat, type Site, type TeamMember, type Unit } from "./manage";
 
 // The management mode's sample state: which person is looking, which site, and what they changed. DESIGN ONLY: nothing is sent anywhere and it is
@@ -37,7 +43,7 @@ function useManageState() {
       const p = PERSONAS.find((x) => x.id === id) ?? PERSONAS[0];
       setSiteId(Object.keys(p.seats)[0]);
     },
-    pickSite: setSiteId,
+    pickSite: (id: string) => setSiteId(id),
     charger: (id: string) => site.chargers.find((c) => c.id === id) ?? null,
     setCharger: (id: string, patch: Partial<MCharger>) => edit((s) => ({ ...s, chargers: s.chargers.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
     stop: (id: string) =>
@@ -57,6 +63,7 @@ function useManageState() {
     saveUnit: (u: Unit) => edit((s) => ({ ...s, units: put(s.units, u) })),
     removeUnit: (id: string) => edit((s) => ({ ...s, units: s.units.filter((u) => u.id !== id), people: s.people.map((p) => (p.unitId === id ? { ...p, unitId: null, paused: true } : p)) })),
     setBooking: (id: string, state: MBooking["state"]) => edit((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? { ...b, state } : b)) })),
+    restart: (_id: string) => {},
     askTeam: (m: TeamMember) => edit((s) => ({ ...s, team: [...s.team, m] })),
     reset: () => setSites(sampleSites()),
   };
@@ -65,9 +72,35 @@ function useManageState() {
 export type Manage = ReturnType<typeof useManageState>;
 const Ctx = React.createContext<Manage | null>(null);
 
-export function ManageProvider({ children }: { children: React.ReactNode }) {
+function SampleManage({ children }: { children: React.ReactNode }) {
   const m = useManageState();
   return <Ctx.Provider value={m}>{children}</Ctx.Provider>;
+}
+
+/** On WayTara's own Supabase: the sites this person runs, as the database gives them. */
+function ServerManage({ children, home }: { children: React.ReactNode; home: () => void }) {
+  const s = useServerManage();
+  const box = (inside: React.ReactNode) => <View style={{ flex: 1, backgroundColor: color.bg, justifyContent: "center", padding: space.xl }}>{inside}</View>;
+  if (s.loading) return box(<ActivityIndicator size="large" color={color.greenText} />);
+  if (s.failed && !s.m)
+    return box(
+      <>
+        <Empty icon={PlugZap} title="WayTara cannot be reached" text="Check your internet and try again." />
+        <Button title="Try again" onPress={() => void s.reload()} />
+      </>,
+    );
+  if (!s.m)
+    return box(
+      <>
+        <Empty icon={PlugZap} title="No chargers to manage" text="When a site's owner adds your number to their team, their chargers show here." />
+        <Button title="Back to charging" quiet onPress={home} />
+      </>,
+    );
+  return <Ctx.Provider value={s.m}>{children}</Ctx.Provider>;
+}
+
+export function ManageProvider({ children, home = () => {} }: { children: React.ReactNode; home?: () => void }) {
+  return SERVER ? <ServerManage home={home}>{children}</ServerManage> : <SampleManage>{children}</SampleManage>;
 }
 
 export function useManage(): Manage {

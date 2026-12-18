@@ -1,3 +1,4 @@
+import { SERVER } from "@/data/live/on";
 import { ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -115,9 +116,11 @@ export default function ManageHome() {
           {mayOpen(seat, "team") ? <Row icon={UserCog} title="Team" sub={`${site.team.length} people`} onPress={() => open("/manage/team")} /> : null}
         </Group>
 
-        <T s="footnote" c={color.text3} center>
-          Design with made-up data. Nothing here is real or saved.
-        </T>
+        {SERVER ? null : (
+          <T s="footnote" c={color.text3} center>
+            Design with made-up data. Nothing here is real or saved.
+          </T>
+        )}
       </ScrollView>
     </View>
   );

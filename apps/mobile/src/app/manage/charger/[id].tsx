@@ -1,3 +1,4 @@
+import { SERVER } from "@/data/live/on";
 import * as React from "react";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -60,7 +61,7 @@ export default function ChargerPage() {
               <Stat value={`${live.minutes} min`} label="Time" />
               <Stat value={c.session.by === "Free" ? "Free" : rupees(live.cost)} label={c.session.by} />
             </View>
-            {fullPhone ? (
+            {fullPhone && /\d{5}$/.test(c.session.phone) ? (
               <T s="footnote" c={color.text3} center style={{ marginTop: space.m }}>
                 {phoneFor(c.session.phone, true)}
               </T>
@@ -86,7 +87,7 @@ export default function ChargerPage() {
               <Button title="Start a charge" icon={Power} style={{ marginTop: space.xl }} onPress={() => sure("Start a charge?", "For the car that is plugged in now. It is free and shows as started by your team.", "Start", () => m.start(c.id, "Started by your team"))} />
             ) : null}
             {operate && (c.status === "fault" || c.status === "offline") ? (
-              <Button title="Restart the charger" icon={RotateCcw} quiet style={{ marginTop: space.xl }} onPress={() => say("Restart sent", "Design only. The real charger restarts in about a minute; WayTara is told if it stays off.")} />
+              <Button title="Restart the charger" icon={RotateCcw} quiet style={{ marginTop: space.xl }} onPress={() => (SERVER ? m.restart(c.id) : say("Restart sent", "Design only. The real charger restarts in about a minute; WayTara is told if it stays off."))} />
             ) : null}
           </>
         )}
@@ -123,7 +124,7 @@ export default function ChargerPage() {
           <Row icon={IndianRupee} title="Price" value={`₹${c.price}/kWh`} onPress={setting ? () => setPrice(String(c.price)) : undefined} />
         )}
         {setting ? <Row icon={CalendarClock} title="Drivers may book it" toggle={c.booking} onToggle={(on) => m.setCharger(c.id, { booking: on })} /> : <Row icon={CalendarClock} title="Booking" value={c.booking ? "On" : "Off"} />}
-        {setting ? <Row icon={Globe} title="Public, on the map" toggle={c.public} onToggle={(on) => (on ? say("WayTara checks first", "Design only. In the real app the request goes to WayTara with the site's papers.") : m.setCharger(c.id, { public: false }))} /> : <Row icon={Globe} title="On the map" value={c.public ? "Public" : "Private"} />}
+        {setting ? <Row icon={Globe} title="Public, on the map" toggle={c.public} onToggle={(on) => (on && !SERVER ? say("WayTara checks first", "Design only. In the real app the request goes to WayTara with the site's papers.") : m.setCharger(c.id, { public: on }))} /> : <Row icon={Globe} title="On the map" value={c.public ? "Public" : "Private"} />}
         <Row icon={Clock} title="Open" value={hoursText(c.hours, "Always")} />
       </Group>
 

@@ -14,6 +14,8 @@ Designed fresh; nothing is copied from Supabase Cloud. The plan is in `docs/CHAR
 | `migrations/…500_charging.sql` | Prices, start and stop, the hub's functions, settling a charge, wallet, payments, refunds, bookings, bills, payouts, clock jobs |
 | `migrations/…600_jobs.sql` | pg_cron schedule, Realtime tables, Storage buckets and their rules |
 | `migrations/…700_car_models.sql` | The cars drivers choose from (real data, made from the app's list) |
+| `migrations/…800_driver_reads.sql` | What the driver app reads besides tables: when a charger is taken, a site's ratings |
+| `migrations/…900_team_reads.sql` | What the management screens read: my seats, ratings with first names, the offer a charge used; restarting a charger; the driver map's chargers |
 | `seed/sample.sql` | Sample customers, sites, people, lists, offers, 30 days of charges, bookings, ratings, a pretend hub |
 | `seed/remove-sample.sql` | Removes all sample data; `seed/check-sample.sql` proves nothing is left |
 | `tests/` | The local test database and the role-by-role checks |
