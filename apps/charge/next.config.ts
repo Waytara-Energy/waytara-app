@@ -17,6 +17,11 @@ const PAYMENTS = { script: ["https://sdk.cashfree.com"], connect: ["https://*.ca
 // opening /new (and the old pages back with /old). Every page of it is the same file; the app reads the address. The API, the invite and pass
 // links (/j, /p) and all files stay as they are.
 const NEW_SITE = "/:page((?!api/|_next/|_expo/|assets/|images/|maplibre/|qr/|j/|p/|new$|old$|[^/]*\\.[a-z0-9]+$).*)";
+// charge-beta (CHARGE_APP_ONLY=1): the app is the whole site, for everyone, without /new. With CHARGE_APP_DATA=server it talks to WayTara's own
+// Supabase straight from the browser, so that address is allowed too.
+const APP_ONLY = process.env.CHARGE_APP_ONLY === "1";
+const OWN_SUPABASE = process.env.CHARGE_APP_DATA === "server" && process.env.CHARGE_APP_SUPABASE_URL ? new URL(process.env.CHARGE_APP_SUPABASE_URL).origin : null;
+const OWN = OWN_SUPABASE ? { connect: [OWN_SUPABASE, OWN_SUPABASE.replace(/^http/, "ws")], img: [OWN_SUPABASE] } : { connect: [], img: [] };
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -29,11 +34,11 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const has = [{ type: "cookie" as const, key: "wt_new", value: "1" }];
+    const has = APP_ONLY ? {} : { has: [{ type: "cookie" as const, key: "wt_new", value: "1" }] };
     return {
       beforeFiles: [
-        { source: "/", has, destination: "/app.html" },
-        { source: NEW_SITE, has, destination: "/app.html" },
+        { source: "/", ...has, destination: "/app.html" },
+        { source: NEW_SITE, ...has, destination: "/app.html" },
       ],
       afterFiles: [],
       fallback: [],
@@ -47,7 +52,8 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders({
-          connectSrc: [...PHONE_SIGN_IN.connect, ...PAYMENTS.connect, ...MAP.connect, ...PICTURE.connect],
+          connectSrc: [...PHONE_SIGN_IN.connect, ...PAYMENTS.connect, ...MAP.connect, ...PICTURE.connect, ...OWN.connect],
+          imgSrc: OWN.img,
           workerSrc: MAP.worker,
           scriptSrc: [...PHONE_SIGN_IN.script, ...PAYMENTS.script],
           frameSrc: [...PHONE_SIGN_IN.frame, ...PAYMENTS.frame],

@@ -30,18 +30,22 @@ export function securityHeaders(options = {}) {
   const sentryOrigin = sentryDsn ? new URL(sentryDsn).origin : "";
   // The readings service (WayTara backend): the browser asks it for cadence downloads, signed in as the person.
   const gatewayOrigin = new URL(process.env.NEXT_PUBLIC_GATEWAY_URL || "https://hub.waytaraenergy.com").origin;
+  // Cloudflare's visitor statistics (Web Analytics): Cloudflare adds its script to every page and it reports back (to the site's own /cdn-cgi/rum
+  // or to cloudflareinsights.com). Cookie-free; turned on in the Cloudflare dashboard.
+  const cfScript = "https://static.cloudflareinsights.com";
+  const cfReport = "https://cloudflareinsights.com";
 
   const csp = [
     "default-src 'self'",
     // 'unsafe-eval' only in dev (React refresh / source maps need it).
-    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${options.wasm ? " 'wasm-unsafe-eval'" : ""} ${(options.scriptSrc ?? []).join(" ")}`.trim(),
+    `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${options.wasm ? " 'wasm-unsafe-eval'" : ""} ${cfScript} ${(options.scriptSrc ?? []).join(" ")}`.trim(),
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${supabaseHttp} ${(options.imgSrc ?? []).join(" ")}`.trim(),
     // A map library runs in a worker started from a blob: URL; only apps that pass `workerSrc` allow it.
     ...(options.workerSrc?.length ? [`worker-src 'self' ${options.workerSrc.join(" ")}`] : []),
     "media-src 'self'",
     "font-src 'self' data:",
-    `connect-src 'self' ${supabaseHttp} ${supabaseWs} ${sentryOrigin} ${gatewayOrigin} ${(options.connectSrc ?? []).join(" ")}`.replace(/\s+/g, " ").trim(),
+    `connect-src 'self' ${supabaseHttp} ${supabaseWs} ${sentryOrigin} ${gatewayOrigin} ${cfReport} ${(options.connectSrc ?? []).join(" ")}`.replace(/\s+/g, " ").trim(),
     ...(options.frameSrc?.length ? [`frame-src 'self' ${options.frameSrc.join(" ")}`] : []),
     "frame-ancestors 'none'",
     "base-uri 'self'",
