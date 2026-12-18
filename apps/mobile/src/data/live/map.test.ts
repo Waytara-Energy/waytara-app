@@ -84,6 +84,9 @@ describe("what this driver has there", () => {
     expect(liveOf(view, charger, undefined)).toBeNull();
     expect(liveOf({ ...view, open, kw: 20, kwh_now: 3 }, charger, undefined)).toMatchObject({ by: "wallet", paid: 110, target: 10, kwh: 3, kw: 20 });
     expect(liveOf({ ...view, open, availability: "offline" }, charger, undefined)).toMatchObject({ lost: true, kwh: 2 });
+    // paid by amount on Cashfree, no kWh target: the amount paid buys amount / price
+    const byAmount = { ...open, source: "paid" as const, target_kwh: null, amount_held: 100, price_per_kwh: null };
+    expect(liveOf({ ...view, open: byAmount, price_per_kwh: 12.8 }, charger, undefined)).toMatchObject({ by: "upi", paid: 100, target: 7.813 });
   });
 });
 

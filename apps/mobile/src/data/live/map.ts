@@ -391,12 +391,14 @@ export function liveOf(v: WireView, c: Charger, car: Vehicle | undefined): Live 
   if (!o) return null;
   const by = byOf(o.source, v.access?.billing === "statement", false, null);
   const price = (o.source === "wallet" ? num(o.price_per_kwh) : by === "bill" ? num(v.access?.price_per_kwh) : num(v.price_per_kwh)) ?? c.price;
-  const target = num(o.target_kwh);
+  // a charge paid by amount may have no kWh target: what was paid, at this price, is what it buys
+  const held = o.source === "wallet" || o.source === "paid" ? num(o.amount_held) : null;
+  const target = num(o.target_kwh) ?? (held && price ? Math.round((held / price) * 1000) / 1000 : null);
   return {
     c: { ...c, price, test: v.test_mode },
     car,
     by,
-    paid: o.source === "wallet" ? (num(o.amount_held) ?? r2((target ?? 0) * price)) : o.source === "paid" ? r2((target ?? 0) * price) : 0,
+    paid: held ?? (o.source === "wallet" || o.source === "paid" ? r2((target ?? 0) * price) : 0),
     target,
     kwh: num(v.kwh_now) ?? num(o.kwh) ?? 0,
     ends: "paid",
