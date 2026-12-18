@@ -1,8 +1,9 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { Building2, Plus } from "lucide-react-native";
-import { can, UNIT_NAME } from "@/data/manage";
+import { mayEditUnit, mayOpen, UNIT_NAME, unitsOf } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
+import { NotYours } from "@/ui/manage-parts";
 import { Button } from "@/ui/buttons";
 import { Empty, Group, Page, Row } from "@/ui/page";
 import { T } from "@/ui/text";
@@ -13,17 +14,18 @@ export default function Units() {
   const router = useRouter();
   const { site, seat } = useManage();
   const names = UNIT_NAME[site.kind];
-  const may = can(seat, "people") && seat.role !== "unit";
+  const may = mayEditUnit(seat);
+  if (!mayOpen(seat, "units")) return <NotYours />;
   return (
     <Page back="/manage" title={names.many} foot={may ? <Button title={`Add a ${names.one.toLowerCase()}`} icon={Plus} onPress={() => router.push("/manage/units/new")} /> : undefined}>
       <View style={{ gap: space.xs }}>
         <T s="subhead" c={color.text2}>
-          Give a {names.one.toLowerCase()} some of your chargers. Its admin then adds their own people, sets their limits and makes offers, only on those chargers. You see and can change all of it.
+          {may ? `Give a ${names.one.toLowerCase()} some of your chargers. Its admin then adds their own people, sets their limits and makes offers, only on those chargers. You see and can change all of it.` : `The ${names.many.toLowerCase()} on your chargers. Only the site's owner or manager changes them.`}
         </T>
       </View>
-      {site.units.length ? (
+      {unitsOf(site, seat).length ? (
         <Group>
-          {site.units.map((u) => {
+          {unitsOf(site, seat).map((u) => {
             const people = site.people.filter((p) => p.unitId === u.id).length;
             return (
               <Row

@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { BadgePercent, Plus } from "lucide-react-native";
-import { can, offersOf, plural, offerText, unitOf, type Offer } from "@/data/manage";
+import { mayEditOffer, offersOf, plural, offerText, unitOf, type Offer } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { Button } from "@/ui/buttons";
 import { Empty, Group, Page, Row } from "@/ui/page";
@@ -11,7 +11,7 @@ export default function Offers() {
   const router = useRouter();
   const { site, seat } = useManage();
   const list = offersOf(site, seat);
-  const may = can(seat, "offers");
+  const may = mayEditOffer(seat, null);
   const whoText = (o: Offer) => ("all" in o.who ? "Everyone" : "unit" in o.who ? (unitOf(site, o.who.unit)?.name ?? "A unit") : plural(o.who.label));
   const row = (o: Offer) => (
     <Row key={o.id} icon={BadgePercent} tint={o.on ? undefined : color.text3} title={o.title} sub={`${whoText(o)} · ${offerText(o)}`} value={o.on ? `${o.used} used` : "Off"} valueTint={o.on ? undefined : color.text3} onPress={() => router.push(`/manage/offers/${o.id}`)} />
@@ -22,7 +22,7 @@ export default function Offers() {
     <Page back="/manage" title="Offers and discounts" foot={may ? <Button title="New offer" icon={Plus} onPress={() => router.push("/manage/offers/new")} /> : undefined}>
       {list.length ? (
         <>
-          {on.length ? <Group title="Running" note={seat.role === "unit" ? "Your unit pays for its own offers: it is taken off your bill." : "Whoever makes an offer pays for it. A unit's offer is taken off that unit's bill."}>{on.map(row)}</Group> : null}
+          {on.length ? <Group title="Running" note={seat.role === "unit" ? `Your offers are paid by you: their cost is added to your monthly bill from ${site.name}.` : "Whoever makes an offer pays for it. A unit's offer is added to that unit's monthly bill."}>{on.map(row)}</Group> : null}
           {off.length ? <Group title="Ended or off">{off.map(row)}</Group> : null}
         </>
       ) : (

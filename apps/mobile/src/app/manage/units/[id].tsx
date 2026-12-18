@@ -2,12 +2,12 @@ import * as React from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { BadgePercent, Trash2, UserRound } from "lucide-react-native";
-import { can, offerText, personText, phoneFor, UNIT_NAME } from "@/data/manage";
+import { mayEditUnit, mayOpen, offerText, personText, phoneFor, seesPerson, seesUnit, UNIT_NAME } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
-import { Chips } from "@/ui/manage-parts";
+import { Chips, NotYours } from "@/ui/manage-parts";
 import { Group, Page, Row } from "@/ui/page";
 import { Bar, Chip } from "@/ui/parts";
 import { say, sure } from "@/ui/say";
@@ -22,15 +22,16 @@ export default function UnitPage() {
   const { site, seat } = m;
   const old = site.units.find((u) => u.id === id) ?? null;
   const names = UNIT_NAME[site.kind];
-  const may = can(seat, "people") && seat.role !== "unit";
+  const may = mayEditUnit(seat);
   const [name, setName] = React.useState(old?.name ?? "");
   const [admin, setAdmin] = React.useState(old?.admin.name ?? "");
   const [phone, setPhone] = React.useState(old?.admin.phone ?? "");
   const [chargers, setChargers] = React.useState<string[]>(old?.chargers ?? []);
   const [cap, setCap] = React.useState(old?.month?.toString() ?? "");
+  if (!mayOpen(seat, "units") || (old && !seesUnit(seat, old)) || (!old && !may)) return <NotYours />;
   if (id !== "new" && !old) return <Page back="/manage" title="Not found" />;
   const usual = Math.min(...site.chargers.map((c) => c.price));
-  const people = old ? site.people.filter((p) => p.unitId === old.id) : [];
+  const people = old ? site.people.filter((p) => p.unitId === old.id && seesPerson(site, seat, p)) : [];
   const offers = old ? site.offers.filter((o) => o.by === old.id || ("unit" in o.who && o.who.unit === old.id)) : [];
 
   const save = () => {

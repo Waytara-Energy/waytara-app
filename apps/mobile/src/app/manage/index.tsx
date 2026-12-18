@@ -2,7 +2,7 @@ import { ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AlertTriangle, ArrowLeftRight, BadgePercent, Building2, CalendarClock, IndianRupee, ListChecks, Star, UserCog, UsersRound, WifiOff } from "lucide-react-native";
-import { can, chargersOf, offersOf, peopleOf, ROLES, sessionNow, UNIT_NAME, unitOf } from "@/data/manage";
+import { can, chargersOf, mayOpen, offersOf, peopleOf, ROLES, sessionNow, UNIT_NAME, unitOf, unitsOf } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { rupees } from "@/data/money";
 import { Circle } from "@/ui/buttons";
@@ -27,9 +27,10 @@ export default function ManageHome() {
   const live = chargers.reduce((a, c) => (c.session ? a + sessionNow(c.session, c.price, now).kwh : a), 0);
   const kwh = chargers.reduce((a, c) => a + c.today.kwh, 0) + live;
   const money = chargers.reduce((a, c) => a + c.today.money, 0);
-  const charges = chargers.reduce((a, c) => a + c.today.charges, 0);
+  const charges = chargers.reduce((a, c) => a + c.today.charges + (c.session ? 1 : 0), 0);
+  const chargesText = `${charges} ${charges === 1 ? "charge" : "charges"}`;
   const problems = chargers.filter((c) => c.status === "fault" || c.status === "offline");
-  const asks = peopleOf(site, seat).filter((p) => p.asks);
+  const asks = can(seat, "people") ? peopleOf(site, seat).filter((p) => p.asks) : [];
   const soon = site.bookings.filter((b) => b.state === "coming" && chargers.some((c) => c.id === b.charger));
   const offers = offersOf(site, seat).filter((o) => o.on);
   const names = UNIT_NAME[site.kind];
@@ -73,7 +74,7 @@ export default function ManageHome() {
             {seat.role === "unit" || !can(seat, "money") ? `${kwh.toFixed(1)} kWh` : rupees(money)}
           </T>
           <T s="subhead" c={color.text2} center>
-            {seat.role === "unit" || !can(seat, "money") ? `${charges} charges` : `${kwh.toFixed(1)} kWh · ${charges} charges`}
+            {seat.role === "unit" || !can(seat, "money") ? chargesText : `${kwh.toFixed(1)} kWh · ${chargesText}`}
           </T>
           <View style={{ flexDirection: "row", gap: space.s, marginTop: pad }}>
             <Stat value={String(count("charging"))} label="Charging" tint={TINT.blue} />
@@ -106,12 +107,12 @@ export default function ManageHome() {
 
         <Group title="Manage">
           <Row icon={UsersRound} title={seat.role === "unit" ? "Our people" : "Who may charge"} sub={`${peopleOf(site, seat).length} numbers on the list`} onPress={() => open("/manage/people")} />
-          {seat.role !== "unit" && site.units.length ? <Row icon={Building2} title={names.many} sub={`${site.units.length} with their own chargers and people`} onPress={() => open("/manage/units")} /> : null}
+          {mayOpen(seat, "units") && unitsOf(site, seat).length ? <Row icon={Building2} title={names.many} sub={`${unitsOf(site, seat).length} with their own chargers and people`} onPress={() => open("/manage/units")} /> : null}
           {can(seat, "offers") || offers.length ? <Row icon={BadgePercent} title="Offers and discounts" sub={offers.length ? `${offers.length} running` : "None running"} onPress={() => open("/manage/offers")} /> : null}
-          {seat.role !== "unit" ? <Row icon={CalendarClock} title="Bookings" sub={soon.length ? `${soon.length} coming` : "None coming"} onPress={() => open("/manage/bookings")} /> : null}
-          {can(seat, "money") || seat.role === "unit" ? <Row icon={IndianRupee} title={seat.role === "unit" ? "Our use and bill" : "Payments and payouts"} sub={seat.role === "unit" ? "This month" : `Next payout ${rupees(site.payouts[0]?.amount ?? 0)}`} onPress={() => open("/manage/money")} /> : null}
-          {seat.role !== "unit" ? <Row icon={Star} title="Ratings and reports" sub={site.reports.some((r) => r.state === "open") ? "A report is open" : `${site.reviews.length} ratings`} onPress={() => open("/manage/ratings")} /> : null}
-          {can(seat, "team") ? <Row icon={UserCog} title="Team" sub={`${site.team.length} people`} onPress={() => open("/manage/team")} /> : null}
+          {chargers.some((c) => c.booking) || soon.length ? <Row icon={CalendarClock} title="Bookings" sub={soon.length ? `${soon.length} coming` : "None coming"} onPress={() => open("/manage/bookings")} /> : null}
+          {mayOpen(seat, "money") ? <Row icon={IndianRupee} title={seat.role === "unit" ? "Our use and bill" : "Payments and payouts"} sub={seat.role === "unit" ? "This month" : `Next payout ${rupees(site.payouts[0]?.amount ?? 0)}`} onPress={() => open("/manage/money")} /> : null}
+          {mayOpen(seat, "ratings") ? <Row icon={Star} title="Ratings and reports" sub={site.reports.some((r) => r.state === "open") ? "A report is open" : `${site.reviews.length} ratings`} onPress={() => open("/manage/ratings")} /> : null}
+          {mayOpen(seat, "team") ? <Row icon={UserCog} title="Team" sub={`${site.team.length} people`} onPress={() => open("/manage/team")} /> : null}
         </Group>
 
         <T s="footnote" c={color.text3} center>

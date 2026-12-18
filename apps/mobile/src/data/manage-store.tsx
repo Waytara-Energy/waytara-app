@@ -1,15 +1,19 @@
 import * as React from "react";
+import { Platform } from "react-native";
 import { PERSONAS, sampleSites, type MBooking, type MCharger, type Offer, type Person, type Persona, type Seat, type Site, type TeamMember, type Unit } from "./manage";
 
 // The management mode's sample state: which person is looking, which site, and what they changed. DESIGN ONLY: nothing is sent anywhere and it is
 // gone when the app is closed.
 
+const param = (k: string) => (Platform.OS === "web" && typeof window !== "undefined" ? new URLSearchParams(window.location.search).get(k) : null);
+
 function useManageState() {
   const [sites, setSites] = React.useState<Site[]>(() => sampleSites());
-  const [personaId, setPersonaId] = React.useState(PERSONAS[0].id);
+  // design only: on the web "?as=store" (and "&site=marina") opens the page as that person, for testing each role by its address
+  const [personaId, setPersonaId] = React.useState(() => PERSONAS.find((p) => p.id === param("as"))?.id ?? PERSONAS[0].id);
   const persona: Persona = PERSONAS.find((p) => p.id === personaId) ?? PERSONAS[0];
   const mine = sites.filter((s) => persona.seats[s.id]);
-  const [siteId, setSiteId] = React.useState(mine[0]?.id ?? sites[0].id);
+  const [siteId, setSiteId] = React.useState(() => mine.find((s) => s.id === param("site"))?.id ?? mine[0]?.id ?? sites[0].id);
   const site = mine.find((s) => s.id === siteId) ?? mine[0];
   const seat: Seat = persona.seats[site.id];
 

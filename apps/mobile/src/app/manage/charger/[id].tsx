@@ -100,7 +100,16 @@ export default function ChargerPage() {
 
       <Group title="Settings" note={setting ? "Going public: WayTara checks the site's papers first, then drivers find it on the map." : operate ? "Prices and opening hours are changed by the site's owner or manager." : "You can see these, not change them."}>
         {operate ? (
-          <Row icon={Wrench} title="Off for maintenance" sub="Nobody can start a charge" toggle={c.status === "maintenance"} onToggle={(on) => m.setCharger(c.id, { status: on ? "maintenance" : "free", note: on ? "Turned off for maintenance" : undefined, session: undefined })} />
+          <Row icon={Wrench} title="Off for maintenance" sub="Nobody can start a charge" toggle={c.status === "maintenance"}
+            onToggle={(on) => {
+              const off = () => m.setCharger(c.id, { status: on ? "maintenance" : "free", note: on ? "Turned off for maintenance" : undefined, session: undefined });
+              if (on && c.session) sure("A car is charging", `Turning the charger off ends ${c.session.who}'s charge. They are told, and pay only for what they got.`, "Turn off", () => {
+                m.stop(c.id);
+                off();
+              });
+              else off();
+            }}
+          />
         ) : null}
         {setting && price !== null ? (
           <View style={{ padding: space.l, gap: space.m }}>

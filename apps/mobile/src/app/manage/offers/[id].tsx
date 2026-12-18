@@ -2,12 +2,12 @@ import * as React from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Trash2 } from "lucide-react-native";
-import { can, offerText, plural, unitOf, type Offer, type OfferKind } from "@/data/manage";
+import { mayEditOffer, offerText, plural, seesOffer, unitOf, type Offer, type OfferKind } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
-import { Chips } from "@/ui/manage-parts";
+import { Chips, NotYours } from "@/ui/manage-parts";
 import { Group, Page, Row } from "@/ui/page";
 import { Chip } from "@/ui/parts";
 import { say, sure } from "@/ui/say";
@@ -45,7 +45,7 @@ export default function OfferPage() {
   const { site, seat } = m;
   const old = site.offers.find((o) => o.id === id) ?? null;
   const unitOnly = seat.role === "unit" ? (seat.unitId ?? null) : null;
-  const may = can(seat, "offers") && (!old || !unitOnly || old.by === unitOnly);
+  const may = mayEditOffer(seat, old);
 
   const [title, setTitle] = React.useState(old?.title ?? "");
   const [kind, setKind] = React.useState<OfferKind>(old?.kind ?? "pct");
@@ -57,6 +57,7 @@ export default function OfferPage() {
   const [cap, setCap] = React.useState(old?.cap?.toString() ?? "");
 
   if (id !== "new" && !old) return <Page back="/manage" title="Not found" />;
+  if ((old && !seesOffer(seat, old)) || (!old && !may)) return <NotYours />;
   if (!may && old)
     return (
       <Page back="/manage" title={old.title}>

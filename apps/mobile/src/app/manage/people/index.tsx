@@ -27,7 +27,7 @@ export default function People() {
     if (only.startsWith("u:")) return p.unitId === only.slice(2);
     return true;
   });
-  const units = seat.role === "unit" ? [] : site.units;
+  const units = seat.role === "unit" ? [] : site.units.filter((u) => all.some((p) => p.unitId === u.id));
   return (
     <Page
       title={seat.role === "unit" ? "Our people" : "Who may charge"}

@@ -1,15 +1,17 @@
 import { View } from "react-native";
 import { MessageSquareWarning, Star } from "lucide-react-native";
+import { mayOpen } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
-import { Card, Stars, when } from "@/ui/manage-parts";
+import { Card, NotYours, Stars, when } from "@/ui/manage-parts";
 import { Empty, Group, Page, Row } from "@/ui/page";
 import { T } from "@/ui/text";
 import { color, space } from "@/ui/tokens";
 
 /** What drivers said: ratings, and the problems they reported. Only WayTara answers reports; the site sees them without the driver's number. */
 export default function Ratings() {
-  const { site } = useManage();
+  const { site, seat } = useManage();
   const avg = site.reviews.length ? site.reviews.reduce((a, r) => a + r.stars, 0) / site.reviews.length : 0;
+  if (!mayOpen(seat, "ratings")) return <NotYours />;
   const name = (id: string) => site.chargers.find((c) => c.id === id)?.name ?? "";
   return (
     <Page back="/manage" title="Ratings and reports">

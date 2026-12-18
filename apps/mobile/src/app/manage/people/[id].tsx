@@ -2,12 +2,12 @@ import * as React from "react";
 import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pause, Trash2 } from "lucide-react-native";
-import { chargersOf, mayEdit, personText, phoneFor, unitOf, type Billing, type Person } from "@/data/manage";
+import { chargersOf, mayEdit, personText, phoneFor, seesPerson, unitOf, type Billing, type Person } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { goBack } from "@/ui/back";
 import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
-import { Chips } from "@/ui/manage-parts";
+import { Chips, NotYours } from "@/ui/manage-parts";
 import { Choice, Group, Page, Row } from "@/ui/page";
 import { Bar, Chip } from "@/ui/parts";
 import { say, sure } from "@/ui/say";
@@ -51,7 +51,6 @@ export default function PersonPage() {
   const mine = seat.role === "unit" ? unitOf(site, seat.unitId) : null;
   const may = mayEdit(seat, old) && (isNew || !!old);
   const usual = Math.min(...site.chargers.map((c) => c.price));
-  const pool = mine ? site.chargers.filter((c) => mine.chargers.includes(c.id)) : chargersOf(site, seat);
 
   const [name, setName] = React.useState(old?.name ?? "");
   const [phone, setPhone] = React.useState(old?.phone ?? "");
@@ -66,6 +65,10 @@ export default function PersonPage() {
   const [until, setUntil] = React.useState<number | null>(old?.until ?? null);
   const [after, setAfter] = React.useState<Person["after"]>(old?.after ?? "stop");
 
+  // the chargers this number can be given: the unit's, and of those only the ones this person may see
+  const inUnit = unitOf(site, unitId);
+  const pool = chargersOf(site, seat).filter((c) => !inUnit || inUnit.chargers.includes(c.id));
+  if ((old && !seesPerson(site, seat, old)) || (isNew && !may)) return <NotYours />;
   if (!isNew && !old) {
     return (
       <Page back="/manage" title="Not found">
@@ -113,7 +116,7 @@ export default function PersonPage() {
       phone: digits,
       label,
       unitId,
-      chargers: chargers?.length ? chargers : null,
+      chargers: chargers?.filter((c) => pool.some((x) => x.id === c)).length ? chargers.filter((c) => pool.some((x) => x.id === c)) : null,
       billing,
       day: d,
       month: mo,
@@ -169,9 +172,25 @@ export default function PersonPage() {
 
       {!mine && site.units.length ? (
         <Group title="Belongs to" note="A unit's admin can then see and change this number too.">
-          <Choice title="The site itself" on={unitId === null} onPress={() => setUnitId(null)} />
+          <Choice
+            title="The site itself"
+            on={unitId === null}
+            onPress={() => {
+              setUnitId(null);
+              setChargers(null);
+            }}
+          />
           {site.units.map((u) => (
-            <Choice key={u.id} title={u.name} on={unitId === u.id} onPress={() => setUnitId(u.id)} />
+            <Choice
+              key={u.id}
+              title={u.name}
+              sub={`${u.chargers.length} ${u.chargers.length === 1 ? "charger" : "chargers"}`}
+              on={unitId === u.id}
+              onPress={() => {
+                setUnitId(u.id);
+                setChargers(null);
+              }}
+            />
           ))}
         </Group>
       ) : null}

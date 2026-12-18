@@ -1,10 +1,11 @@
 import * as React from "react";
 import { View } from "react-native";
-import { ChevronRight, Star } from "lucide-react-native";
+import { ChevronRight, LockKeyhole, Star } from "lucide-react-native";
 import { sessionNow, STATUS, type MCharger, type Status } from "@/data/manage";
 import { rupees } from "@/data/money";
 import { Press } from "./buttons";
 import { useNow } from "./now";
+import { Empty, Page } from "./page";
 import { T } from "./text";
 import { color, pad, radius, space } from "./tokens";
 
@@ -119,3 +120,12 @@ export const when = (t: number, now = Date.now()) => {
   if (same(d, tm)) return `Tomorrow, ${time}`;
   return `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${time}`;
 };
+
+/** A page this person may not open (they typed its address, or it was taken from them). */
+export function NotYours({ title = "Not for you" }: { title?: string }) {
+  return (
+    <Page back="/manage" title={title}>
+      <Empty icon={LockKeyhole} title="Not one of yours" text="Your role does not show this. Ask your site's owner or WayTara if you need it." />
+    </Page>
+  );
+}

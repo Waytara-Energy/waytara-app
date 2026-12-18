@@ -1,10 +1,10 @@
 import { View } from "react-native";
 import { ArrowDownLeft, Landmark, ReceiptText, Undo2 } from "lucide-react-native";
-import { unitOf } from "@/data/manage";
+import { mayOpen, unitOf } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { rupees } from "@/data/money";
 import { Bar } from "@/ui/parts";
-import { Card, when } from "@/ui/manage-parts";
+import { Card, NotYours, when } from "@/ui/manage-parts";
 import { Group, Page, Row } from "@/ui/page";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
@@ -12,6 +12,7 @@ import { color, pad, space } from "@/ui/tokens";
 /** The site's money: what came in, what Cashfree took, what goes to the bank. A unit admin sees the unit's use and its monthly bill instead. */
 export default function Money() {
   const { site, seat } = useManage();
+  if (!mayOpen(seat, "money")) return <NotYours />;
   if (seat.role === "unit") {
     const u = unitOf(site, seat.unitId)!;
     const people = site.people.filter((p) => p.unitId === u.id);
@@ -27,7 +28,7 @@ export default function Money() {
             {Math.round(u.used)} kWh
           </T>
           <T s="subhead" c={color.text2} center>
-            {billed ? `${rupees(Math.round(billed))} on the monthly bill so far` : "Nothing to pay so far"}
+            {billed ? `${rupees(Math.round(billed))} on the monthly bill so far` : offers.length ? "Your offers' cost comes on the month's bill" : "Nothing to pay so far"}
           </T>
           {u.month ? (
             <View style={{ marginTop: pad }}>
@@ -41,7 +42,7 @@ export default function Money() {
           ))}
         </Group>
         {offers.length ? (
-          <Group title="Your offers" note={`Their cost is taken off ${site.name}'s bill to you.`}>
+          <Group title="Your offers" note={`What they cost is added to ${site.name}'s monthly bill to you.`}>
             {offers.map((o) => (
               <Row key={o.id} title={o.title} value={`${o.used} used`} />
             ))}

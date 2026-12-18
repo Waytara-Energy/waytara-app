@@ -403,6 +403,8 @@ export function sampleSites(now = Date.now()): Site[] {
     ],
   };
 
+  // a unit's use this month is what its people used
+  for (const s of [mall, flats, hotel, office]) for (const u of s.units) u.used = Math.round(s.people.filter((p) => p.unitId === u.id).reduce((a, p) => a + p.used.month, 0) * 10) / 10;
   return [mall, flats, hotel, office];
 }
 
@@ -421,11 +423,48 @@ export const PERSONAS: Persona[] = [
   { id: "flat", name: "Naveen K", text: "Flat 4B at Marina Heights", seats: { marina: { role: "unit", chargers: ["a2", "a3"], unitId: "f4b" } } },
 ];
 
-/** The chargers this seat may see. */
+// ---- who may see what --------------------------------------------------------------------------------------------------------------------------------
+// The app only hides; the server must check the same rules for every read and change (see the test of these rules).
+
+/** The chargers this seat may see: the ones they were given, or all of the site. */
 export const chargersOf = (site: Site, seat: Seat) => (seat.chargers ? site.chargers.filter((c) => seat.chargers!.includes(c.id)) : site.chargers);
-/** The people this seat may see: a unit admin only the unit's own. */
-export const peopleOf = (site: Site, seat: Seat) => (seat.role === "unit" ? site.people.filter((p) => p.unitId === seat.unitId) : site.people);
-export const offersOf = (site: Site, seat: Seat) => (seat.role === "unit" ? site.offers.filter((o) => o.by === seat.unitId) : site.offers);
+export const seesCharger = (seat: Seat, id: string) => !seat.chargers || seat.chargers.includes(id);
+
+/** A person on the list: a unit admin sees only the unit's own; someone with only some chargers sees those who may charge on one of them. */
+export function seesPerson(site: Site, seat: Seat, p: Person): boolean {
+  if (seat.role === "unit") return p.unitId === seat.unitId;
+  if (!seat.chargers) return true;
+  const theirs = p.chargers ?? (p.unitId ? (unitOf(site, p.unitId)?.chargers ?? []) : site.chargers.map((c) => c.id));
+  return theirs.some((id) => seat.chargers!.includes(id));
+}
+export const peopleOf = (site: Site, seat: Seat) => site.people.filter((p) => seesPerson(site, seat, p));
+
+/** A unit admin sees only their own offers; the others see all of the site's. */
+export const seesOffer = (seat: Seat, o: Offer) => seat.role !== "unit" || o.by === seat.unitId;
+export const offersOf = (site: Site, seat: Seat) => site.offers.filter((o) => seesOffer(seat, o));
 export const unitOf = (site: Site, id: string | null | undefined) => site.units.find((u) => u.id === id) ?? null;
-/** May this seat change this person? A unit admin only the unit's own people. */
+/** A unit admin sees only their own unit (as their home); someone with only some chargers sees the units on those chargers. */
+export const seesUnit = (seat: Seat, u: Unit) => (seat.role === "unit" ? seat.unitId === u.id : !seat.chargers || u.chargers.some((id) => seat.chargers!.includes(id)));
+export const unitsOf = (site: Site, seat: Seat) => site.units.filter((u) => seesUnit(seat, u));
+
+/** May this seat change this person (null: add one)? A unit admin only the unit's own people. */
 export const mayEdit = (seat: Seat, p: Person | null) => can(seat, "people") && (seat.role !== "unit" || !p || p.unitId === seat.unitId);
+export const mayEditOffer = (seat: Seat, o: Offer | null) => can(seat, "offers") && (seat.role !== "unit" || !o || o.by === seat.unitId);
+/** Units are made and changed by the site's owner or manager only. */
+export const mayEditUnit = (seat: Seat) => can(seat, "people") && seat.role !== "unit";
+
+export type PageName = "home" | "charger" | "people" | "offers" | "units" | "bookings" | "money" | "ratings" | "team";
+/** Which pages a seat may open, also by typing the address. */
+export function mayOpen(seat: Seat, page: PageName): boolean {
+  switch (page) {
+    case "units":
+    case "ratings":
+      return seat.role !== "unit";
+    case "money":
+      return seat.role === "unit" || can(seat, "money");
+    case "team":
+      return can(seat, "team");
+    default:
+      return true;
+  }
+}

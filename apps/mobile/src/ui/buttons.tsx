@@ -22,6 +22,8 @@ export function Press({ onPress, label, disabled, selected, style, children, buz
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled, selected }}
+      // the browser does not pass "selected" on from accessibilityState for a button
+      aria-selected={selected}
       disabled={disabled}
       hitSlop={slop}
       onPressIn={() => {
