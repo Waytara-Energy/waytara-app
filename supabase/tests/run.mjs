@@ -45,6 +45,18 @@ const ALL_PUBLIC = 9; // m1-m5, a4, h1, h2, w2
 
 // ─────────────────────────────────────────────────────────────────────────────
 group("Setup");
+await check("the advisor's points stay fixed: views run as the caller, actions are wrappers, rules ask once, keys are indexed", async () => {
+  const q = async (sql) => (await db.query(sql)).rows.map((r) => Object.values(r)[0]);
+  eq(await q("select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' and not ('security_invoker=true' = any (coalesce(c.reloptions, '{}')))"), [], "views as owner:");
+  eq(await q("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))"), [], "checked functions in public:");
+  eq(await q("select tablename || '.' || policyname from pg_policies where schemaname = 'public' and (coalesce(qual, '') ~ '(?<!SELECT )auth\\.uid\\(\\)' or coalesce(with_check, '') ~ '(?<!SELECT )auth\\.uid\\(\\)')"), [], "rules asking per row:");
+  eq(await q("select c.conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace where c.contype = 'f' and n.nspname in ('public', 'private') and not exists (select 1 from pg_index i where i.indrelid = c.conrelid and (string_to_array(i.indkey::text, ' ')::int2[])[1:array_length(c.conkey, 1)] = c.conkey)"), [], "keys without index:");
+  eq(await q("select has_schema_privilege('anon', 'private', 'usage')"), [false], "visitors reach private:");
+});
+await check("running the advisor fix again changes nothing", async () => {
+  await run(db, join(root, "migrations", "20261219001100_advisor.sql"));
+  eq(Number((await db.query("select count(*) n from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('private', 'visitor') and p.proname = 'start_charge'")).rows[0].n), 1);
+});
 await check("every public table has row security on", async () => {
   const r = await db.query("select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity");
   eq(r.rows.map((x) => x.relname), []);
