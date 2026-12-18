@@ -4,10 +4,10 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 // the database itself (row rules and checked functions), so nothing here is secret. The sign-in stays in this browser.
 
 export const SERVER_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
-const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
+export const SERVER_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 let db: SupabaseClient | null = null;
 export function server(): SupabaseClient {
-  db ??= createClient(SERVER_URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "wt-server-auth", detectSessionInUrl: false } });
+  db ??= createClient(SERVER_URL, SERVER_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "wt-server-auth", detectSessionInUrl: false } });
   return db;
 }

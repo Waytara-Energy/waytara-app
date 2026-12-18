@@ -18,7 +18,7 @@ import type {
   WireView,
   WireWallet,
 } from "../live/map";
-import { server } from "./client";
+import { SERVER_KEY, SERVER_URL, server } from "./client";
 
 // The answers the app's live store expects from WayTara's website (/api/c/...), worked out from WayTara's own Supabase instead. The screens and
 // the live store stay as they are; only where the data comes from changes. Everything a driver may see or do is checked by the database.
@@ -54,6 +54,20 @@ const kmBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: numbe
   const x = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(x));
 };
+
+/** The payments function on WayTara's own Supabase (it holds the Cashfree keys): its answer as the app expects it. */
+async function payments(path: string, body?: Data): Promise<Res> {
+  const { data } = await server().auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return OUT();
+  const r = await fetch(`${SERVER_URL}/functions/v1/payments/${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: `Bearer ${token}`, apikey: SERVER_KEY, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const d = (await r.json().catch(() => ({}))) as Data;
+  return r.ok ? ok(d) : no(typeof d.error === "string" ? d.error : "Payments cannot be reached right now. Try again.", r.status);
+}
 
 /** Who is signed in, or null. */
 async function me() {
@@ -248,6 +262,15 @@ const sourceOf = (s: Row): Source =>
           ? "wallet"
           : "paid";
 
+/** What the driver paid for this charger and has not used yet (paid on Cashfree, the charge not started). */
+async function unusedPayment(id: string, price: number | null) {
+  const { data } = await server().rpc("my_unused_payment", { p_charger: id });
+  const p = (data as Row[] | null)?.[0];
+  if (!p) return null;
+  const amount = Number(p.amount);
+  return { id: String(p.id), amount, kwh: price ? Math.round((amount / price) * 1000) / 1000 : 0, method: String(p.method ?? "upi") };
+}
+
 async function view(id: string | null): Promise<Res> {
   const u = await me();
   if (!u) return OUT();
@@ -269,7 +292,7 @@ async function view(id: string | null): Promise<Res> {
   const freeLeft = num(q.free_kwh);
   const onList = !!entry && (q.rule === "free" || q.monthly_bill === true);
   const f = found(c, q, offers, null, taken, !!run, null);
-  const paid = testPaid.get(id) ?? null;
+  const paid = testPaid.get(id) ?? (await unusedPayment(id, num(q.price)));
   const v: WireView = {
     driver: { phone: profile.data?.phone ?? "" },
     charger: {
@@ -333,8 +356,8 @@ async function pay(body: Data): Promise<Res> {
   const amount = num(body.amount) ?? 0;
   const q = await quote(id);
   if (!q?.can_charge) return no(q?.why_not ?? "You cannot charge here.");
-  if (!q.test) return no(`Paying by UPI or card: ${LATER} Use the wallet for now.`);
   if (amount < 10) return no("Choose an amount of at least ₹10.");
+  if (!q.test) return payments("order", { purpose: "charge", amount, charger: id });
   const price = num(q.price) ?? 0;
   testPaid.set(id, { id: `test-${crypto.randomUUID()}`, amount, kwh: price ? Math.round((amount / price) * 1000) / 1000 : 0 });
   return ok({ order_id: "", payment_session_id: "", mode: "sandbox", test: true });
@@ -351,9 +374,13 @@ async function start(body: Data): Promise<Res> {
   else if (source === "access") Object.assign(args, { p_method: (await quote(id))?.monthly_bill ? "monthly_bill" : "free", p_kwh: kwh });
   else if (source === "free") Object.assign(args, { p_method: "free", p_kwh: kwh });
   else {
-    const paid = testPaid.get(id);
-    if (!paid || paid.id !== body.payment) return no(`Paying by UPI or card: ${LATER}`);
-    Object.assign(args, { p_method: "upi", p_amount: paid.amount });
+    const test = testPaid.get(id);
+    if (test && test.id === body.payment) Object.assign(args, { p_method: "upi", p_amount: test.amount });
+    else {
+      const paid = await unusedPayment(id, null);
+      if (!paid || paid.id !== body.payment) return no("The payment is not complete yet.");
+      Object.assign(args, { p_method: paid.method, p_payment: paid.id });
+    }
   }
   const { error } = await server().rpc("start_charge", args);
   if (error) return no(said(error, "The charger did not answer."));
@@ -733,8 +760,13 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
       case "push":
         return ok({});
       case "topup":
+        return await payments("order", { purpose: "topup", amount: num(b?.amount), back: b?.back });
+      case "pay/upi":
+        return await payments("upi", { payment_session_id: b?.payment_session_id, qr: b?.qr === true });
+      case "pay/status":
+        return await payments(`status?order=${encodeURIComponent(params.get("order") ?? "")}`);
       case "mandate":
-        return method === "DELETE" ? ok({}) : no(`Adding money and AutoPay: ${LATER}`);
+        return method === "DELETE" ? ok({}) : no(`AutoPay: ${LATER}`);
       default:
         return no(LATER, 404);
     }

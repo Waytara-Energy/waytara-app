@@ -16,6 +16,8 @@ Designed fresh; nothing is copied from Supabase Cloud. The plan is in `docs/CHAR
 | `migrations/…700_car_models.sql` | The cars drivers choose from (real data, made from the app's list) |
 | `migrations/…800_driver_reads.sql` | What the driver app reads besides tables: when a charger is taken, a site's ratings |
 | `migrations/…900_team_reads.sql` | What the management screens read: my seats, ratings with first names, the offer a charge used; restarting a charger; the driver map's chargers |
+| `migrations/…1000_payments.sql` | What paying with Cashfree needs: a charge's payment keeps its charger, the paid amount not used yet, refunds of unstarted charges after 2 hours, the refunds job (every minute) |
+| `functions/payments/` | The Edge Function that talks to Cashfree: makes orders, UPI app links and QR codes, checks a payment, takes Cashfree's signed messages, sends refunds |
 | `seed/sample.sql` | Sample customers, sites, people, lists, offers, 30 days of charges, bookings, ratings, a pretend hub |
 | `seed/remove-sample.sql` | Removes all sample data; `seed/check-sample.sql` proves nothing is left |
 | `tests/` | The local test database and the role-by-role checks |
@@ -56,4 +58,6 @@ The database runs on WayTara's own Supabase (Coolify service "Charge Supabase" o
 - Sign-up is off until the SMS hook is ready; sample people are made by `seed/sample.sql`.
 - A backup is made every night at 03:00 IST and kept for 14 days.
 - `tests/api-check.py` checks the API on the server as a stranger, a driver and the owner.
+- The payments function lives in the service's `volumes/functions/payments/` folder on the server. It reads `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET` and `CASHFREE_ENV` ("sandbox" or "production") from the service's settings in Coolify. After a change to its file, restart the functions container.
+- Cashfree's messages go to `https://supabase.waytaraenergy.com/functions/v1/payments/webhook` (set on each order, and in Cashfree's dashboard for live mode). The refunds job finds the function through two Vault entries, `payments_url` and `payments_key`.
 - Keys and passwords live only in Coolify, never in this repository.

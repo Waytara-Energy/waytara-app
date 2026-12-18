@@ -414,6 +414,53 @@ await check("a charge paid by UPI stops when the money is used and the rest goes
   eq(Number((await one("service", "select count(*) n from public.payments where id = $1", [p])).n), 1);
   await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
 });
+await check("a paid amount waits for its charger, only its payer sees it, and goes back if not used", async () => {
+  const [{ p }] = await keep("rahul", "select public.new_payment('charge', 150, $1) p", [sid("m1")]);
+  eq((await one("service", "select charger_id from public.payments where id = $1", [p])).charger_id, sid("m1"));
+  eq(await count("rahul", "select * from public.my_unused_payment($1)", [sid("m1")]), 0, "before it is paid:");
+  await db.query("select public.payment_ordered($1::uuid, $2, true)", [p, p]);
+  await db.query("select public.payment_paid($1, 'pay_t2', 'card', null, 'evt_t2', '{}')", [p]);
+  const u = await one("rahul", "select id, amount, method from public.my_unused_payment($1)", [sid("m1")]);
+  eq([u.id, Number(u.amount), u.method], [p, 150, "card"]);
+  eq(await count("fathima", "select * from public.my_unused_payment($1)", [sid("m1")]), 0, "someone else:");
+  eq(await count("rahul", "select * from public.my_unused_payment($1)", [sid("m2")]), 0, "another charger:");
+  // not started within 2 hours: all of it goes back, and the clock job hands it to the payments function
+  await db.query("update public.payments set paid_at = now() - interval '3 hours' where id = $1", [p]);
+  await db.query("select private.send_refunds()");
+  const r = await one("service", "select amount, reason, status from public.refunds where payment_id = $1", [p]);
+  eq([Number(r.amount), r.reason, r.status], [150, "Not started", "pending"]);
+  eq(await count("rahul", "select * from public.my_unused_payment($1)", [sid("m1")]), 0, "after the refund:");
+  const sent = await rows("service", "select * from public.refunds_to_send(100) where payment_id = $1", [p]);
+  eq(sent.length, 1);
+  eq(sent[0].order_id, p);
+  await db.query("select private.send_refunds()"); // a second run makes no second refund
+  eq(await count("service", "select * from public.refunds where payment_id = $1", [p]), 1);
+});
+await check("only the payments function marks payments and refunds", async () => {
+  const [{ p }] = await keep("rahul", "select public.new_payment('topup', 200) p");
+  for (const sql of [
+    "select public.payment_paid($1, 'x', 'upi', null, 'evt_x', '{}')",
+    "select public.payment_ordered($1, 'x', true)",
+    "select public.payment_failed($1, 'evt_y', '{}')",
+  ])
+    await refused("rahul", sql, [p], "permission denied");
+  await refused("rahul", "select * from public.refunds_to_send(5)", [], "permission denied");
+  await refused("rahul", "select public.refund_sent(gen_random_uuid(), 'x')", [], "permission denied");
+  await refused("rahul", "select private.send_refunds()", [], "permission denied");
+  await refused("anon", "select * from public.my_unused_payment($1)", [sid("m1")], "permission denied");
+});
+await check("a top-up adds to the wallet once, however often Cashfree says so", async () => {
+  const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
+  const [{ p }] = await keep("rahul", "select public.new_payment('topup', 200) p");
+  await db.query("select public.payment_ordered($1::uuid, $2, true)", [p, p]);
+  await db.query("select public.payment_paid($1, 'pay_t3', 'upi', 'UTR3', 'evt_t3', '{}')", [p]);
+  await db.query("select public.payment_paid($1, 'pay_t3', 'upi', 'UTR3', 'evt_t3', '{}')", [p]);
+  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 200);
+  const [{ q }] = await keep("rahul", "select public.new_payment('topup', 300) q");
+  await db.query("select public.payment_failed($1, 'evt_t4', '{}')", [q]);
+  eq((await one("rahul", "select status from public.payments where id = $1", [q])).status, "failed");
+  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 200, "a failed payment adds nothing:");
+});
 await check("a start the charger refuses ends the charge and gives the money back", async () => {
   const [{ id }] = await keep("fathima", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 50) id", [sid("m4")]).catch(() => [{ id: null }]);
   if (id) throw new Error("started on a faulted charger");
