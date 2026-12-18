@@ -486,6 +486,11 @@ export const onlyNames = (id: string, site: string | null, label: string | null)
 function whyOf(x: WireCharge, target: number | null): Why | undefined {
   if (target && (x.kwh ?? 0) >= target * 0.97) return "paid";
   if (x.stop_reason === "Remote") return "you";
+  if (x.stop_reason === "full") return "full";
+  if (x.stop_reason === "paid") return "paid";
+  if (x.stop_reason === "booking") return "booking";
+  if (x.stop_reason === "EVDisconnected") return "unplugged";
+  if (x.stop_reason === "nostart") return "nostart";
   if (x.stop_reason === "limit" || x.stop_reason === "EnergyLimitReached") return "limit";
   if (x.stop_reason === "PowerLoss" || x.stop_reason === "Reboot") return "power";
   if (x.stop_reason === "EmergencyStop" || x.stop_reason === "HardReset") return "fault";

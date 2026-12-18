@@ -373,7 +373,18 @@ async function stop(body: Data): Promise<Res> {
 // ---- what was charged and paid --------------------------------------------------------------------------------------------------------------------
 
 /** The database's stop reasons in the words the live map knows (it reads the charger's own OCPP words). */
-const STOPPED: Record<string, string> = { driver: "Remote", limit: "limit", power: "PowerLoss", fault: "EmergencyStop" };
+// our database's stop reasons, in the words the app's charge list reads (OCPP's where there is one)
+const STOPPED: Record<string, string> = {
+  driver: "Remote",
+  full: "full",
+  paid_used: "paid",
+  limit: "limit",
+  booking: "booking",
+  power: "PowerLoss",
+  fault: "EmergencyStop",
+  unplugged: "EVDisconnected",
+  no_start: "nostart",
+};
 
 async function history(): Promise<Res> {
   const u = await me();
