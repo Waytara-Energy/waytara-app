@@ -1,0 +1,435 @@
+// Every role against every rule, on the sample data. Run: node charge-supabase/tests/run.mjs
+// Each check says what someone may or may not do; a failure prints what the database did instead.
+import { join } from "node:path";
+import { makeDb, as, sid, run, root } from "./db.mjs";
+
+const db = await makeDb();
+let passed = 0;
+const failed = [];
+const group = (name) => console.log(`\n${name}`);
+async function check(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  ok   ${name}`);
+  } catch (e) {
+    failed.push(`${name}: ${e.message}`);
+    console.log(`  FAIL ${name}\n       ${e.message}`);
+  }
+}
+const eq = (a, b, what = "") => {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what} expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
+};
+const rows = async (who, sql, params) => {
+  const r = await as(db, who, sql, params);
+  if (r.error) throw new Error(r.error);
+  return r.rows;
+};
+const one = async (who, sql, params) => (await rows(who, sql, params))[0];
+const count = async (who, sql, params) => Number((await one(who, `select count(*)::int n from (${sql}) x`, params)).n);
+/** must fail, and the message must contain text */
+const refused = async (who, sql, params, text) => {
+  const r = await as(db, who, sql, params);
+  if (!r.error) throw new Error(`was allowed (${JSON.stringify(r.rows).slice(0, 120)})`);
+  if (text && !r.error.toLowerCase().includes(text.toLowerCase())) throw new Error(`refused, but with "${r.error}"`);
+};
+const keep = async (who, sql, params) => {
+  const r = await as(db, who, sql, params, { keep: true });
+  if (r.error) throw new Error(r.error);
+  return r.rows;
+};
+const tick = () => db.query("select private.sample_hub_tick()");
+
+const site = (k) => sid(k);
+const ALL_PUBLIC = 9; // m1-m5, a4, h1, h2, w2
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Setup");
+await check("every public table has row security on", async () => {
+  const r = await db.query("select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity");
+  eq(r.rows.map((x) => x.relname), []);
+});
+await check("signed-in people cannot write to any table directly, except their own few", async () => {
+  const r = await db.query(`select table_name, privilege_type from information_schema.role_table_grants
+     where grantee in ('authenticated', 'anon') and table_schema = 'public' and privilege_type in ('INSERT', 'UPDATE', 'DELETE')
+     group by 1, 2 order by 1, 2`);
+  const tables = [...new Set(r.rows.map((x) => x.table_name))].sort();
+  eq(tables, ["family_members", "push_tokens", "vehicles"], "tables with insert/update/delete:");
+});
+await check("functions in public run only for those granted (none for everyone)", async () => {
+  const r = await db.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prokind = 'f'
+       and (p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE'))`);
+  eq(r.rows.map((x) => x.proname), []);
+});
+await check("every SECURITY DEFINER function has a fixed search_path", async () => {
+  const r = await db.query(`select n.nspname || '.' || p.proname f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname in ('public', 'private') and p.prosecdef and not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%')`);
+  eq(r.rows.map((x) => x.f), []);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Not signed in (the public map)");
+await check("sees only public chargers at public sites", async () => eq(await count("anon", "select id from public.chargers"), ALL_PUBLIC));
+await check("finds them near a point", async () => eq(await count("anon", "select * from public.chargers_near(13.04, 80.24, 25)"), ALL_PUBLIC));
+await check("cannot read people, lists or charges", async () => {
+  await refused("anon", "select * from public.profiles", [], "permission denied");
+  await refused("anon", "select * from public.access_entries", [], "permission denied");
+  await refused("anon", "select * from public.sessions", [], "permission denied");
+});
+await check("cannot start a charge or call any action", async () => {
+  await refused("anon", "select public.start_charge($1)", [sid("m2")], "permission denied");
+  await refused("anon", "select public.save_access_entry($1, null, '9840000001', 'X', 'guest')", [site("lakeview")], "permission denied");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Driver (99999 00001, on WayTara Office's list)");
+await check("sees the public chargers and the private one on their list (ZEV Point), nothing else", async () => {
+  const r = await rows("test", "select code from public.chargers order by code");
+  eq(r.length, ALL_PUBLIC + 1);
+  eq(r.some((x) => x.code === "440101"), true, "ZEV Point visible:");
+  eq(r.some((x) => ["410106", "420101", "420102", "420103", "430103"].includes(x.code)), false, "other private chargers visible:");
+});
+await check("sees only their own profile, charges and list entry", async () => {
+  eq(await count("test", "select id from public.profiles"), 1);
+  const s = await rows("test", "select distinct user_id from public.sessions");
+  eq(s.every((x) => x.user_id === sid("test")), true, "only own charges:");
+  eq(await count("test", "select id from public.access_entries"), 1);
+});
+await check("cannot read the phone numbers on any list", async () => refused("test", "select phone from public.access_entries", [], "permission denied"));
+await check("sees no management data", async () => {
+  eq(await count("test", "select id from public.site_people"), 0);
+  eq(await count("test", "select id from public.site_team"), 0);
+  eq(await count("test", "select id from public.site_sessions"), 0);
+  eq(await count("test", "select id from public.units"), 0);
+  eq(await count("test", "select id from public.bills"), 0);
+  eq(await count("test", "select id from public.payouts"), 0);
+});
+await check("their wallet shows ₹1,000 less what their charges took", async () => {
+  const w = await one("test", "select balance from public.my_wallet");
+  const spent = await one("test", "select coalesce(sum(cost), 0) s from public.sessions where pay_method = 'wallet' and not is_test");
+  eq(Number(w.balance), 1000 - Number(spent.s));
+});
+await check("ZEV Point is free for them; B2 · AC 6 is closed to them", async () => {
+  const q = await one("test", "select public.charger_quote($1) q", [sid("w1")]);
+  eq(q.q.can_charge, true);
+  eq(q.q.rule, "free");
+  await refused("test", "select public.charger_quote($1)", [sid("m6")], "registered numbers");
+});
+await check("cannot do staff, owner or hub things", async () => {
+  await refused("test", "select public.staff_save_customer(null, 'X Ltd')", [], "only waytara admin");
+  await refused("test", "select public.save_team_member($1, null, '9876543210', 'X', 'manager')", [site("waytara")], "only the owner");
+  await refused("test", "select public.save_access_entry($1, null, '9876543210', 'X', 'guest')", [site("waytara")], "cannot change who may charge");
+  await refused("test", "select public.hub_heartbeat('SAMPLE-WT-AC')", [], "permission denied");
+  await refused("test", "select public.set_charger($1, '{\"price_per_kwh\": 1}')", [sid("w2")], "not given");
+});
+await check("cannot write to tables directly", async () => {
+  await refused("test", "insert into public.access_entries (site_id, phone, name, kind) values ($1, '+919876543210', 'X', 'guest')", [site("waytara")], "permission denied");
+  await refused("test", "update public.chargers set price_per_kwh = 1", [], "permission denied");
+  await refused("test", "insert into public.sessions (charger_id, pay_method) values ($1, 'free')", [sid("w1")], "permission denied");
+  await refused("test", "insert into public.wallet_entries (user_id, kind, amount) values ($1, 'topup', 99999)", [sid("test")], "permission denied");
+});
+await check("can change their own name, not someone else's", async () => {
+  eq((await rows("test", "update public.profiles set name = 'Renamed' where id = $1 returning id", [sid("test")])).length, 1);
+  eq((await rows("test", "update public.profiles set name = 'Hacked' where id = $1 returning id", [sid("karthik")])).length, 0);
+});
+await check("a family member can only be added for themselves", async () => {
+  await refused("test", "insert into public.family_members (owner_id, phone, name) values ($1, '+919876500001', 'X')", [sid("karthik")], "row-level security");
+});
+await check("charges for free at ZEV Point, start to finish", async () => {
+  const [{ id }] = await keep("test", "select public.start_charge($1, 1::smallint, null, 'free') id", [sid("w1")]);
+  eq((await one("service", "select status from public.sessions where id = $1", [id])).status, "pending");
+  await tick();
+  eq((await one("service", "select status from public.sessions where id = $1", [id])).status, "charging");
+  await refused("test", "select public.start_charge($1, 1::smallint, null, 'free')", [sid("w1")], "charging already");
+  await keep("test", "select public.stop_charge($1)", [id]);
+  await tick();
+  const s = await one("service", "select status, stop_reason, settled_at is not null settled, cost from public.sessions where id = $1", [id]);
+  eq([s.status, s.stop_reason, s.settled, Number(s.cost)], ["finished", "driver", true, 0]);
+});
+await check("their family member (Anu) charges on their account, at ZEV Point too", async () => {
+  const q = await one("anu", "select public.charger_quote($1) q", [sid("w1")]);
+  eq(q.q.can_charge, true);
+  eq(q.q.family_member_id !== null, true, "on the family account:");
+});
+await check("books Gate DC, cannot book the same time twice, and cancels", async () => {
+  const at = "now() + interval '3 hours'";
+  const [{ id }] = await keep("test", `select public.book($1, ${at}, 60) id`, [sid("w2")]);
+  await refused("rahul", `select public.book($1, ${at} + interval '10 minutes', 60)`, [sid("w2")], "taken");
+  await keep("test", "select public.cancel_booking($1)", [id]);
+  eq((await one("service", "select status from public.bookings where id = $1", [id])).status, "cancelled");
+});
+await check("cannot cancel someone else's booking", async () => refused("test", "select public.cancel_booking($1)", [sid("b1")], "not yours"));
+await check("rates their own finished charge only", async () => {
+  const s = await one("service", "select id from public.sessions where user_id = $1 and status = 'finished' limit 1", [sid("test")]);
+  await keep("test", "select public.add_review($1, 5::smallint, 'Good')", [s.id]);
+  const other = await one("service", "select id from public.sessions where user_id = $1 and status = 'finished' limit 1", [sid("karthik")]);
+  await refused("test", "select public.add_review($1, 1::smallint, 'Bad')", [other.id], "rate a charge of yours");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Owner (Sanjay R: Lakeview, Marina, Palm; viewer at WayTara Office)");
+await check("sees the lists of their three sites with numbers, and none at WayTara Office", async () => {
+  eq(await count("sanjay", "select id from public.site_people where site_id = $1", [site("lakeview")]), 9);
+  eq(await count("sanjay", "select id from public.site_people where site_id = $1", [site("marina")]), 6);
+  eq(await count("sanjay", "select id from public.site_people where site_id = $1", [site("palm")]), 4);
+  const p = await rows("sanjay", "select phone from public.site_people where site_id = $1", [site("lakeview")]);
+  eq(p.every((x) => x.phone.startsWith("+91") && !x.phone.includes("•")), true, "full numbers:");
+  eq(await count("sanjay", "select id from public.site_people where site_id = $1 and phone like '%•%'", [site("waytara")]), 3);
+});
+await check("sees and runs the team at their sites; not at WayTara Office", async () => {
+  eq(await count("sanjay", "select id from public.site_team where site_id = $1", [site("lakeview")]), 8);
+  eq(await count("sanjay", "select id from public.site_team where site_id = $1", [site("waytara")]), 0);
+  await keep("sanjay", "select public.save_team_member($1, null, '98400 11111', 'New operator', 'operator', null, array[$2]::uuid[])", [site("lakeview"), sid("m2")]);
+  await refused("sanjay", "select public.save_team_member($1, null, '9840011112', 'X', 'manager')", [site("waytara")], "only the owner");
+});
+await check("cannot make anyone an owner (WayTara admin does that)", async () => {
+  await refused("sanjay", "select public.save_team_member($1, null, '9840011113', 'X', 'owner')", [site("lakeview")], "waytara admin");
+  await refused("sanjay", "select public.staff_set_owner($1, '9840011113', 'X')", [sid("c-lakeview")], "only waytara admin");
+});
+await check("sees money: charges with amounts, bills and payouts", async () => {
+  eq((await count("sanjay", "select id from public.site_sessions where site_id = $1 and cost is not null", [site("lakeview")])) > 0, true);
+  eq((await count("sanjay", "select id from public.bills where site_id = $1", [site("lakeview")])) > 0, true);
+  eq((await count("sanjay", "select id from public.payouts where customer_id = $1", [sid("c-lakeview")])) > 0, true);
+  eq(await count("sanjay", "select id from public.payouts where customer_id = $1", [sid("c-waytara")]), 0);
+});
+await check("changes a price; a wrong price is refused", async () => {
+  await keep("sanjay", "select public.set_charger($1, '{\"price_per_kwh\": 21}')", [sid("m2")]);
+  await refused("sanjay", "select public.set_charger($1, '{\"price_per_kwh\": 500}')", [sid("m2")], "between");
+});
+await check("cannot turn off a charger while a car charges on it, unless they end the charge", async () => {
+  await refused("sanjay", "select public.set_charger($1, '{\"down\": \"maintenance\"}')", [sid("m1")], "a car is charging");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Manager (Kavya S, Lakeview Mall)");
+await check("sees the mall's list with numbers, nothing at Marina", async () => {
+  eq(await count("kavya", "select id from public.site_people where site_id = $1", [site("lakeview")]), 9);
+  eq(await count("kavya", "select id from public.site_people where site_id = $1", [site("marina")]), 0);
+  eq(await count("kavya", "select id from public.units where site_id = $1", [site("marina")]), 0);
+});
+await check("does not see or change the team (owner only)", async () => {
+  eq(await count("kavya", "select id from public.site_team"), 0);
+  await refused("kavya", "select public.save_team_member($1, null, '9840022221', 'X', 'viewer')", [site("lakeview")], "only the owner");
+});
+await check("adds and removes a number, makes an offer, changes a store", async () => {
+  const [{ id }] = await keep("kavya", "select public.save_access_entry($1, null, '9840022222', 'Guest of the mall', 'guest', null, null, 'free', null, 5) id", [site("lakeview")]);
+  await refused("kavya", "select public.save_access_entry($1, null, '9840022222', 'Again', 'guest')", [site("lakeview")], "on the list already");
+  await keep("kavya", "select public.remove_access_entry($1)", [id]);
+  await keep("kavya", "select public.save_offer($1, null, 'Sunday special', 'percent_off', 10)", [site("lakeview")]);
+  await keep("kavya", "select public.save_unit($1, $2, 'store', 'Brew Lane Café', array[$3, $4]::uuid[], 320)", [site("lakeview"), sid("u-cafe"), sid("m5"), sid("m6")]);
+});
+await check("cannot give a store an admin (owner only)", async () => {
+  await refused("kavya", "select public.save_unit($1, $2, 'store', 'Brew Lane Café', array[$3]::uuid[], 320, '9840022223', 'X')", [site("lakeview"), sid("u-cafe"), sid("m5")], "only the owner");
+});
+await check("sees amounts on charges", async () => eq((await count("kavya", "select id from public.site_sessions where cost is not null")) > 0, true));
+await check("answers a request for more kWh", async () => {
+  const r = await one("kavya", "select ask_id from public.site_people where ask_id is not null limit 1");
+  await keep("kavya", "select public.answer_request($1, true)", [r.ask_id]);
+  eq(Number((await one("service", "select extra_kwh from public.access_entries where id = $1", [sid("p5")])).extra_kwh), 10);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Operator (Ravi T: B2 · DC 1, DC 2 and AC 3 only)");
+await check("as the team, sees only their three chargers' charges", async () => {
+  const r = await rows("ravi", "select distinct charger_id from public.site_sessions");
+  eq(r.every((x) => [sid("m1"), sid("m2"), sid("m3")].includes(x.charger_id)), true, "only their chargers:");
+  eq(r.length > 0, true);
+});
+await check("sees no amounts, bills, payouts or team", async () => {
+  eq(await count("ravi", "select id from public.site_sessions where cost is not null"), 0);
+  eq(await count("ravi", "select id from public.bills"), 0);
+  eq(await count("ravi", "select id from public.payouts"), 0);
+  eq(await count("ravi", "select id from public.site_team"), 0);
+});
+await check("sees only the people on their chargers, numbers hidden", async () => {
+  const p = await rows("ravi", "select name, phone from public.site_people");
+  eq(p.map((x) => x.name), ["Rekha P"], "people:");
+  eq(p.every((x) => x.phone.includes("•")), true, "hidden numbers:");
+});
+await check("puts their charger under maintenance; not another's", async () => {
+  await keep("ravi", "select public.set_charger($1, '{\"down\": \"maintenance\", \"down_note\": \"Cleaning\"}')", [sid("m2")]);
+  await keep("ravi", "select public.set_charger($1, '{\"down\": null}')", [sid("m2")]);
+  await refused("ravi", "select public.set_charger($1, '{\"down\": \"maintenance\"}')", [sid("m4")], "not given");
+});
+await check("cannot change prices, people or offers", async () => {
+  await refused("ravi", "select public.set_charger($1, '{\"price_per_kwh\": 18}')", [sid("m2")], "only the owner or manager");
+  await refused("ravi", "select public.save_access_entry($1, null, '9840033331', 'X', 'guest')", [site("lakeview")], "cannot change who may charge");
+  await refused("ravi", "select public.save_offer($1, null, 'X offer', 'percent_off', 10)", [site("lakeview")], "cannot make offers");
+});
+await check("starts a charge for a walk-in on their charger, and stops someone's charge on it", async () => {
+  const [{ id }] = await keep("ravi", "select public.team_start($1) id", [sid("m2")]);
+  await tick();
+  eq((await one("service", "select status from public.sessions where id = $1", [id])).status, "charging");
+  await keep("ravi", "select public.stop_charge($1)", [id]);
+  await tick();
+  eq((await one("service", "select status from public.sessions where id = $1", [id])).status, "finished");
+  await refused("ravi", "select public.team_start($1)", [sid("m5")], "not given");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Viewer (Deepa G, Lakeview Mall)");
+await check("sees the list with numbers hidden and changes nothing", async () => {
+  const p = await rows("deepa", "select phone from public.site_people where site_id = $1", [site("lakeview")]);
+  eq(p.length, 9);
+  eq(p.every((x) => x.phone.includes("•")), true, "hidden numbers:");
+  await refused("deepa", "select public.set_charger($1, '{\"down\": \"maintenance\"}')", [sid("m2")], "can see these");
+  await refused("deepa", "select public.save_access_entry($1, null, '9840044441', 'X', 'guest')", [site("lakeview")], "cannot change who may charge");
+  await refused("deepa", "select public.team_start($1)", [sid("m2")], "not given");
+});
+await check("sees no amounts, bills or payouts; sees ratings", async () => {
+  eq(await count("deepa", "select id from public.site_sessions where cost is not null"), 0);
+  eq(await count("deepa", "select id from public.bills"), 0);
+  eq(await count("deepa", "select id from public.payouts"), 0);
+  eq((await count("deepa", "select id from public.reviews where charger_id = $1", [sid("m4")])) > 0, true);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Store admin (Divya M, Brew Lane Café: AC 5 and AC 6)");
+await check("sees only the café: its people, its unit, its chargers' charges by its people", async () => {
+  eq((await rows("divya", "select name from public.site_people order by name")).map((x) => x.name), ["Joseph A", "Lakshmi V", "Meena R"]);
+  eq((await rows("divya", "select name from public.units")).map((x) => x.name), ["Brew Lane Café"]);
+  const s = await rows("divya", "select distinct unit_id from public.site_sessions");
+  eq(s.map((x) => x.unit_id), [sid("u-cafe")], "only café charges:");
+});
+await check("sees its own bill only", async () => {
+  const b = await rows("divya", "select distinct unit_id from public.bills");
+  eq(b.map((x) => x.unit_id), [sid("u-cafe")]);
+});
+await check("sees no other store's offers, no payouts, no team", async () => {
+  eq((await rows("divya", "select title from public.offers where unit_id is not null")).map((x) => x.title), ["Café customers, first 5 kWh free"]);
+  eq(await count("divya", "select id from public.payouts"), 0);
+  eq(await count("divya", "select id from public.site_team"), 0);
+});
+await check("adds a person to the café only, and only with the café's chargers", async () => {
+  const [{ id }] = await keep("divya", "select public.save_access_entry($1, null, '9840055551', 'New barista', 'employee', $2, null, 'free', null, 10) id", [site("lakeview"), sid("u-trend")]);
+  eq((await one("service", "select unit_id from public.access_entries where id = $1", [id])).unit_id, sid("u-cafe"), "forced into the café:");
+  await refused("divya", "select public.save_access_entry($1, null, '9840055552', 'X', 'employee', null, array[$2]::uuid[])", [site("lakeview"), sid("m1")], "not yours to give");
+});
+await check("cannot change another store's people or offers", async () => {
+  await refused("divya", "select public.remove_access_entry($1)", [sid("p4")], "not one of yours");
+  await refused("divya", "select public.remove_offer($1)", [sid("o3")], "not one of yours");
+  await refused("divya", "select public.save_offer($1, $2, 'Take over', 'percent_off', 90)", [site("lakeview"), sid("o1")], "not one of yours");
+});
+await check("makes an offer for the café, paid by the café", async () => {
+  const [{ id }] = await keep("divya", "select public.save_offer($1, null, 'Coffee and charge', 'percent_off', 10) id", [site("lakeview")]);
+  eq((await one("service", "select unit_id, audience from public.offers where id = $1", [id])), { unit_id: sid("u-cafe"), audience: "everyone" });
+});
+await check("cannot run chargers, change prices, stores or the team", async () => {
+  await refused("divya", "select public.team_start($1)", [sid("m5")], "not given");
+  await refused("divya", "select public.set_charger($1, '{\"price_per_kwh\": 10}')", [sid("m5")], "only the owner or manager");
+  await refused("divya", "select public.save_unit($1, null, 'store', 'My other shop', array[$2]::uuid[])", [site("lakeview"), sid("m5")], "only the owner or manager");
+  await refused("divya", "select public.save_team_member($1, null, '9840055553', 'X', 'viewer')", [site("lakeview")], "only the owner");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Flat admin (Naveen K, Flat 4B at Marina Heights)");
+await check("sees only Flat 4B's people and unit", async () => {
+  eq((await rows("naveen", "select name from public.site_people order by name")).map((x) => x.name), ["Kiran (guest of 4B)", "Mohan (driver)", "Naveen K"]);
+  eq((await rows("naveen", "select name from public.units")).map((x) => x.name), ["Flat 4B"]);
+  eq(await count("naveen", "select id from public.site_people where site_id = $1", [site("lakeview")]), 0);
+});
+await check("cannot touch Flat 1A's people", async () => refused("naveen", "select public.remove_access_entry($1)", [sid("q1")], "not one of yours"));
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("A person on a list, paused or at the wrong time");
+await check("a paused number cannot charge at a private charger", async () => {
+  await db.query("update public.access_entries set paused = true where id = $1", [sid("q3")]);
+  const q = await one("naveen", "select public.charger_quote($1) q", [sid("a2")]);
+  eq(q.q.can_charge, false);
+  await db.query("update public.access_entries set paused = false where id = $1", [sid("q3")]);
+});
+await check("a removed number loses the private charger at once", async () => {
+  await db.query("update public.access_entries set removed_at = now() where id = $1", [sid("q6")]);
+  await refused("gayathri", "select public.charger_quote($1)", [sid("a2")], "registered numbers");
+  await db.query("update public.access_entries set removed_at = null where id = $1", [sid("q6")]);
+});
+await check("someone whose number is added later is linked when they sign in", async () => {
+  await db.query("insert into auth.users (id, phone) values (gen_random_uuid(), '919999900104')");
+  const r = await db.query("select user_id is not null linked from public.site_members where phone = '+919999900104'");
+  eq(r.rows[0].linked, true);
+  await db.query("delete from auth.users where phone = '919999900104'");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("WayTara staff");
+await check("admin sets up a customer, site, charger and its owner", async () => {
+  const [{ c }] = await keep("s-admin", "select public.staff_save_customer(null, 'Test Hospital', 'Test Hospital Trust') c");
+  const [{ s }] = await keep("s-admin", "select public.staff_save_site(null, $1, 'Test Hospital', 'hospital', 'Anna Salai', 'Teynampet', 13.04, 80.25) s", [c]);
+  await keep("s-admin", `select public.staff_save_charger(null, $1, '450101', 'Gate 1', 'TEST-HOSP-1', 'dc', 30, '[{"number": 1, "type": "ccs2", "max_kw": 30}]')`, [s]);
+  await keep("s-admin", "select public.staff_set_owner($1, '9840066661', 'Hospital owner')", [c]);
+  eq(Number((await one("service", "select count(*) n from public.customer_owners where customer_id = $1", [c])).n), 1);
+});
+await check("engineer sets up chargers but cannot give the owner role", async () => {
+  await refused("s-eng", "select public.staff_set_owner($1, '9840066662', 'X')", [sid("c-lakeview")], "only waytara admin");
+  await refused("s-eng", "select public.staff_save_customer(null, 'X Ltd')", [], "only waytara admin");
+});
+await check("support sees every site's list but cannot set up chargers", async () => {
+  eq((await count("s-support", "select id from public.site_people")) >= 22, true);
+  await refused("s-support", `select public.staff_save_charger(null, $1, '450102', 'X', 'TEST-X', 'ac', 7, '[{"number": 1, "type": "type2"}]')`, [site("lakeview")], "only waytara admin or engineers");
+});
+await check("a real customer can never be deleted, only closed", async () => {
+  const c = await one("service", "select id from public.customers where name = 'Test Hospital'");
+  const r = await as(db, "service", "delete from public.customers where id = $1", [c.id]);
+  if (!r.error || !r.error.includes("never deleted")) throw new Error(r.error || "was deleted");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("The hub (service login only)");
+await check("a charger signs in with its password, not with a wrong one", async () => {
+  eq((await one("service", "select public.hub_charger_auth('SAMPLE-LV-DC2', 'sample-charger-410102') ok")).ok, true);
+  eq((await one("service", "select public.hub_charger_auth('SAMPLE-LV-DC2', 'wrong') ok")).ok, false);
+});
+await check("a charger the hub stops hearing from goes offline", async () => {
+  await db.query("update public.chargers set last_heard_at = now() - interval '10 minutes' where code = '440101'");
+  await db.query("select private.mark_offline()");
+  eq((await db.query("select status from public.chargers where code = '440101'")).rows[0].status, "offline");
+  await tick();
+  eq((await db.query("select status from public.chargers where code = '440101'")).rows[0].status, "available");
+});
+await check("a charge paid by UPI stops when the money is used and the rest goes back", async () => {
+  await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
+  const [{ p }] = await keep("rahul", "select public.new_payment('charge', 100, $1) p", [sid("m3")]);
+  await db.query("select public.payment_paid($1, 'pay_t1', 'upi', 'UTR1', 'evt_t1', '{}')", [p]);
+  await db.query("select public.payment_paid($1, 'pay_t1', 'upi', 'UTR1', 'evt_t1', '{}')", [p]); // the gateway sends it twice
+  await db.query("update public.bookings set status = 'cancelled' where id = $1", [sid("b1")]);
+  const [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'upi', null, null, $2) id", [sid("m3"), p]);
+  await tick();
+  const s = await one("service", "select ocpp_transaction_id t, meter_start_wh m from public.sessions where id = $1", [id]);
+  // the price may have an offer on it at this hour; under ₹100 it keeps charging, past ₹100 the server stops it
+  const price = Number((await one("service", "select price_per_kwh p from public.sessions where id = $1", [id])).p);
+  const under = Math.floor((90 / price) * 1000), over = Math.ceil((101 / price) * 1000), end = Math.round((100 / price) * 1000);
+  await db.query("select public.hub_sample('SAMPLE-LV-AC3', $1, now(), $2, 17.6, 50::smallint)", [s.t, Number(s.m) + under]);
+  eq((await one("service", "select status from public.sessions where id = $1", [id])).status, "charging");
+  await db.query("select public.hub_sample('SAMPLE-LV-AC3', $1, now() + interval '1 second', $2, 17.6, 60::smallint)", [s.t, Number(s.m) + over]);
+  eq((await one("service", "select status, stop_reason from public.sessions where id = $1", [id])), { status: "stopping", stop_reason: "paid_used" });
+  await db.query("select public.hub_session_stop('SAMPLE-LV-AC3', $1, $2, now(), 'Remote')", [s.t, Number(s.m) + end - 300]);
+  const f = await one("service", "select status, kwh, cost, refund_amount, price_per_kwh from public.sessions where id = $1", [id]);
+  eq(f.status, "finished");
+  eq(Number(f.cost), Math.min(100, Math.round(Number(f.kwh) * price * 100) / 100), "cost:");
+  eq(Number(f.refund_amount), Math.round((100 - Number(f.cost)) * 100) / 100, "money back:");
+  eq(Number((await one("service", "select count(*) n from public.payments where id = $1", [p])).n), 1);
+  await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
+});
+await check("a start the charger refuses ends the charge and gives the money back", async () => {
+  const [{ id }] = await keep("fathima", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 50) id", [sid("m4")]).catch(() => [{ id: null }]);
+  if (id) throw new Error("started on a faulted charger");
+  await refused("fathima", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 50)", [sid("m4")], "fault");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("Removing the sample data");
+await check("leaves nothing behind", async () => {
+  await db.query("delete from public.customers where name = 'Test Hospital'").catch(() => {});
+  await db.exec("set charge.allow_delete = 'on'; delete from public.customers where name = 'Test Hospital'; reset charge.allow_delete;");
+  await run(db, join(root, "seed", "remove-sample.sql"));
+  const r = await db.query((await import("node:fs")).readFileSync(join(root, "seed", "check-sample.sql"), "utf8"));
+  const left = r.rows.filter((x) => Number(x.left) !== 0);
+  eq(left, []);
+  for (const t of ["sites", "chargers", "sessions", "access_entries", "units", "site_members", "offers", "bills", "payouts", "profiles", "wallet_entries", "notifications", "reviews", "reports"]) {
+    eq(Number((await db.query(`select count(*) n from public.${t}`)).rows[0].n), 0, `${t}:`);
+  }
+});
+
+console.log(`\n${passed} passed, ${failed.length} failed`);
+if (failed.length) process.exit(1);

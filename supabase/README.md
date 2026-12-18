@@ -1,0 +1,45 @@
+# WayTara Charge database
+
+The database for the charge app (driver side and charger management), for the self-hosted Supabase on our server.
+Designed fresh; nothing is copied from Supabase Cloud. The plan is in `docs/CHARGE_SELF_HOST_PLAN.md`.
+
+## Files
+
+| File | What it holds |
+| --- | --- |
+| `migrations/…100_base.sql` | Schemas (`public` for the API, `private` for helpers), extensions, every fixed list (enums) |
+| `migrations/…200_tables.sql` | All tables, checks, indexes |
+| `migrations/…300_access_rules.sql` | Who may see what: helper checks, row security on every table, grants, linking numbers to accounts, audit log |
+| `migrations/…400_actions.sql` | What people do: staff setup, the owner's team, stores and flats, lists, offers, chargers, reviews, reports; the management views |
+| `migrations/…500_charging.sql` | Prices, start and stop, the hub's functions, settling a charge, wallet, payments, refunds, bookings, bills, payouts, clock jobs |
+| `migrations/…600_jobs.sql` | pg_cron schedule, Realtime tables, Storage buckets and their rules |
+| `migrations/…700_car_models.sql` | The cars drivers choose from (real data, made from the app's list) |
+| `seed/sample.sql` | Sample customers, sites, people, lists, offers, 30 days of charges, bookings, ratings, a pretend hub |
+| `seed/remove-sample.sql` | Removes all sample data; `seed/check-sample.sql` proves nothing is left |
+| `tests/` | The local test database and the role-by-role checks |
+
+## Who gives which role
+
+- WayTara admin (`staff`) sets the **owner** of a customer (`customer_owners`), and only that.
+- The owner gives every other role at their sites (`site_members`): manager, operator, viewer, and each store, flat or room its admin.
+- Drivers, family and guests have no role: they charge where the map or a site's list lets them.
+
+Reads go through row security; every change that matters goes through a function that checks the person first.
+The management screens read the views `site_people`, `site_team`, `site_sessions`, `site_bookings`, which hide phone numbers and money from roles that may not see them.
+
+## Testing on a PC (no Docker)
+
+```
+npm i -D @electric-sql/pglite
+node charge-supabase/tests/run.mjs
+```
+
+It loads every migration and the sample data into Postgres running in Node (PGlite), then runs each role against the rules
+(what they may read, change and call, including direct calls they should not be able to make), a paid charge from start to
+refund, and the sample removal. The Supabase parts the migrations need are imitated in `tests/supabase-stub.sql`.
+
+## Sample sign-ins
+
+Test numbers with the fixed code set in Supabase (see the top of `seed/sample.sql`): 99999 00001 is the test driver,
+99999 00010 the owner Sanjay R, 99999 00011 to 00013 the mall's manager, operator and viewer, 99999 00030 the café's admin,
+99999 00103 Flat 4B's admin, 99999 00090 to 00092 WayTara staff.
