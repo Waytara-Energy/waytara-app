@@ -416,6 +416,8 @@ export interface FoundCharger {
   info?: ChargerInfo | null;
   /** only for registered numbers: listed because this driver (or their family owner) is one */
   private?: boolean;
+  /** its owner lets drivers book a time (added by /api/c/find) */
+  bookable?: boolean;
   /** what the driver's registration at this charger gives them */
   registered?: Registered | null;
 }

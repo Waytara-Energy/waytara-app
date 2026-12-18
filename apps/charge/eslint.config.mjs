@@ -13,7 +13,8 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  globalIgnores([".next/**", ".next-e2e/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"]),
+  // public/_expo: the app as a website, made by scripts/build-app.mjs; public/maplibre: copied by scripts/copy-map-worker.mjs
+  globalIgnores(["public/_expo/**", "public/maplibre/**", ".next/**", ".next-e2e/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"]),
 ]);
 
 export default eslintConfig;

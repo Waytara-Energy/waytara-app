@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/copy-map-worker.mjs && next dev --port 3002",
-    "build": "node scripts/copy-map-worker.mjs && next build",
+    "build:app": "node scripts/build-app.mjs",
+    "build": "node scripts/copy-map-worker.mjs && node scripts/build-app.mjs && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

@@ -1,0 +1,81 @@
+{
+  "expo": {
+    "name": "WayTara Charge",
+    "slug": "waytara-charge",
+    "version": "0.1.0",
+    "scheme": "waytaracharge",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "ios": {
+      "bundleIdentifier": "com.waytaraenergy.charge",
+      "supportsTablet": false,
+      "associatedDomains": ["applinks:charge.waytaraenergy.com"]
+    },
+    "android": {
+      "package": "com.waytaraenergy.charge",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "charge.waytaraenergy.com", "pathPrefix": "/c/" },
+            { "scheme": "https", "host": "charge.waytaraenergy.com", "pathPrefix": "/s/" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-front.png",
+        "backgroundColor": "#0A0F0C"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Face ID makes sure it is you when a tap on the charger starts a charge."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Your location shows the chargers near you and how far they are. It is used while the app is open and is not kept.",
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "The camera reads the code on a charger, so you can charge there at once. No pictures are taken.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a picture with the code of a charger in it.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#000000"
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
+  }
+}

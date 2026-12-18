@@ -1,0 +1,14 @@
+diff --git a/build/DomWebView.js b/build/DomWebView.js
+index 9c61f8347f7bd96b51b5277df3e8bf3073aebc3f..f1982a76d978fa6d77c807a1234616e536911c59 100644
+--- a/build/DomWebView.js
++++ b/build/DomWebView.js
+@@ -9,7 +9,8 @@ const WebView = /*#__PURE__*/ React.forwardRef(({ containerStyle, style, injecte
+     const viewRef = React.useRef(null);
+     React.useImperativeHandle(ref, ()=>({
+             scrollTo: (params)=>viewRef.current?.scrollTo(params),
+-            injectJavaScript: (script)=>viewRef.current?.injectJavaScript(script),
++            // The first props are sent before iOS has registered the view, which rejects; they are sent again once the page has loaded.
++            injectJavaScript: (script)=>Promise.resolve(viewRef.current?.injectJavaScript(script)).catch(()=>{}),
+             reload: ()=>viewRef.current?.reload()
+         }), []);
+     const webViewStyles = [

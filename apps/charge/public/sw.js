@@ -2,7 +2,7 @@
 // kept after the first visit; pages and API calls always go to the network first), and it shows the notifications the server pushes
 // (a charge started, every 20 %, how it ended, the wallet running low), opening the right screen when one is tapped. Notices of one charge
 // share a tag, so each replaces the one before; while it runs they have a "Stop charging" button that stops it without opening the app.
-const CACHE = "wt-charge-v2";
+const CACHE = "wt-charge-v3";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {
@@ -24,7 +24,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   // the app's built files never change under the same name: cache first
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/images/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/_expo/static/") || url.pathname.startsWith("/assets/") || url.pathname.startsWith("/images/")) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>

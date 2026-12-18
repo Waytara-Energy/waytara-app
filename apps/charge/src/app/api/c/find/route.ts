@@ -58,5 +58,12 @@ export async function GET(req: NextRequest) {
     const power = new Map((data ?? []).map((s) => [s.id as string, (s.power_package as string | null) ?? null]));
     for (const c of list) if (c.power === undefined) c.power = power.get(c.site_id) ?? null;
   }
+  // which ones can be booked
+  const open = list.filter((c) => c.bookable === undefined);
+  if (open.length) {
+    const { data } = await createServiceRoleClient().from("charge_chargers").select("equipment_id").eq("bookable", true).in("equipment_id", open.map((c) => c.id));
+    const yes = new Set((data ?? []).map((c) => c.equipment_id));
+    for (const c of open) c.bookable = yes.has(c.id);
+  }
   return NextResponse.json({ chargers: list }, { headers: { "Cache-Control": "no-store" } });
 }

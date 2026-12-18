@@ -9,7 +9,14 @@ const PHONE_SIGN_IN = {
 };
 // the map (phases 2-3): OpenFreeMap's tiles and fonts; the library's worker is served from this site
 const MAP = { connect: ["https://tiles.openfreemap.org"], worker: ["blob:"] };
+// a picture with a QR code that the driver chose is read in the page itself
+const PICTURE = { connect: ["blob:"] };
 const PAYMENTS = { script: ["https://sdk.cashfree.com"], connect: ["https://*.cashfree.com"], frame: ["https://*.cashfree.com"], form: ["https://*.cashfree.com"] };
+
+// The new site is the Charge app itself (apps/mobile), built by scripts/build-app.mjs into public/. Until it takes over, a browser gets it after
+// opening /new (and the old pages back with /old). Every page of it is the same file; the app reads the address. The API, the invite and pass
+// links (/j, /p) and all files stay as they are.
+const NEW_SITE = "/:page((?!api/|_next/|_expo/|assets/|images/|maplibre/|qr/|j/|p/|new$|old$|[^/]*\\.[a-z0-9]+$).*)";
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -21,16 +28,32 @@ const nextConfig: NextConfig = {
       { source: "/charge/:path*", destination: "/:path*", permanent: true },
     ];
   },
+  async rewrites() {
+    const has = [{ type: "cookie" as const, key: "wt_new", value: "1" }];
+    return {
+      beforeFiles: [
+        { source: "/", has, destination: "/app.html" },
+        { source: NEW_SITE, has, destination: "/app.html" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
+      // these names change with their contents
+      { source: "/_expo/static/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/assets/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       {
         source: "/:path*",
         headers: securityHeaders({
-          connectSrc: [...PHONE_SIGN_IN.connect, ...PAYMENTS.connect, ...MAP.connect],
+          connectSrc: [...PHONE_SIGN_IN.connect, ...PAYMENTS.connect, ...MAP.connect, ...PICTURE.connect],
           workerSrc: MAP.worker,
           scriptSrc: [...PHONE_SIGN_IN.script, ...PAYMENTS.script],
           frameSrc: [...PHONE_SIGN_IN.frame, ...PAYMENTS.frame],
           formAction: PAYMENTS.form,
+          camera: true,
+          wasm: true,
         }),
       },
     ];
