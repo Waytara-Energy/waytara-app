@@ -1,0 +1,32 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  # The phone app has its own lockfile: its React and build tools differ from the web apps' and must not change what those install.
+  - "!apps/mobile"
+allowBuilds:
+  esbuild: true
+  unrs-resolver: true
+  # Only used to upload source maps to Sentry; we do not do that yet.
+  "@sentry/cli": false
+  # Firebase (phone sign-in on the charging site) runs in the browser only; neither package needs its install script.
+  "@firebase/util": false
+  protobufjs: false
+# Patched releases of transitive dependencies flagged by `pnpm audit` (source-map-js event-loop DoS,
+# sharp's bundled librsvg). Remove these once the parents (next, @sentry/*) depend on the fixed versions.
+overrides:
+  source-map-js: ">=1.2.2"
+  sharp: ">=0.35.5"
+  # Firebase (phone sign-in) brings Firestore's gRPC client with it (unused: only Firebase Auth is used); GHSA-m9gg-hp2v-232j is fixed in 1.13.6.
+  "@grpc/grpc-js": ">=1.13.6"
+  # Build and code-checking tools only (Sentry's bundler plugins, typescript-eslint, eslint-plugin-react-hooks): their own version ranges stop
+  # short of the fixed releases. GHSA-qxr8-q827-836c + GHSA-c6wh-w8c3-cv3g (glob), GHSA-c859-jr93-m5j4 (minimatch), GHSA-mrhx-c7xc-m3w5 (zod).
+  "glob@13": "^14.0.6"
+  "minimatch@10": "^11.0.8"
+  "zod@3": "^4.6.7"
+# Advisories we have looked at and accepted for now (each one has a reason; remove it when the fix exists).
+# GHSA-fc5q-39xc-vjpf: picomatch <= 4.0.7 can be made to hang by a glob pattern such as +(*). There is NO fixed release yet (4.0.7 is the latest).
+# Only build tooling uses it (the Sentry bundler plugin, eslint, tinyglobby) with patterns we wrote ourselves, and no visitor's input ever reaches it,
+# so it cannot be triggered in production. Re-check when picomatch 4.0.8 or later is published.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-fc5q-39xc-vjpf

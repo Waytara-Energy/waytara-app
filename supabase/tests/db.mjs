@@ -1,5 +1,5 @@
 // The local test database: Postgres in WebAssembly (PGlite) with a small copy of the Supabase parts the migrations use.
-// No Docker needed. Run: node charge-supabase/tests/run.mjs
+// No Docker needed. Run: pnpm test:db
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";

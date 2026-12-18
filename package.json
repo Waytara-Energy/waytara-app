@@ -1,0 +1,24 @@
+{
+  "name": "waytara-charge",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "app:install": "pnpm --dir apps/mobile install --frozen-lockfile",
+    "app:typecheck": "pnpm --dir apps/mobile typecheck",
+    "app:test": "pnpm --dir apps/mobile test",
+    "test:db": "node supabase/tests/run.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "turbo": "^2.10.12"
+  },
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22.13"
+  }
+}

@@ -1,0 +1,78 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+.next/
+.next-e2e/
+/out/
+
+# turborepo
+.turbo
+
+# supabase CLI local cache/link state (packages/supabase, created by `pnpm db:types`)
+**/supabase/.temp
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+!.env.example
+
+# local Supabase data/storage backups — real customer data, never committed
+/backup/
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+
+# per-machine Claude Code permissions
+.claude/settings.local.json
+
+# the map worker, copied from node_modules by apps/web/scripts/copy-map-worker.mjs before dev and build
+apps/web/public/maplibre/
+apps/charge/public/maplibre/
+# the Charge app as a website, made by apps/charge/scripts/build-app.mjs
+apps/charge/public/_expo/
+apps/charge/public/assets/
+apps/charge/public/qr/
+apps/charge/public/app.html
+
+# private files that must never be committed
+.mcp.json
+WayTara-Dashboard-Keys.xlsx
+*.xlsx
+
+# The daily work-log mails: a copy of each workbook that was sent is kept here, not in git
+docs/work-log/sent/
+
+# python bytecode (the work-log script)
+__pycache__/
+coverage/

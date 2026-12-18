@@ -1,4 +1,4 @@
-// Every role against every rule, on the sample data. Run: node charge-supabase/tests/run.mjs
+// Every role against every rule, on the sample data. Run: pnpm test:db
 // Each check says what someone may or may not do; a failure prints what the database did instead.
 import { join } from "node:path";
 import { makeDb, as, sid, run, root } from "./db.mjs";

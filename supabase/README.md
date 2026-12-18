@@ -31,7 +31,7 @@ The management screens read the views `site_people`, `site_team`, `site_sessions
 
 ```
 npm i -D @electric-sql/pglite
-node charge-supabase/tests/run.mjs
+pnpm test:db
 ```
 
 It loads every migration and the sample data into Postgres running in Node (PGlite), then runs each role against the rules
@@ -43,3 +43,15 @@ refund, and the sample removal. The Supabase parts the migrations need are imita
 Test numbers with the fixed code set in Supabase (see the top of `seed/sample.sql`): 99999 00001 is the test driver,
 99999 00010 the owner Sanjay R, 99999 00011 to 00013 the mall's manager, operator and viewer, 99999 00030 the café's admin,
 99999 00103 Flat 4B's admin, 99999 00090 to 00092 WayTara staff.
+
+## On our server
+
+The database runs on WayTara's own Supabase (Coolify service "Charge Supabase" on the WayTara server).
+
+- API: `https://supabase.waytaraenergy.com` (`/rest/v1`, `/auth/v1`, `/storage/v1`, `/realtime/v1`). It needs the API key.
+- Studio: the same address, behind the company e-mail lock and Supabase's own password.
+- The database port is not open to the internet. Migrations are applied on the server, one file at a time, each all-or-nothing.
+- Sign-up is off until the SMS hook is ready; sample people are made by `seed/sample.sql`.
+- A backup is made every night at 03:00 IST and kept for 14 days.
+- `tests/api-check.py` checks the API on the server as a stranger, a driver and the owner.
+- Keys and passwords live only in Coolify, never in this repository.
