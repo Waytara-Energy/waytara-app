@@ -22,9 +22,12 @@ run("the map's worker", process.execPath, ["scripts/map-worker.mjs"]);
 const require = createRequire(path.join(app, "package.json"));
 rmSync(made, { recursive: true, force: true });
 // only these reach the browser; everything else of the server's settings stays out of the app
+// CHARGE_APP_DATA=server: the app talks to WayTara's own Supabase (CHARGE_APP_SUPABASE_URL, with its public key) instead of this server's /api/c.
+const onServer = process.env.CHARGE_APP_DATA === "server";
 const settings = {
-  EXPO_PUBLIC_DATA: "live",
-  EXPO_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+  EXPO_PUBLIC_DATA: onServer ? "server" : "live",
+  EXPO_PUBLIC_SUPABASE_URL: (onServer ? process.env.CHARGE_APP_SUPABASE_URL : process.env.NEXT_PUBLIC_SUPABASE_URL) ?? "",
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: onServer ? (process.env.CHARGE_APP_SUPABASE_ANON_KEY ?? "") : "",
   EXPO_PUBLIC_FIREBASE_API_KEY: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ?? "",
   EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ?? "",
   EXPO_PUBLIC_FIREBASE_PROJECT_ID: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ?? "",

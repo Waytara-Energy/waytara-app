@@ -316,6 +316,24 @@ do $$ declare r record; begin
   end loop;
 end $$;
 update public.wallet_entries w set created_at = s.ended_at from public.sessions s where w.session_id = s.id;
+
+-- drivers top up before their wallet runs low, as a real driver would: a top-up an hour before any wallet charge that would leave less than ₹200
+do $$ declare r record; bal numeric := 0; who uuid := null; need numeric; pid uuid; begin
+  for r in select user_id, amount, created_at from public.wallet_entries where user_id in (select id from public.profiles where is_sample) order by user_id, created_at, id loop
+    if who is distinct from r.user_id then who := r.user_id; bal := 0; end if;
+    if r.amount < 0 and bal + r.amount < 200 then
+      need := ceil((200 - (bal + r.amount)) / 500) * 500;
+      pid := gen_random_uuid();
+      insert into public.payments (id, user_id, purpose, amount, method, status, gateway_order_id, gateway_payment_id, utr, is_test, paid_at, created_at)
+      values (pid, r.user_id, 'topup', need, 'upi', 'paid', 'sample_order_' || pid, 'sample_pay_' || pid, 'SAMPLE' || upper(substr(md5(pid::text), 1, 6)), true,
+              r.created_at - interval '1 hour', r.created_at - interval '1 hour');
+      insert into public.wallet_entries (user_id, kind, amount, payment_id, note, created_at)
+      values (r.user_id, 'topup', need, pid, 'Added', r.created_at - interval '1 hour');
+      bal := bal + need;
+    end if;
+    bal := bal + r.amount;
+  end loop;
+end $$;
 update public.refunds r set status = 'done', done_at = s.ended_at + interval '2 hours', arn = 'SAMPLEARN' || upper(substr(md5(r.id::text), 1, 8)),
        created_at = s.ended_at
   from public.sessions s where r.session_id = s.id;

@@ -46,12 +46,13 @@ import {
 } from "./map";
 import { approved, onPhone, openApp, openPayment, settled, type Apps, type Mode } from "./pay";
 import { sendSms, signIn } from "./phone";
+import { SERVER } from "./on";
 import { pushOn, worker } from "./push";
 
 // The real account, for the website: the same fields as the sample account (sample.ts), read from WayTara's server and kept up to date while the
 // page is open. What the server sends stays here as it came; what the screens show is worked out from it.
 
-const PHOTOS = `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ""}/storage/v1/object/public/charge-photos`;
+const PHOTOS = `${process.env.EXPO_PUBLIC_SUPABASE_URL ?? ""}/storage/v1/object/public/${SERVER ? "site-photos" : "charge-photos"}`;
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const NO_HISTORY: WireHistory = { phone: "", charges: [], payments: [] };
 const OFF = { error: "" };

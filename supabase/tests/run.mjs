@@ -105,10 +105,13 @@ await check("sees no management data", async () => {
   eq(await count("test", "select id from public.bills"), 0);
   eq(await count("test", "select id from public.payouts"), 0);
 });
-await check("their wallet shows ₹1,000 less what their charges took", async () => {
+await check("their wallet is what they added less what their charges took, and never ran below zero", async () => {
   const w = await one("test", "select balance from public.my_wallet");
+  const added = await one("test", "select coalesce(sum(amount), 0) s from public.wallet_entries where kind = 'topup'");
   const spent = await one("test", "select coalesce(sum(cost), 0) s from public.sessions where pay_method = 'wallet' and not is_test");
-  eq(Number(w.balance), 1000 - Number(spent.s));
+  eq(Math.round(Number(w.balance) * 100), Math.round((Number(added.s) - Number(spent.s)) * 100));
+  const low = await one("test", "select coalesce(min(s), 0) m from (select sum(amount) over (order by created_at, id) s from public.wallet_entries) x");
+  eq(Number(low.m) >= 0, true);
 });
 await check("ZEV Point is free for them; B2 · AC 6 is closed to them", async () => {
   const q = await one("test", "select public.charger_quote($1) q", [sid("w1")]);
@@ -415,6 +418,24 @@ await check("a start the charger refuses ends the charge and gives the money bac
   const [{ id }] = await keep("fathima", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 50) id", [sid("m4")]).catch(() => [{ id: null }]);
   if (id) throw new Error("started on a faulted charger");
   await refused("fathima", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 50)", [sid("m4")], "fault");
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+group("What the app reads for a driver");
+await check("a charger's booked times say when, never who", async () => {
+  const seen = await as(db, "test", "select * from public.charger_taken($1)", [sid("m1")]);
+  eq(seen.rows.length > 0, true);
+  eq(seen.rows.every((r) => r.mine === false), true);
+  eq(Object.keys(seen.rows[0]).sort(), ["ends_at", "kept_by_site", "mine", "starts_at"]);
+  const own = await as(db, "rahul", "select bool_or(mine) m from public.charger_taken($1)", [sid("m1")]);
+  eq(own.rows[0].m, true);
+  await refused("anon", "select * from public.charger_taken($1)", [sid("m1")], "permission denied");
+});
+await check("a site's reviews show the first name only", async () => {
+  const r = await as(db, "anon", "select * from public.site_reviews($1)", [site("lakeview")]);
+  eq(r.rows.length > 0, true);
+  eq(r.rows.every((x) => !/\s|\d{5}/.test(x.name)), true);
+  eq(Object.keys(r.rows[0]).sort(), ["created_at", "name", "reply", "stars", "text"]);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

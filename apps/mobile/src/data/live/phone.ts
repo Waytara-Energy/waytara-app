@@ -1,4 +1,5 @@
 import { call, errorOf } from "./api";
+import { SERVER } from "./on";
 
 // Signing in with a phone number. Firebase sends the SMS and checks the code (with Google's reCAPTCHA, which most people never see); WayTara's
 // server then checks what Firebase says and keeps the browser signed in. Without Firebase settings the server's local test code works; it has
@@ -26,8 +27,25 @@ const said = (e: unknown, other: string) => SAYS[(e as { code?: string }).code ?
 let sent: { confirm: (code: string) => Promise<{ user: { getIdToken: () => Promise<string> } }> } | null = null;
 let robot: { clear: () => void } | null = null;
 
+/** On WayTara's own Supabase: it sends the code itself (for now only to test numbers, which have a fixed code) and keeps the sign-in. */
+async function serverSms(phone: string): Promise<string | null> {
+  const { server } = await import("../server/client");
+  const { error } = await server().auth.signInWithOtp({ phone: `+91${phone}`, options: { shouldCreateUser: true } });
+  if (!error) return null;
+  if (/signup|not allowed/i.test(error.message)) return "This number cannot sign in yet. For now only test numbers can.";
+  if (error.status === 429) return "Too many tries from this phone. Wait a while and try again.";
+  return "The code could not be sent. Try again.";
+}
+async function serverSignIn(phone: string, code: string): Promise<string | null> {
+  const { server } = await import("../server/client");
+  const { error } = await server().auth.verifyOtp({ phone: `+91${phone}`, token: code, type: "sms" });
+  if (!error) return null;
+  return /expired|invalid/i.test(error.message) ? "That code is not right, or it is too old. Check it, or send a new one." : "You could not be signed in. Try again.";
+}
+
 /** Sends the SMS to these ten digits; what went wrong, or null. */
 export async function sendSms(phone: string): Promise<string | null> {
+  if (SERVER) return serverSms(phone);
   sent = null;
   if (!on) return null;
   try {
@@ -50,6 +68,7 @@ export async function sendSms(phone: string): Promise<string | null> {
 
 /** Checks the code and signs in on WayTara's server; what went wrong, or null. */
 export async function signIn(phone: string, code: string): Promise<string | null> {
+  if (SERVER) return serverSignIn(phone, code);
   let proof: Record<string, string> = { phone: `+91${phone}`, devCode: code };
   if (on) {
     if (!sent) return "Send a new code first.";

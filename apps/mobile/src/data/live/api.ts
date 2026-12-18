@@ -1,3 +1,5 @@
+import { SERVER } from "./on";
+
 // JSON calls to WayTara's own server (apps/charge, /api/c/...). The browser keeps the sign-in, so nothing secret is handled here.
 
 export interface Answer<T> {
@@ -7,6 +9,8 @@ export interface Answer<T> {
 }
 
 export async function call<T = Record<string, unknown>>(path: string, body?: unknown, method?: "DELETE"): Promise<Answer<T>> {
+  // on WayTara's own Supabase the same questions are answered from there (loaded only in that build)
+  if (SERVER) return (await import("../server/answer")).answer(path, body, method) as Promise<Answer<T>>;
   try {
     const res = await fetch(`/api/c/${path}`, {
       cache: "no-store",
