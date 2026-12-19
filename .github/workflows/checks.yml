@@ -21,6 +21,8 @@ jobs:
       # Placeholders only: the build never talks to a database. Real values live in Coolify.
       NEXT_PUBLIC_SUPABASE_URL: https://ci.invalid
       NEXT_PUBLIC_CHARGE_ORIGIN: http://localhost:3002
+      # the app shows times in the phone's time zone; its tests are written for India
+      TZ: Asia/Kolkata
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
