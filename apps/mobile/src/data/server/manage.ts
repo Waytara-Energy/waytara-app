@@ -322,6 +322,18 @@ export function useServerManage() {
             }),
           start: (id: string, _who: string) => act(() => db.rpc("team_start", { p_charger: id })),
           restart: (id: string) => act(() => db.rpc("restart_charger", { p_charger: id }), () => say("Restart sent", "The charger restarts in about a minute. If it stays off, WayTara is told.")),
+          /** asks the charger to report its status, and says how long it took to answer */
+          check: async (id: string) => {
+            const { data: cmd, error } = await db.rpc("check_charger", { p_charger: id });
+            if (error || !cmd) return say("That did not work", error ? said(error) : "Please try again.");
+            for (let i = 0; i < 15; i++) {
+              await new Promise((r) => setTimeout(r, 1000));
+              const { data: row } = await db.from("charger_commands").select("status, result").eq("id", cmd as string).maybeSingle();
+              if (row?.status === "done") return say("Charger answered", `${row.result ?? "It is connected"}. The connection to the charger is live.`);
+              if (row?.status === "failed") return say("No answer from the charger", row.result === "Offline" ? "The charger is not connected right now." : (row.result ?? "Please try again."));
+            }
+            return say("No answer from the charger", "It did not answer within 15 seconds. Please try again.");
+          },
           savePerson: (p: Person) => {
             const old = site.people.find((x) => x.id === p.id);
             const ask = data?.asks.get(p.id);

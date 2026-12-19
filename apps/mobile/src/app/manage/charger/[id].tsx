@@ -2,7 +2,7 @@ import { SERVER } from "@/data/live/on";
 import * as React from "react";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Building2, CalendarClock, Clock, Globe, IndianRupee, Power, RotateCcw, Wrench, Zap } from "lucide-react-native";
+import { Building2, CalendarClock, Clock, Globe, IndianRupee, Power, RotateCcw, Wifi, Wrench, Zap } from "lucide-react-native";
 import { can, hoursText, phoneFor, sessionNow } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { rupees } from "@/data/money";
@@ -19,6 +19,7 @@ import { color, space } from "@/ui/tokens";
 export default function ChargerPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const m = useManage();
+  const [checking, setChecking] = React.useState(false);
   const { site, seat } = m;
   const c = m.charger(id);
   const now = useNow(2000);
@@ -92,6 +93,10 @@ export default function ChargerPage() {
           </>
         )}
       </Card>
+      <Button title={checking ? "Checking the charger…" : "Check connection"} icon={Wifi} quiet disabled={checking} style={{ marginTop: space.m }} onPress={() => {
+        setChecking(true);
+        void m.check(c.id).finally(() => setChecking(false));
+      }} />
 
       <Group title="Today">
         <Row icon={Zap} title="Energy" value={`${(c.today.kwh + (live?.kwh ?? 0)).toFixed(1)} kWh`} />

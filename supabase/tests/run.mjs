@@ -528,6 +528,22 @@ await check("an operator restarts their own charger, once; a viewer and other op
   await refused("deepa", "select public.restart_charger($1)", [sid("m2")], "not given to you");
   await db.query("delete from public.charger_commands where kind = 'restart'");
 });
+await check("the team checks a charger's connection, once in 20 seconds; drivers cannot", async () => {
+  await keep("ravi", "select public.check_charger($1)", [sid("m1")]);
+  await refused("ravi", "select public.check_charger($1)", [sid("m1")], "on its way");
+  await refused("ravi", "select public.check_charger($1)", [sid("m4")], "not given to you");
+  await refused("test", "select public.check_charger($1)", [sid("m1")], "not given to you");
+  eq(Number((await db.query("select count(*) n from public.charger_commands where kind = 'check' and connector_no = 1")).rows[0].n), 1);
+  await db.query("delete from public.charger_commands where kind = 'check'");
+});
+await check("the hub's own sign-in calls only the hub functions", async () => {
+  const q = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
+  eq(await q("select has_function_privilege('charge_hub', 'public.hub_take_commands(text)', 'execute')"), true);
+  eq(await q("select has_function_privilege('charge_hub', 'public.hub_session_start(text,smallint,integer,bigint,text,timestamptz)', 'execute')"), true);
+  eq(await q("select has_table_privilege('charge_hub', 'public.sessions', 'select')"), false);
+  eq(await q("select has_table_privilege('charge_hub', 'public.profiles', 'select')"), false);
+  eq(await q("select bool_or(has_function_privilege('charge_hub', p.oid, 'execute')) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.proname in ('start_charge', 'stop_charge', 'check_charger')"), false);
+});
 await check("the driver map lists only chargers the person may charge at", async () => {
   // Sanjay runs Lakeview's chargers, private ones included; as a driver he may charge only at public ones and where his number is listed
   const runs = await count("sanjay", "select id from public.chargers where retired_at is null");

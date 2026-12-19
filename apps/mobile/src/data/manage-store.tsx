@@ -1,3 +1,4 @@
+import { say } from "@/ui/say";
 import * as React from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { PlugZap } from "lucide-react-native";
@@ -64,6 +65,7 @@ function useManageState() {
     removeUnit: (id: string) => edit((s) => ({ ...s, units: s.units.filter((u) => u.id !== id), people: s.people.map((p) => (p.unitId === id ? { ...p, unitId: null, paused: true } : p)) })),
     setBooking: (id: string, state: MBooking["state"]) => edit((s) => ({ ...s, bookings: s.bookings.map((b) => (b.id === id ? { ...b, state } : b)) })),
     restart: (_id: string) => {},
+    check: async (_id: string) => say("Charger answered", "Design only. The real charger answers in about half a second."),
     askTeam: (m: TeamMember) => edit((s) => ({ ...s, team: [...s.team, m] })),
     reset: () => setSites(sampleSites()),
   };

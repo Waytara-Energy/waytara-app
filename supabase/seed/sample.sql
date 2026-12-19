@@ -86,7 +86,7 @@ insert into public.sites (id, customer_id, name, kind, address, area, pincode, l
    null, null, '{restroom,cafe,food,wifi,parking,cctv,security}', null, 'public',
    'Palm Court Hospitality LLP', '33PQRSX6789L1Z2', 18, true),
   (pg_temp.sid('waytara'), pg_temp.sid('c-waytara'), 'WayTara Office (sample)', 'office', 'Luz Church Road, Mylapore, Chennai', 'Mylapore', '600004', 13.0339, 80.2697,
-   480, 1260, '{restroom,wifi,parking,drinking_water,cctv}', null, 'public',
+   null, null, '{restroom,wifi,parking,drinking_water,cctv}', null, 'public',
    'WayTara Energy (sample)', '33WAYTA1234R1Z9', 18, true);
 
 -- ───────────── Chargers ─────────────

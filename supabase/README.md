@@ -18,6 +18,7 @@ Designed fresh; nothing is copied from Supabase Cloud. The plan is in `docs/CHAR
 | `migrations/…900_team_reads.sql` | What the management screens read: my seats, ratings with first names, the offer a charge used; restarting a charger; the driver map's chargers |
 | `migrations/…1000_payments.sql` | What paying with Cashfree needs: a charge's payment keeps its charger, the paid amount not used yet, refunds of unstarted charges after 2 hours, the refunds job (every minute) |
 | `migrations/…1100_advisor.sql` | The Supabase advisor's points: views run as the caller (their checks in private functions), checked actions live in `private` (or `visitor` for the few visitors may call) behind plain wrappers of the same name in `public`, row rules ask who is signed in once per query, every foreign key has an index |
+| `migrations/…20261220000000_hub_login_check.sql` | The hub's own sign-in (role `charge_hub`: only the hub_* functions) and the "Check connection" request (`check_charger`) |
 | `functions/payments/` | The Edge Function that talks to Cashfree: makes orders, UPI app links and QR codes, checks a payment, takes Cashfree's signed messages, sends refunds |
 | `seed/sample.sql` | Sample customers, sites, people, lists, offers, 30 days of charges, bookings, ratings, a pretend hub |
 | `seed/remove-sample.sql` | Removes all sample data; `seed/check-sample.sql` proves nothing is left |
