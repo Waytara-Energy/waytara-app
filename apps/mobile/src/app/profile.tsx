@@ -4,7 +4,7 @@ import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, LayoutDashboar
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
-import { LIVE } from "@/data/live/on";
+import { LIVE, SERVER } from "@/data/live/on";
 import { useSample } from "@/data/live/sample";
 import { rupees } from "@/data/money";
 import { NOTICES } from "@/data/notices";
@@ -92,7 +92,13 @@ function Profile() {
         />
       </Group>
 
-      {sample.may ? (
+      {SERVER ? (
+        <Group note="For site owners and their team. Shows only the chargers you may manage.">
+          <Row icon={LayoutDashboard} title="Charger management" onPress={() => router.push("/manage")} />
+        </Group>
+      ) : null}
+
+      {sample.may && !SERVER ? (
         <Group note="Only WayTara's test numbers see this.">
           <Row icon={FlaskConical} title="Sample data" value={sample.on ? "On" : "Off"} onPress={() => router.push("/samples")} />
           <Row icon={LayoutDashboard} title="Charger management" sub="Design for owners and teams, made-up data" onPress={() => router.push("/manage")} />
