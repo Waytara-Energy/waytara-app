@@ -1,4 +1,5 @@
 import * as React from "react";
+import { AppState } from "react-native";
 import { say } from "@/ui/say";
 import type { Ask, Charge, Job, Member, Paid, PayKey, PayView } from "../account";
 import { AUTO_OFF } from "../autopay";
@@ -71,12 +72,17 @@ function useEvery(ms: number, on: boolean, key: string, run: () => void) {
   const go = React.useEffectEvent(run);
   React.useEffect(() => {
     if (!on) return;
-    const tick = () => document.visibilityState === "visible" && go();
+    // a web page says whether it can be seen through the document; the phone app through AppState
+    const web = typeof document !== "undefined";
+    const seen = () => (web ? document.visibilityState === "visible" : AppState.currentState === "active");
+    const tick = () => seen() && go();
     const t = setInterval(tick, ms);
-    document.addEventListener("visibilitychange", tick);
+    if (web) document.addEventListener("visibilitychange", tick);
+    const app = web ? null : AppState.addEventListener("change", tick);
     return () => {
       clearInterval(t);
-      document.removeEventListener("visibilitychange", tick);
+      if (web) document.removeEventListener("visibilitychange", tick);
+      app?.remove();
     };
   }, [ms, on, key]);
 }
