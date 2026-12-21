@@ -1,7 +1,6 @@
 import * as React from "react";
 import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { BlurTargetView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
@@ -119,7 +118,6 @@ export default function Home() {
   const inset = useSafeAreaInsets();
   const top = Math.max(inset.top, margin);
   const bottom = margin;
-  const mapView = React.useRef(null);
   const booking = s.bookings.find((b) => b.id === (step === "missed" ? s.missed : shown));
   const c = s.live && step === "charging" ? s.live.c : s.last && step === "done" ? s.last.c : booking && (["booked", "booking", "missed"].includes(step) || (step === "book" && moving)) ? booking.c : (list[at] as Charger | undefined);
   /** where closing something leads: to the charge while one runs */
@@ -770,14 +768,10 @@ export default function Home() {
   const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
-      {Platform.OS === "android" ? (
-        <BlurTargetView ref={mapView} style={StyleSheet.absoluteFill}>
-          {map}
-        </BlurTargetView>
-      ) : (
-        <View style={StyleSheet.absoluteFill}>{map}</View>
-      )}
-      <BlurTarget.Provider value={Platform.OS === "android" ? mapView : null}>
+      {/* the map is a web view: Android must never draw it into a blur layer (Android 17's WebView crashes the app doing that), so the
+          glass over it is a dark tint there, not a blur */}
+      <View style={StyleSheet.absoluteFill}>{map}</View>
+      <BlurTarget.Provider value={null}>
         <LinearGradient pointerEvents="none" colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }} />
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} />
         {step === "chargers" ? (
