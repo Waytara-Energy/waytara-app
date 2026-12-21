@@ -2,6 +2,7 @@
   "expo": {
     "name": "WayTara Charge",
     "slug": "waytara-charge",
+    "owner": "waytara-energy",
     "version": "0.1.0",
     "scheme": "waytaracharge",
     "orientation": "portrait",
@@ -76,6 +77,11 @@
         }
       ]
     ],
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "extra": {
+      "eas": {
+        "projectId": "438f2b11-87c7-4a11-a15b-3cd6ec7e2599"
+      }
+    }
   }
 }
