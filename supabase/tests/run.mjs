@@ -540,6 +540,9 @@ await check("the hub's own sign-in calls only the hub functions", async () => {
   const q = async (sql) => Object.values((await db.query(sql)).rows[0])[0];
   eq(await q("select has_function_privilege('charge_hub', 'public.hub_take_commands(text)', 'execute')"), true);
   eq(await q("select has_function_privilege('charge_hub', 'public.hub_session_start(text,smallint,integer,bigint,text,timestamptz)', 'execute')"), true);
+  eq(await q("select has_function_privilege('charge_hub', 'public.hub_open_transactions(text)', 'execute')"), true);
+  eq(await q("select has_function_privilege('authenticated', 'public.hub_open_transactions(text)', 'execute')"), false);
+  eq(Array.isArray(await q("select public.hub_open_transactions('SAMPLE-WT-AC')")), true, "running charges come back as a list");
   eq(await q("select has_table_privilege('charge_hub', 'public.sessions', 'select')"), false);
   eq(await q("select has_table_privilege('charge_hub', 'public.profiles', 'select')"), false);
   eq(await q("select bool_or(has_function_privilege('charge_hub', p.oid, 'execute')) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.proname in ('start_charge', 'stop_charge', 'check_charger')"), false);
