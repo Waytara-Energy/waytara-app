@@ -436,14 +436,18 @@ insert into public.charger_events (charger_id, at, kind, detail, by_user) values
 
 -- ───────────── A pretend hub for the sample chargers ─────────────
 -- Until the simulator is connected, this answers start and stop orders for SAMPLE- chargers, reports their meters and keeps them
--- online (except B2 · AC 6, which shows an offline charger). Removed with the sample data.
+-- online (except B2 · AC 6, which shows an offline charger). A pretend car stays plugged in at every free sample charger, so Start works
+-- there at once, from the app or the website; only real chargers (ZEV Point) wait for a real car. Removed with the sample data.
 
 create or replace function private.sample_hub_tick() returns void
 language plpgsql security definer set search_path = '' as $$
-declare c record; se record; t integer; m bigint; e numeric; last_at timestamptz;
+declare c record; se record; n record; t integer; m bigint; e numeric; last_at timestamptz;
 begin
-  for c in select ch.ocpp_id from public.chargers ch where ch.ocpp_id like 'SAMPLE-%' and ch.ocpp_id <> 'SAMPLE-LV-AC6' and ch.retired_at is null loop
+  for c in select ch.id, ch.ocpp_id from public.chargers ch where ch.ocpp_id like 'SAMPLE-%' and ch.ocpp_id <> 'SAMPLE-LV-AC6' and ch.retired_at is null loop
     perform public.hub_heartbeat(c.ocpp_id);
+    for n in select co.number from public.connectors co where co.charger_id = c.id and co.status = 'available' loop
+      perform public.hub_status(c.ocpp_id, n.number, 'preparing');
+    end loop;
   end loop;
 
   for c in select cmd.*, ch.ocpp_id from public.charger_commands cmd join public.chargers ch on ch.id = cmd.charger_id
@@ -463,7 +467,7 @@ begin
       if se.ocpp_transaction_id is not null then
         perform public.hub_session_stop(c.ocpp_id, se.ocpp_transaction_id, se.meter_start_wh + (se.kwh * 1000)::bigint, now(), 'Remote');
       end if;
-      perform public.hub_status(c.ocpp_id, c.connector_no, 'available');
+      perform public.hub_status(c.ocpp_id, c.connector_no, 'preparing');
       update public.charger_commands set status = 'done', done_at = now() where id = c.id and status <> 'done';
     else
       perform public.hub_command_result(c.id, true, 'Accepted');
@@ -479,7 +483,7 @@ begin
     -- a full car stops
     if coalesce(se.soc, 30) + 1 >= 100 then
       perform public.hub_session_stop(se.ocpp_id, se.ocpp_transaction_id, se.meter_start_wh + (e * 1000)::bigint, now(), 'EVDisconnected');
-      perform public.hub_status(se.ocpp_id, se.connector_no, 'available');
+      perform public.hub_status(se.ocpp_id, se.connector_no, 'preparing');
     end if;
   end loop;
 end $$;

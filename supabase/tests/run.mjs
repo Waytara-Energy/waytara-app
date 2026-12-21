@@ -400,7 +400,8 @@ await check("a charger the hub stops hearing from goes offline", async () => {
   await db.query("select private.mark_offline()");
   eq((await db.query("select status from public.chargers where code = '440101'")).rows[0].status, "offline");
   await tick();
-  eq((await db.query("select status from public.chargers where code = '440101'")).rows[0].status, "available");
+  // back online, with the pretend car of the sample hub plugged in again
+  eq((await db.query("select status from public.chargers where code = '440101'")).rows[0].status, "preparing");
 });
 await check("a charge paid by UPI stops when the money is used and the rest goes back", async () => {
   await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
@@ -570,6 +571,13 @@ await check("charges show the offer they used", async () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+await check("the sample hub keeps a pretend car plugged in at free sample chargers, and never touches a real charger", async () => {
+  await tick();
+  const q = async (code) => (await db.query("select c.status, bool_and(co.plugged) plugged from public.chargers c join public.connectors co on co.charger_id = c.id where c.code = $1 group by 1", [code])).rows[0];
+  eq(await q("410102"), { status: "preparing", plugged: true }, "SAMPLE-LV-DC2:");
+  eq((await db.query("select count(*)::int n from public.chargers c join public.connectors co on co.charger_id = c.id where c.ocpp_id not like 'SAMPLE-%' and co.plugged")).rows[0].n, 0, "real chargers plugged:");
+});
+
 group("One phone at a time");
 await check("signing in on a new phone ends the old phone's sign-in, and leaves the website's alone", async () => {
   const u = sid("rahul");
