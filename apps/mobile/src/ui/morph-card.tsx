@@ -1,8 +1,12 @@
 import * as React from "react";
-import { Keyboard, Platform, ScrollView, View } from "react-native";
+import { Dimensions, Keyboard, Platform, ScrollView, View, type KeyboardEvent } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { Glass } from "./glass";
 import { margin, radius, spring, widest } from "./tokens";
+
+/** the space between the card and the top of the keyboard */
+const GAP = 16;
 
 /**
  * The one glass card of the flow. It stays on the screen while its content changes and grows or shrinks to fit the next step, the way iOS
@@ -19,12 +23,17 @@ export function MorphCard({ step, fill, max, bottom, onHeight, children }: { ste
     onHeight?.(h);
   };
 
+  const under = useSafeAreaInsets().bottom;
   React.useEffect(() => {
     if (Platform.OS === "web") return;
     const ios = Platform.OS === "ios";
+    // how much of the screen the keyboard covers, from the bottom edge. Android leaves the strip under the keyboard (the navigation bar) out
+    // of its height, so its top edge on the screen counts too, whichever is higher.
+    const covered = (e: KeyboardEvent) => (ios ? e.endCoordinates.height : Math.max(e.endCoordinates.height + under, Dimensions.get("window").height - e.endCoordinates.screenY));
     const up = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) => {
-      setKb(e.endCoordinates.height);
-      lift.value = withSpring(Math.max(0, e.endCoordinates.height + 12 - bottom), spring.move);
+      const h = covered(e);
+      setKb(h);
+      lift.value = withSpring(Math.max(0, h + GAP - bottom), spring.move);
     });
     const down = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => {
       setKb(0);
@@ -34,10 +43,10 @@ export function MorphCard({ step, fill, max, bottom, onHeight, children }: { ste
       up.remove();
       down.remove();
     };
-  }, [bottom, lift]);
+  }, [bottom, lift, under]);
 
   // the keyboard takes room away
-  const room = max - (kb ? kb + 12 - bottom : 0);
+  const room = max - (kb ? kb + GAP - bottom : 0);
   const want = fill ? room : Math.min(inner, room);
   React.useEffect(() => {
     if (want) set(want);
