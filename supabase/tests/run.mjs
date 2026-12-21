@@ -570,6 +570,37 @@ await check("charges show the offer they used", async () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+group("One phone at a time");
+await check("signing in on a new phone ends the old phone's sign-in, and leaves the website's alone", async () => {
+  const u = sid("rahul");
+  const [old, web, now] = (await db.query("insert into auth.sessions (user_id) values ($1), ($1), ($1) returning id", [u])).rows.map((r) => r.id);
+  const claim = async (session) => {
+    await db.exec("begin");
+    try {
+      await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: u, role: "authenticated", session_id: session })]);
+      await db.exec("set local role authenticated");
+      await db.query("select public.claim_phone('Test phone')");
+      await db.exec("commit");
+    } catch (e) {
+      await db.exec("rollback");
+      throw e;
+    }
+  };
+  await claim(old);
+  await claim(old);
+  const left = async () => (await db.query("select id from auth.sessions where user_id = $1", [u])).rows.map((r) => r.id).sort();
+  eq(await left(), [old, web, now].sort(), "the same phone again changes nothing:");
+  await claim(now);
+  eq(await left(), [web, now].sort(), "after the new phone:");
+  await db.query("delete from auth.sessions where user_id = $1", [u]);
+  await db.query("delete from private.phone_sign_ins where user_id = $1", [u]);
+});
+await check("a phone sign-in needs a signed-in session, and nobody reads the list of phones", async () => {
+  await refused("rahul", "select public.claim_phone('x')", [], "sign in first");
+  await refused("anon", "select public.claim_phone('x')", []);
+  await refused("rahul", "select * from private.phone_sign_ins", []);
+});
+
 group("Removing the sample data");
 await check("leaves nothing behind", async () => {
   await db.query("delete from public.customers where name = 'Test Hospital'").catch(() => {});
