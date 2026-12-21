@@ -33,13 +33,21 @@ async function serverSms(phone: string): Promise<string | null> {
   const { error } = await server().auth.signInWithOtp({ phone: `+91${phone}`, options: { shouldCreateUser: true } });
   if (!error) return null;
   if (/signup|not allowed/i.test(error.message)) return "This number cannot sign in yet. For now only test numbers can.";
-  if (error.status === 429) return "Too many tries from this phone. Wait a while and try again.";
+  if (error.status === 429) {
+    // one code a minute for each number: the server says how long is left
+    const wait = /after (\d+) second/.exec(error.message)?.[1];
+    return wait ? `A code was sent to this number a moment ago. Ask for a new one in ${wait} seconds.` : "Too many tries from this phone. Wait a while and try again.";
+  }
   return "The code could not be sent. Try again.";
 }
 async function serverSignIn(phone: string, code: string): Promise<string | null> {
   const { server } = await import("../server/client");
   const { error } = await server().auth.verifyOtp({ phone: `+91${phone}`, token: code, type: "sms" });
-  if (!error) return null;
+  if (!error) {
+    const { claimPhone } = await import("../server/one-phone");
+    await claimPhone();
+    return null;
+  }
   return /expired|invalid/i.test(error.message) ? "That code is not right, or it is too old. Check it, or send a new one." : "You could not be signed in. Try again.";
 }
 

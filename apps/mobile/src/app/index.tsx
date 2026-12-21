@@ -33,7 +33,7 @@ import { Circle, Press } from "@/ui/buttons";
 import { BlurTarget, Glass } from "@/ui/glass";
 import { haptic } from "@/ui/haptics";
 import { Header } from "@/ui/header";
-import { locate, useFollow } from "@/ui/locate";
+import { allowed, locate, useFollow } from "@/ui/locate";
 import { MorphCard } from "@/ui/morph-card";
 import { useSave } from "@/ui/save";
 import { offer, say } from "@/ui/say";
@@ -477,7 +477,14 @@ export default function Home() {
     setStep("phone");
   };
   /** Looking for chargers; the first time after saying why the phone will ask for the location. */
-  const find = () => setStep(s.explained.location ? "finding" : "asklocation");
+  const find = () => {
+    if (s.explained.location) return setStep("finding");
+    // allowed already (asked before, or in Settings): straight on
+    void allowed().then((yes) => {
+      if (yes) s.setExplained((x) => ({ ...x, location: true }));
+      setStep(yes ? "finding" : "asklocation");
+    });
+  };
   /** signed in, with name, email and a vehicle */
   const enter = () => {
     if (!want) return find();

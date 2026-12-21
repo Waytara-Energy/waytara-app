@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { say } from "@/ui/say";
 import type { Ask, Charge, Job, Member, Paid, PayKey, PayView } from "../account";
 import { AUTO_OFF } from "../autopay";
@@ -138,6 +138,24 @@ export function useLiveAccount(): Account {
     setRun(null);
     setLastId(null);
   };
+  // one phone at a time: whenever the app comes back, the server is asked whether this phone's sign-in still counts
+  React.useEffect(() => {
+    if (!SERVER || Platform.OS === "web" || session !== "in") return;
+    let gone = false;
+    const check = () =>
+      void import("../server/one-phone")
+        .then((m) => m.stillSignedIn())
+        .then((still) => {
+          if (still !== false || gone) return;
+          gone = true;
+          forget();
+          setAsk({ step: "phone" });
+          say("You were signed out", "Your account was signed in on another phone. It can be used on one phone at a time. Sign in again to use it here.");
+        });
+    check();
+    const sub = AppState.addEventListener("change", (x) => x === "active" && check());
+    return () => sub.remove();
+  }, [session]);
   const send = async <T = Record<string, unknown>>(path: string, body?: unknown, method?: "DELETE"): Promise<Answer<T>> => {
     const r = await call<T>(path, body, method);
     if (r.data.signedOut) forget();

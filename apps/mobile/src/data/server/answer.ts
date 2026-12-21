@@ -19,6 +19,7 @@ import type {
   WireWallet,
 } from "../live/map";
 import { SERVER_KEY, SERVER_URL, server } from "./client";
+import { ON_PHONE } from "./storage";
 
 // The answers the app's live store expects from WayTara's website (/api/c/...), worked out from WayTara's own Supabase instead. The screens and
 // the live store stay as they are; only where the data comes from changes. Everything a driver may see or do is checked by the database.
@@ -755,7 +756,8 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
       case "reports":
         return await reports(b);
       case "sign-out":
-        await server().auth.signOut();
+        // the phone signs out only itself; the website keeps Supabase's default (everywhere)
+        await server().auth.signOut(ON_PHONE ? { scope: "local" } : undefined);
         return ok({});
       case "push":
         return ok({});

@@ -26,6 +26,15 @@ export async function locate(): Promise<Found> {
   }
 }
 
+/** Has the phone already allowed the location? Then there is nothing to explain before its question. Never asks. */
+export async function allowed(): Promise<boolean> {
+  if (Platform.OS === "web") return false;
+  return Location.getForegroundPermissionsAsync().then(
+    (p) => p.granted,
+    () => false,
+  );
+}
+
 /** Follows the phone while the map is on the screen and the app is open, once the permission is there. Never asks for it. `again` starts it anew. */
 export function useFollow(on: boolean, again: number, set: (h: Here | null) => void) {
   const focused = useIsFocused();

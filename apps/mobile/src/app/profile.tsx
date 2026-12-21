@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Bell, CalendarCheck, Car, FileText, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
+import { Bell, CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
@@ -12,6 +12,7 @@ import { tapText } from "@/data/tap";
 import { carName } from "@/data/vehicles";
 import { useStore } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
+import { LOCK_HERE, phoneHasLock, useLockSetting } from "@/ui/app-lock";
 import { Press } from "@/ui/buttons";
 import { gated } from "@/ui/gate";
 import { Group, Page, Row } from "@/ui/page";
@@ -19,6 +20,7 @@ import { useSave } from "@/ui/save";
 import { say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
+import { unlock, useUnlockName } from "@/ui/unlock";
 
 function Profile() {
   const router = useRouter();
@@ -26,6 +28,8 @@ function Profile() {
   const [, save] = useSave();
   const sample = useSample();
   const on = NOTICES.filter((n) => s.notices[n.key]).length;
+  const [lockOn, setLockOn] = useLockSetting();
+  const lockName = useUnlockName();
   return (
     <Page title="Profile">
       <Press label={`${s.name || "Add your name"}, change your details`} onPress={() => router.push("/details")} buzz={false}>
@@ -63,6 +67,22 @@ function Profile() {
         <Row icon={Gauge} title="Limits" sub={limitsText(s.limits)} onPress={() => router.push("/limits")} />
         {LIVE ? null : <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />}
         <Row icon={Bell} title="Notifications" sub={LIVE ? "Charging, bookings and money" : on === NOTICES.length ? "All on" : on ? `${on} of ${NOTICES.length} on` : "Off"} onPress={() => router.push("/notifications")} />
+        {LOCK_HERE ? (
+          <Row
+            icon={Fingerprint}
+            title={`Lock with ${lockName}`}
+            sub="Asked when the app opens"
+            toggle={lockOn}
+            onToggle={(to) =>
+              void (async () => {
+                if (to && !(await phoneHasLock())) return say("Your phone has no screen lock", "Set a fingerprint, face or code in your phone's settings first.");
+                // turning it off needs the owner of the phone, too
+                if (!to && (await unlock("Turn off the app lock")) === "no") return;
+                setLockOn(to);
+              })()
+            }
+          />
+        ) : null}
       </Group>
       <Group>
         <Row icon={Headset} title="Help" sub={s.reports.some((r) => !r.seen) ? "WayTara answered you" : "Report a problem, call us, answers"} onPress={() => router.push("/help")} />
@@ -72,7 +92,7 @@ function Profile() {
         <Row
           icon={LogOut}
           title="Sign out"
-          onPress={() => void s.signOut().then(() => router.dismissTo("/"))}
+          onPress={() => sure("Sign out?", "You need a new SMS code to sign in again.", "Sign out", () => void s.signOut().then(() => router.dismissTo("/")))}
         />
         <Row
           icon={Trash2}

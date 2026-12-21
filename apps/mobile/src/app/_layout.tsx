@@ -1,6 +1,6 @@
 import * as React from "react";
-import { View } from "react-native";
-import { Stack } from "expo-router";
+import { ScrollView, View } from "react-native";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 // each from its own file: the package's front door brings all 18 of its fonts into the app
@@ -13,9 +13,31 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LIVE } from "@/data/live/on";
 import { StoreProvider } from "@/data/store";
+import { AppLock } from "@/ui/app-lock";
 import { SampleMark } from "@/ui/sample-mark";
+import { Button } from "@/ui/buttons";
+import { T } from "@/ui/text";
+import { color, pad, space } from "@/ui/tokens";
 
 void SplashScreen.preventAutoHideAsync();
+
+/** Something in a screen went wrong: say so, with the reason (for the report), instead of closing the app. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: "#000", padding: pad, paddingTop: 96 }}>
+      <T s="title2">Something went wrong</T>
+      <T s="subhead" c={color.text2} style={{ marginTop: space.xs }}>
+        Press Try again. If it happens again, send us a screenshot of this page from Help.
+      </T>
+      <ScrollView style={{ marginTop: space.l, maxHeight: 220 }}>
+        <T s="footnote" c={color.text3} selectable>
+          {`${error.name}: ${error.message}`}
+        </T>
+      </ScrollView>
+      <Button title="Try again" onPress={() => void retry()} style={{ marginTop: space.xl }} />
+    </View>
+  );
+}
 
 export default function Root() {
   const [ready, failed] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
@@ -30,6 +52,7 @@ export default function Root() {
         <StoreProvider>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
           {LIVE ? <SampleMark /> : null}
+          <AppLock />
         </StoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

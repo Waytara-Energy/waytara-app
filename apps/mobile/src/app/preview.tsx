@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { BellRing, CalendarClock, CalendarX, CircleAlert, CreditCard, Landmark, LocateFixed, LocateOff, MapPinOff, PlugZap, Smartphone, SmartphoneNfc, Unplug, WifiOff, ZapOff } from "lucide-react-native";
+import { BellRing, CarFront, CalendarClock, CalendarX, CircleAlert, CreditCard, Landmark, LocateFixed, LocateOff, MapPinOff, PlugZap, Smartphone, SmartphoneNfc, Unplug, WifiOff, ZapOff } from "lucide-react-native";
 import { useStore, type Step } from "@/data/store";
 import { Empty, Group, Page, Row } from "@/ui/page";
 
@@ -48,6 +48,7 @@ export default function Preview() {
       <Group title="Phone">
         <Row icon={Smartphone} title="Lock screen" sub="The running charge and the notifications" onPress={() => router.push("/lock")} />
         <Row icon={LocateFixed} title="Before the phone asks for location" onPress={show("asklocation")} />
+        <Row icon={CarFront} title="Finding the nearest charger (the drive)" onPress={show("finding")} />
         <Row icon={BellRing} title="Before the phone asks to notify" onPress={show("asknotify")} />
         <Row icon={LocateOff} title="Location is off" onPress={show("nolocation")} />
         <Row icon={WifiOff} title="No internet" onPress={show("nointernet")} />
