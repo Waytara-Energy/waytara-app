@@ -1,5 +1,5 @@
 import * as React from "react";
-import { TextInput, View, Platform } from "react-native";
+import { TextInput, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import Svg, { Circle as Ring, Defs, LinearGradient, Stop } from "react-native-svg";
 import { Car, Check, CircleAlert, ReceiptText, Star } from "lucide-react-native";

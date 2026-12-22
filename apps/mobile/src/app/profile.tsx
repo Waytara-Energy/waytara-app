@@ -33,35 +33,37 @@ function Profile() {
   const picture = usePicture();
   return (
     <Page title="Profile">
-      <Press label={`${s.name || "Add your name"}, change your details`} onPress={() => router.push("/details")} buzz={false}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.l, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
-          <Press label={picture.uri ? "Change your profile picture" : "Add a profile picture"} onPress={picture.change}>
-            <View>
-              <Avatar uri={picture.uri} name={s.name} />
-              <View style={{ position: "absolute", right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
-                <CameraIcon size={13} strokeWidth={2} color={color.text} />
-              </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.l, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
+        <Press label={picture.uri ? "Change your profile picture" : "Add a profile picture"} onPress={picture.change}>
+          <View>
+            <Avatar uri={picture.uri} name={s.name} />
+            <View style={{ position: "absolute", right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
+              <CameraIcon size={13} strokeWidth={2} color={color.text} />
             </View>
-          </Press>
-          <View style={{ flex: 1 }}>
-            <T s="title3" numberOfLines={1}>
-              {s.name || "Add your name"}
-            </T>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={`+91 ${phoneText(s.phone)}, verified`}>
-              <T s="footnote" c={color.text2}>
-                +91 {phoneText(s.phone)}
+          </View>
+        </Press>
+        <Press label={`${s.name || "Add your name"}, change your details`} onPress={() => router.push("/details")} buzz={false} style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+            <View style={{ flex: 1 }}>
+              <T s="title3" numberOfLines={1}>
+                {s.name || "Add your name"}
               </T>
-              <BadgeCheck size={14} strokeWidth={2} color={color.greenText} />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessibilityLabel={`+91 ${phoneText(s.phone)}, verified`}>
+                <T s="footnote" c={color.text2}>
+                  +91 {phoneText(s.phone)}
+                </T>
+                <BadgeCheck size={14} strokeWidth={2} color={color.greenText} />
+              </View>
+              <T s="footnote" c={color.text2} numberOfLines={1}>
+                {s.email || "Add your email"}
+              </T>
             </View>
-            <T s="footnote" c={color.text2} numberOfLines={1}>
-              {s.email || "Add your email"}
+            <T s="subhead" c={color.greenText}>
+              Edit
             </T>
           </View>
-          <T s="subhead" c={color.greenText}>
-            Edit
-          </T>
-        </View>
-      </Press>
+        </Press>
+      </View>
 
       {s.car && carPicture(s.car) ? (
         <Press label={`Your car, ${carName(s.car)}. Change it`} onPress={() => router.push("/vehicles")} buzz={false} style={{ marginTop: space.l }}>

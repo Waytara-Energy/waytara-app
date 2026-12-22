@@ -31,7 +31,7 @@ function Ticket() {
   if (!r)
     return (
       <Page title="Report">
-        <Empty icon={CircleAlert} title="Report not found" text="Open it again from Help." />
+        <Empty icon={CircleAlert} title="Report not found" text="Open it again from Support." />
       </Page>
     );
   const open = r.state !== "closed";
