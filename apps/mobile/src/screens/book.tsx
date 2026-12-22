@@ -370,6 +370,7 @@ export function BookingStep({ b, onClose, onStart, onDirections, onMove, onCance
       )}
       <T s="subhead" center>
         {carName(b.car)}
+        {b.car.plate ? <T s="subhead" c={color.text2}>{` · ${b.car.plate}`}</T> : null}
       </T>
       <Note style={{ marginTop: space.s, minHeight: 24 }} text={sure ? "Cancel it? Nothing has been paid." : hold ? `Kept for you until ${clockText(holdEnd(b))}.` : `${held} Up to ${EARLY_MIN} min early if free.`} />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: space.l, marginHorizontal: space.l - pad }}>

@@ -604,8 +604,8 @@ async function bookings(params: URLSearchParams, body?: Data): Promise<Res> {
 }
 
 async function myCars(uid: string): Promise<WireCar[]> {
-  const { data } = await server().from("vehicles").select("id, brand, model, variant, battery_kwh").eq("user_id", uid).order("created_at");
-  return (data ?? []).map((v: Row) => ({ id: v.id, name: [v.brand, v.model, v.variant].filter(Boolean).join(" "), battery_kwh: num(v.battery_kwh) }));
+  const { data } = await server().from("vehicles").select("id, brand, model, variant, battery_kwh, plate").eq("user_id", uid).order("created_at");
+  return (data ?? []).map((v: Row) => ({ id: v.id, name: [v.brand, v.model, v.variant].filter(Boolean).join(" "), battery_kwh: num(v.battery_kwh), plate: v.plate ?? null }));
 }
 async function cars(body?: Data): Promise<Res> {
   const u = await me();
@@ -614,6 +614,10 @@ async function cars(body?: Data): Promise<Res> {
   if (body && "remove" in body) {
     const { error } = await db.from("vehicles").delete().eq("id", body.remove).eq("user_id", u.id);
     if (error) return no(said(error, "The car could not be removed. Try again."));
+  } else if (body && "plate" in body && body.id) {
+    const plate = typeof body.plate === "string" && /^[A-Z0-9 -]{4,13}$/.test(body.plate) ? body.plate : null;
+    const { error } = await db.from("vehicles").update({ plate }).eq("id", body.id).eq("user_id", u.id);
+    if (error) return no(said(error, "The number plate could not be saved. Try again."));
   } else if (body) {
     const [brand, ...rest] = String(body.name ?? "").trim().split(/\s+/);
     const { error } = await db.from("vehicles").insert({ user_id: u.id, brand, model: rest.join(" ") || brand, battery_kwh: num(body.battery_kwh) });

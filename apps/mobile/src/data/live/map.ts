@@ -625,9 +625,14 @@ export interface WireCar {
   id: string;
   name: string;
   battery_kwh: number | null;
+  plate?: string | null;
 }
 /** A car with what the list knows about it: the battery and how far it goes. */
 export function toCar(w: WireCar): Vehicle {
+  const car = toModel(w);
+  return w.plate ? { ...car, plate: w.plate } : car;
+}
+function toModel(w: WireCar): Vehicle {
   for (const m of MODELS) {
     if (!w.name.startsWith(m.brand)) continue;
     const v = m.variants.find((x) => carName(x) === w.name) ?? (`${m.brand} ${m.model}` === w.name ? { brand: m.brand, model: m.model } : undefined);

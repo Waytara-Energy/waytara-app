@@ -291,3 +291,15 @@ describe("the barcode on the receipt", () => {
     expect(b.slice(0, 9).filter((w) => w === 3)).toHaveLength(3);
   });
 });
+
+import { plateOf } from "./vehicles";
+describe("number plate", () => {
+  it("keeps capitals, digits, spaces and dashes", () => {
+    expect(plateOf(" tn 09  ab 1234 ")).toBe("TN 09 AB 1234");
+    expect(plateOf("KA-01-MX-9")).toBe("KA-01-MX-9");
+  });
+  it("refuses what cannot be a plate", () => {
+    expect(plateOf("ab")).toBeNull();
+    expect(plateOf("TN 09 AB 1234 5678")).toBeNull();
+  });
+});

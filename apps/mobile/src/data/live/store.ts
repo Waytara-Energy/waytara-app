@@ -519,6 +519,10 @@ export function useLiveAccount(): Account {
       return null;
     },
     pickCar: (v) => setCarAt(v.id ?? ""),
+    setPlate: async (v, plate) => {
+      const r = await saveCars({ id: v.id, plate });
+      return r.ok ? null : errorOf(r, "The number plate could not be saved. Try again.");
+    },
     removeCar: async (v) => {
       const r = await saveCars({ remove: v.id });
       return r.ok ? null : errorOf(r, "The car could not be removed. Try again.");

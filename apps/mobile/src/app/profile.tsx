@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, ShieldCheck, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
+import { Camera as CameraIcon, CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, ShieldCheck, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
@@ -21,7 +21,8 @@ import { useSave } from "@/ui/save";
 import { say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
-import { unlock, useUnlockName } from "@/ui/unlock";
+import { unlock } from "@/ui/unlock";
+import { Avatar, usePicture } from "@/ui/avatar";
 
 function Profile() {
   const router = useRouter();
@@ -29,16 +30,19 @@ function Profile() {
   const [, save] = useSave();
   const sample = useSample();
   const [lockOn, setLockOn] = useLockSetting();
-  const lockName = useUnlockName();
+  const picture = usePicture();
   return (
     <Page title="Profile">
       <Press label={`${s.name || "Add your name"}, change your details`} onPress={() => router.push("/details")} buzz={false}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.l, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
-          <View style={{ width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: color.green }}>
-            <T s="title2" maxFontSizeMultiplier={1}>
-              {(s.name.trim()[0] ?? "W").toUpperCase()}
-            </T>
-          </View>
+          <Press label={picture.uri ? "Change your profile picture" : "Add a profile picture"} onPress={picture.change}>
+            <View>
+              <Avatar uri={picture.uri} name={s.name} />
+              <View style={{ position: "absolute", right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
+                <CameraIcon size={13} strokeWidth={2} color={color.text} />
+              </View>
+            </View>
+          </Press>
           <View style={{ flex: 1 }}>
             <T s="title3" numberOfLines={1}>
               {s.name || "Add your name"}
@@ -63,9 +67,9 @@ function Profile() {
             <T s="headline" numberOfLines={1}>
               {carName(s.car)}
             </T>
-            {carFacts(s.car) ? (
+            {carFacts(s.car) || s.car.plate ? (
               <T s="footnote" c={color.text2} numberOfLines={1}>
-                {carFacts(s.car)}
+                {[s.car.plate, carFacts(s.car)].filter(Boolean).join(" · ")}
               </T>
             ) : null}
           </View>
