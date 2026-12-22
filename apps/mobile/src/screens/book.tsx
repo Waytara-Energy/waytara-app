@@ -1,12 +1,12 @@
 import * as React from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
-import { CalendarCheck, CalendarX, ChevronRight, Minus, Navigation, Plus, X, Zap } from "lucide-react-native";
+import { CalendarCheck, CalendarClock, CalendarX, ChevronRight, Info, Minus, Navigation, Plus, Trash2, X, Zap } from "lucide-react-native";
 import { BOOKINGS_MAX, canStart, clockText, countText, dayName, daysFrom, EARLY_MIN, HOLD_MIN, holdEnd, LENGTHS, LONG_MAX, MIN, minutesForUnits, phaseOf, startAt, startsOf, whenText, type Booking, type Span } from "@/data/booking";
 import { hoursOn, type Charger } from "@/data/chargers";
 import { minutesText, rupees } from "@/data/money";
 import { carName, type Vehicle } from "@/data/vehicles";
-import { Button, Circle, Link, Press } from "@/ui/buttons";
+import { Button, Circle, Press } from "@/ui/buttons";
 import { Glass } from "@/ui/glass";
 import { haptic } from "@/ui/haptics";
 import { useShort } from "@/ui/keypad";
@@ -18,7 +18,7 @@ import { Top } from "./amount";
 import { Progress } from "./charging";
 
 const WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
-const held = `Start charging within ${HOLD_MIN} minutes of your time. After that the booking is cancelled.`;
+const held = `Start within ${HOLD_MIN} min of your time.`;
 
 /** height of half an hour in the calendar */
 const HALF = 34;
@@ -199,13 +199,10 @@ export function BookStep({ c, car, move, taken, own, full, busy, onCar, onClose,
           </View>
         ) : (
           <T s="footnote" c={no ? color.amber : color.text2} center accessibilityLiveRegion="polite">
-            {no ? `There is no room for ${minutesText(long)} here. Choose a shorter time or another place.` : `Press the calendar where ${minutesText(long)} should start.`}
+            {no ? `No room for ${minutesText(long)}. Try a shorter time.` : `Tap a start time.`}
           </T>
         )}
         <Button title={busy ? "Booking" : stop ? `${BOOKINGS_MAX} bookings is the most` : same ? "Choose another time" : start ? (move ? "Confirm the new time" : "Confirm booking, pay later") : "Choose a start time"} disabled={!start || same || stop || busy} onPress={() => start && onBook({ start, end: start + long * MIN })} />
-        <T s="caption" c={color.text3} center style={{ marginTop: -4 }}>
-          Booking is free. {HOLD_MIN} minutes late and it is cancelled.
-        </T>
       </View>
     </View>
   );
@@ -319,7 +316,7 @@ export function BookedStep({ b, moved, onDirections, onDone }: { b: Booking; mov
           {carName(b.car)}
         </T>
       </View>
-      <Note text={`Plug in and start by ${clockText(holdEnd(b))}. After that the booking is cancelled and others can use the charger.`} />
+      <Note text={`Start by ${clockText(holdEnd(b))}, or it is cancelled.`} />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: space.l, marginHorizontal: space.l - pad }}>
         <Button title="Directions" icon={Navigation} quiet onPress={onDirections} style={{ flex: 1 }} />
         <Button title="Done" onPress={onDone} style={{ flex: 1 }} />
@@ -328,9 +325,11 @@ export function BookedStep({ b, moved, onDirections, onDone }: { b: Booking; mov
   );
 }
 
-const Note = ({ text }: { text: string }) => (
-  <View style={{ marginTop: space.l, padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)" }}>
-    <T s="footnote" c={color.text2} center>
+/** One short line with an ⓘ in front: what to know about a booking, nothing more. */
+const Note = ({ text, style }: { text: string; style?: object }) => (
+  <View style={[{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.l }, style]}>
+    <Info size={15} strokeWidth={1.75} color={color.text2} />
+    <T s="footnote" c={color.text2} style={{ flexShrink: 1 }}>
       {text}
     </T>
   </View>
@@ -372,32 +371,29 @@ export function BookingStep({ b, onClose, onStart, onDirections, onMove, onCance
       <T s="subhead" center>
         {carName(b.car)}
       </T>
-      <T s="footnote" c={color.text2} center style={{ marginTop: space.s, minHeight: 36 }}>
-        {sure ? "The charger is free for others again. You have not paid anything." : hold ? `The charger is kept for you until ${clockText(holdEnd(b))}. Then the booking is cancelled.` : `${held} You can start up to ${EARLY_MIN} minutes early if the charger is free.`}
-      </T>
+      <Note style={{ marginTop: space.s, minHeight: 24 }} text={sure ? "Cancel it? Nothing has been paid." : hold ? `Kept for you until ${clockText(holdEnd(b))}.` : `${held} Up to ${EARLY_MIN} min early if free.`} />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: space.l, marginHorizontal: space.l - pad }}>
         {sure ? (
           <>
             <Button title="Keep it" quiet onPress={() => setSure(false)} style={{ flex: 1 }} />
             <Button title="Cancel now" danger onPress={onCancel} style={{ flex: 1 }} />
           </>
-        ) : canStart(b, now) ? (
-          <>
-            <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
-            <Button title="Start charging" icon={Zap} onPress={onStart} style={{ flex: 1 }} />
-          </>
         ) : (
-          <Button title="Directions" icon={Navigation} onPress={onDirections} style={{ flex: 1 }} />
+          <>
+            {hold ? null : <Circle icon={CalendarClock} label="Change time" onPress={onMove} inCard at={52} />}
+            <Circle icon={Trash2} label="Cancel booking" onPress={() => setSure(true)} inCard at={52} />
+            {canStart(b, now) ? (
+              <>
+                <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
+                <Button title="Start charging" icon={Zap} onPress={onStart} style={{ flex: 1 }} />
+              </>
+            ) : (
+              <Button title="Directions" icon={Navigation} onPress={onDirections} style={{ flex: 1 }} />
+            )}
+          </>
         )}
       </View>
-      {sure ? (
-        <View style={{ height: space.s }} />
-      ) : (
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: space.l }}>
-          {hold ? null : <Link title="Change time" onPress={onMove} />}
-          <Link title="Cancel booking" onPress={() => setSure(true)} />
-        </View>
-      )}
+      <View style={{ height: space.s }} />
     </View>
   );
 }

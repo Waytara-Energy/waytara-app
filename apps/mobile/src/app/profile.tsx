@@ -1,13 +1,12 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Bell, CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
+import { CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, ShieldCheck, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
 import { LIVE, SERVER } from "@/data/live/on";
 import { useSample } from "@/data/live/sample";
 import { rupees } from "@/data/money";
-import { NOTICES } from "@/data/notices";
 import { tapText } from "@/data/tap";
 import { carPicture } from "@/data/car-picture";
 import { carFacts, carName } from "@/data/vehicles";
@@ -29,7 +28,6 @@ function Profile() {
   const s = useStore();
   const [, save] = useSave();
   const sample = useSample();
-  const on = NOTICES.filter((n) => s.notices[n.key]).length;
   const [lockOn, setLockOn] = useLockSetting();
   const lockName = useUnlockName();
   return (
@@ -60,16 +58,8 @@ function Profile() {
 
       {s.car && carPicture(s.car) ? (
         <Press label={`Your car, ${carName(s.car)}. Change it`} onPress={() => router.push("/vehicles")} buzz={false} style={{ marginTop: space.l }}>
-          <View style={{ padding: space.l, paddingTop: space.m, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
-            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-              <T s="footnote" c={color.text2}>
-                Your car
-              </T>
-              <T s="subhead" c={color.greenText}>
-                Change
-              </T>
-            </View>
-            <CarPictureView car={s.car} width="100%" style={{ alignSelf: "center", maxWidth: 360, marginVertical: space.m }} />
+          <View style={{ padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
+            <CarPictureView car={s.car} width="100%" style={{ alignSelf: "center", maxWidth: 360, marginBottom: space.m }} />
             <T s="headline" numberOfLines={1}>
               {carName(s.car)}
             </T>
@@ -92,12 +82,12 @@ function Profile() {
         <Row icon={Users} title="Family and friends" sub={s.members.length ? `${s.members.length} ${s.members.length === 1 ? "person charges" : "people charge"} on your account` : "Let others charge on your account"} onPress={() => router.push("/family")} />
         <Row icon={Gauge} title="Limits" sub={limitsText(s.limits)} onPress={() => router.push("/limits")} />
         {LIVE ? null : <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />}
-        <Row icon={Bell} title="Notifications" sub={LIVE ? "Charging, bookings and money" : on === NOTICES.length ? "All on" : on ? `${on} of ${NOTICES.length} on` : "Off"} onPress={() => router.push("/notifications")} />
+        <Row icon={ShieldCheck} title="Permissions" sub="Notifications, location, camera" onPress={() => router.push("/permissions")} />
         {LOCK_HERE ? (
           <Row
             icon={Fingerprint}
-            title={`Lock with ${lockName}`}
-            sub="Asked when the app opens"
+            title="App lock"
+            sub="Fingerprint, face or phone PIN, like UPI apps"
             toggle={lockOn}
             onToggle={(to) =>
               void (async () => {
@@ -111,7 +101,7 @@ function Profile() {
         ) : null}
       </Group>
       <Group>
-        <Row icon={Headset} title="Help" sub={s.reports.some((r) => !r.seen) ? "WayTara answered you" : "Report a problem, call us, answers"} onPress={() => router.push("/help")} />
+        <Row icon={Headset} title="Support" sub={s.reports.some((r) => !r.seen) ? "WayTara answered you" : "Chat with us, call us, answers"} onPress={() => router.push("/help")} />
         <Row icon={FileText} title="Terms and privacy" onPress={() => router.push("/terms")} />
       </Group>
       <Group>
