@@ -16,4 +16,6 @@ export const CONTACT = {
   privacy: "privacy@waytaraenergy.com",
   grievance: "grievance@waytaraenergy.com",
   security: "security@waytaraenergy.com",
+  /** charger and site owners */
+  partners: "partners@waytaraenergy.com",
 } as const;
