@@ -5,3 +5,7 @@ ios/
 android/
 expo-env.d.ts
 src/map/worker-code.ts
+
+# Firebase: the Android file reaches EAS builds as the file variable GOOGLE_SERVICES_JSON; service-account keys never belong here
+google-services.json
+*firebase-adminsdk*.json
