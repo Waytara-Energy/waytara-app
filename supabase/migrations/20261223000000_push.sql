@@ -89,10 +89,11 @@ begin
   -- 2. the live card of each running charge, and its end
   for s in
     select se.id, se.user_id, se.status, se.kwh, se.power_kw, se.prepaid, se.price_per_kwh, se.pay_method, se.target_kwh, se.connection_lost,
-           si.name as site, pl.session_id is not null as known, pl.status as was_status, pl.kwh as was_kwh, pl.lost as was_lost
+           si.name as site, nullif(trim(coalesce(v.brand, '') || ' ' || coalesce(v.model, '')), '') as car, pl.session_id is not null as known, pl.status as was_status, pl.kwh as was_kwh, pl.lost as was_lost
       from public.sessions se
       join public.chargers ch on ch.id = se.charger_id
       join public.sites si on si.id = ch.site_id
+      left join public.vehicles v on v.id = se.vehicle_id
       left join private.push_live pl on pl.session_id = se.id
      where se.user_id is not null and (se.status in ('pending', 'starting', 'charging', 'stopping') or pl.session_id is not null)
   loop
@@ -103,7 +104,7 @@ begin
       continue;
     else
       info := jsonb_build_object(
-        'session', s.id, 'site', s.site, 'kwh', s.kwh, 'price', s.price_per_kwh, 'paid', s.prepaid, 'free', s.pay_method = 'free',
+        'session', s.id, 'site', s.site, 'car', s.car, 'kwh', s.kwh, 'price', s.price_per_kwh, 'paid', s.prepaid, 'free', s.pay_method = 'free',
         'target', coalesce(s.target_kwh, case when s.prepaid > 0 and s.price_per_kwh > 0 then round(s.prepaid / s.price_per_kwh, 3) end),
         'kw', s.power_kw, 'lost', s.connection_lost, 'starting', s.status in ('pending', 'starting'));
       if p_mark then

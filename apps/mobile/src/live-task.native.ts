@@ -1,5 +1,6 @@
 import * as TaskManager from "expo-task-manager";
 import { liveCard } from "../modules/live-charge";
+import { carPicture } from "./data/car-picture";
 import { liveText, type LiveInfo } from "./data/live-text";
 
 // Silent pushes from the server keep the live charging card (lock screen, status bar) up to date while the app is in the background or
@@ -8,6 +9,8 @@ export const LIVE_TASK = "waytara-live-charge";
 
 interface LivePush extends LiveInfo {
   end?: boolean;
+  /** "Tata Nexon EV": its picture is shown */
+  car?: string | null;
 }
 
 /** The server's data, wherever Expo and Android put it. */
@@ -35,5 +38,5 @@ TaskManager.defineTask(LIVE_TASK, async ({ data }) => {
   const live = livePush(data);
   if (!live) return;
   if (live.end) liveCard.clear();
-  else liveCard.show(liveText(live));
+  else liveCard.show(liveText(live), carPicture(live.car)?.key ?? "");
 });

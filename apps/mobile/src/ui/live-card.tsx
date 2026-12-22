@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Platform } from "react-native";
 import { liveCard } from "../../modules/live-charge";
+import { carPicture } from "@/data/car-picture";
 import { liveText } from "@/data/live-text";
 import { useStore } from "@/data/store";
 
@@ -13,7 +14,7 @@ export function LiveCardSync() {
     if (Platform.OS !== "android") return;
     if (l) {
       shown.current = true;
-      liveCard.show(liveText({ site: l.c.site, kwh: l.kwh, price: l.c.price, paid: l.paid, free: l.by === "free", target: l.target, kw: l.kw ?? null, lost: l.lost }));
+      liveCard.show(liveText({ site: l.c.site, kwh: l.kwh, price: l.c.price, paid: l.paid, free: l.by === "free", target: l.target, kw: l.kw ?? null, lost: l.lost }), carPicture(l.car)?.key ?? "");
     } else if (shown.current) {
       // only after a charge this app showed: at the start the charge is not loaded yet, and a push may have drawn the card
       shown.current = false;

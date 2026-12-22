@@ -25,9 +25,10 @@ class LiveChargeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("LiveCharge")
 
-    // title: "Charging · 18.4 kWh"; text: "₹312 · 7.2 kW · WayTara Office"; chip: "18.4 kWh"; progress: 0-100, or below 0 when there is no target
-    Function("show") { title: String, text: String, chip: String, progress: Int ->
-      show(title, text, chip, progress)
+    // title: "Charging · 18.4 kWh"; text: "₹312 · 7.2 kW · WayTara Office"; chip: "18.4 kWh"; progress: 0-100, or below 0 when there is no
+    // target; car: the key of the person's car picture (res/drawable-nodpi/car_<key>.webp), "" for none
+    Function("show") { title: String, text: String, chip: String, progress: Int, car: String ->
+      show(title, text, chip, progress, car)
     }
 
     Function("clear") {
@@ -43,7 +44,7 @@ class LiveChargeModule : Module() {
 
   private fun manager() = context.getSystemService(NotificationManager::class.java)
 
-  private fun show(title: String, text: String, chip: String, progress: Int) {
+  private fun show(title: String, text: String, chip: String, progress: Int, car: String) {
     val nm = manager()
     if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
       nm.createNotificationChannel(
@@ -56,6 +57,11 @@ class LiveChargeModule : Module() {
     }
     val icon = context.resources.getIdentifier("notification_icon", "drawable", context.packageName)
       .takeIf { it != 0 } ?: context.applicationInfo.icon
+    // the person's own car: on the right of the card, and riding along the bar
+    val carPicture = car.takeIf { it.matches(Regex("[a-z0-9_]+")) }
+      ?.let { context.resources.getIdentifier("car_$it", "drawable", context.packageName) }
+      ?.takeIf { it != 0 }
+      ?.let { Icon.createWithResource(context, it) }
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
       data = Uri.parse("waytaracharge://")
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -74,13 +80,14 @@ class LiveChargeModule : Module() {
       .setCategory(Notification.CATEGORY_PROGRESS)
       .setVisibility(Notification.VISIBILITY_PUBLIC)
     tap?.let { b.setContentIntent(it) }
+    carPicture?.let { b.setLargeIcon(it) }
 
     if (Build.VERSION.SDK_INT >= 36) {
       // a Live Update: the bar fills toward the target, with the car's bolt riding on it
       val style = Notification.ProgressStyle()
         .setStyledByProgress(true)
         .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(GREEN)))
-        .setProgressTrackerIcon(Icon.createWithResource(context, icon))
+        .setProgressTrackerIcon(carPicture ?: Icon.createWithResource(context, icon))
       if (progress >= 0) style.setProgress(progress.coerceIn(0, 100)) else style.setProgressIndeterminate(true)
       b.setStyle(style)
       b.setShortCriticalText(chip)
