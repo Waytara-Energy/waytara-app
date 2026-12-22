@@ -3,10 +3,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { Building2, FileText, Map as MapIcon, ReceiptText, ShieldCheck, type LucideIcon } from "lucide-react-native";
 import { CONTACT } from "@/data/contact";
-import { CHECKED, DOCS, type DocKey } from "@/data/legal";
+import { DOCS, type DocKey } from "@/data/legal";
+import { LegalView } from "@/screens/legal";
 import { Group, Page, Row } from "@/ui/page";
 import { T } from "@/ui/text";
-import { color, radius, space } from "@/ui/tokens";
+import { color, space } from "@/ui/tokens";
 
 const ICON: Record<DocKey, LucideIcon> = { terms: FileText, refunds: ReceiptText, privacy: ShieldCheck, owners: Building2 };
 const KEYS = Object.keys(DOCS) as DocKey[];
@@ -49,28 +50,5 @@ export default function Terms() {
 }
 
 function Reader({ id }: { id: DocKey }) {
-  const d = DOCS[id];
-  return (
-    <Page title={d.title}>
-      {CHECKED ? null : (
-        <View style={{ padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(251,191,36,0.10)" }}>
-          <T s="footnote" c={color.amber}>
-            Draft. A lawyer checks this text before the app goes live.
-          </T>
-        </View>
-      )}
-      {d.sections.map((x, i) => (
-        <View key={x.h} style={{ paddingHorizontal: space.l, gap: space.s }}>
-          <T s="headline" accessibilityRole="header">
-            {i + 1}. {x.h}
-          </T>
-          {x.p.map((p) => (
-            <T key={p} s="subhead" c={color.text2} style={{ lineHeight: 22 }}>
-              {p}
-            </T>
-          ))}
-        </View>
-      ))}
-    </Page>
-  );
+  return <LegalView id={id} />;
 }
