@@ -1,11 +1,19 @@
-// How to reach WayTara: the same numbers as on the website (apps/web/src/lib/site.ts).
+// How to reach WayTara: the same as on the website (apps/web/src/lib/site.ts in the website repo).
+// Mailboxes and the office number given by the user on 2026-12-22.
 export const CONTACT = {
   company: "WayTara Energy LLP",
   address: "No. 6 & 7, 3rd Floor, 5th Street, Dr. Radhakrishnan Salai, Mylapore, Chennai - 600 004",
-  phone: "+91 93848 00141",
-  phoneHref: "tel:+919384800141",
+  /** the office number, for calls and WhatsApp */
+  phone: "+91 93630 21195",
+  phoneHref: "tel:+919363021195",
   whatsapp: "+91 93630 21195",
   whatsappHref: "https://wa.me/919363021195",
-  email: "hello@waytaraenergy.com",
-  emailHref: "mailto:hello@waytaraenergy.com",
+  hours: "Monday to Saturday, 8 AM to 8 PM",
+  /** help with charging, the app and accounts */
+  email: "support@waytaraenergy.com",
+  emailHref: "mailto:support@waytaraenergy.com",
+  billing: "billing@waytaraenergy.com",
+  privacy: "privacy@waytaraenergy.com",
+  grievance: "grievance@waytaraenergy.com",
+  security: "security@waytaraenergy.com",
 } as const;

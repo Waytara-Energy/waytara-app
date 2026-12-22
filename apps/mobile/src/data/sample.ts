@@ -154,7 +154,7 @@ export function useSampleAccount() {
     const cap = capOf(c, by === "free");
     const now = Date.now();
     setLast(null);
-    setLive({ c, car: car ?? undefined, by, paid, target: cap ? Math.min(want, cap.kwh) : want, kwh: 0, ends: cap && cap.kwh < want ? cap.why : "paid" });
+    setLive({ c, car: car ?? SAMPLE_CAR, by, paid, target: cap ? Math.min(want, cap.kwh) : want, kwh: 0, ends: cap && cap.kwh < want ? cap.why : "paid" });
     setBookings((x) => x.map((b) => (b.state === "booked" && b.c.id === c.id && (inPay || canStart(b, now)) && b.start - now < 15 * MIN ? { ...b, state: "used" } : b)));
   };
 

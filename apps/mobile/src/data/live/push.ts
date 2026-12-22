@@ -29,3 +29,8 @@ export async function pushOn(): Promise<string | null> {
   }
   return "Notifications could not be turned on right now.";
 }
+
+export const pushAllowed = async () => canPush() && Notification.permission === "granted";
+// the phone keeps its address fresh and forgets it at sign-out (push.native.ts); a browser's subscription stays with the browser
+export const pushAgain = async () => {};
+export const pushOff = async () => {};

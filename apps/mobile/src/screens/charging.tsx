@@ -4,11 +4,13 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import Svg, { Circle as Ring, Defs, LinearGradient, Stop } from "react-native-svg";
 import { Car, Check, CircleAlert, ReceiptText, Star } from "lucide-react-native";
 import { Button, Link, Press } from "@/ui/buttons";
+import { CarPictureView } from "@/ui/car-picture";
 import { haptic } from "@/ui/haptics";
 import { useShort } from "@/ui/keypad";
 import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space, type } from "@/ui/tokens";
+import { carPicture } from "@/data/car-picture";
 import { broke, WHY_TEXT } from "@/data/ending";
 import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { kmFor } from "@/data/vehicles";
@@ -44,9 +46,12 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
   const at = short ? 176 : 208;
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
-      <Top c={live.c}>
-        <Pulse lost={live.lost} />
-      </Top>
+      {/* only a lost connection is said up here: that it charges is clear from the screen itself */}
+      <Top c={live.c}>{live.lost ? <Pulse lost /> : null}</Top>
+      {carPicture(live.car) ? (
+        <CarCharging live={live} short={short} />
+      ) : (
+      <>
       <View accessible accessibilityLabel={target === null ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(target)}`} style={{ width: at, height: at, alignSelf: "center", alignItems: "center", justifyContent: "center", marginTop: short ? space.m : space.l, marginBottom: short ? space.m : space.l }}>
         <Progress at={at} share={target === null ? 1 : Math.min(1, live.kwh / target)} />
         <T s="hero" maxFontSizeMultiplier={1} style={{ fontSize: 56, lineHeight: 64, fontVariant: ["tabular-nums"] }}>
@@ -57,21 +62,25 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
         </T>
       </View>
       <Range km={kmFor(live.kwh, live.car)} of={target === null ? null : kmFor(target, live.car)} />
+      </>
+      )}
       <View style={{ flexDirection: "row" }}>
         <Stat label="Time left" value={left} />
         <Stat label="Power" value={kw ? `${Math.round(kw * 10) / 10} kW` : "…"} line />
         <Stat label="So far" value={live.by === "free" ? "Free" : rupees(cost)} line />
       </View>
-      <T s="footnote" c={color.text2} center style={{ marginTop: space.l, minHeight: 36 }}>
-        {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? `You can leave the ${Platform.OS === "web" ? "page" : "app"}. We tell you when it is done.` : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "bill" ? `${rupees(cost)} is written on the bill of the site.` : live.by === "wallet" || live.by === "family" ? `Only ${rupees(cost)} is taken from ${live.by === "wallet" ? "your" : "the"} wallet.` : `${rupees(back)} goes back to where you paid from.`}
-        {live.c.test ? ` ${TEST}` : ""}
+      {live.lost || sure || live.c.test ? (
+      <T s="footnote" c={color.text2} center style={{ marginTop: space.l }}>
+        {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? "" : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "bill" ? `${rupees(cost)} is written on the bill of the site.` : live.by === "wallet" || live.by === "family" ? `Only ${rupees(cost)} is taken from ${live.by === "wallet" ? "your" : "the"} wallet.` : `${rupees(back)} goes back to where you paid from.`}
+        {live.c.test ? `${sure || live.lost ? " " : ""}${TEST}` : ""}
       </T>
+      ) : null}
       {wrong ? (
         <T s="footnote" c={color.red} center accessibilityLiveRegion="assertive">
           {wrong}
         </T>
       ) : null}
-      <View style={{ flexDirection: "row", gap: space.m, marginTop: space.m, marginHorizontal: space.l - pad }}>
+      <View style={{ flexDirection: "row", gap: space.m, marginTop: short ? space.l : space.xl, marginHorizontal: space.l - pad }}>
         {stopping ? (
           <Button title="Stopping" quiet disabled style={{ flex: 1 }} />
         ) : sure && !live.lost ? (
@@ -82,6 +91,32 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
         ) : (
           <Button title="Stop charging" quiet disabled={live.lost} onPress={() => setSure(true)} style={{ flex: 1 }} />
         )}
+      </View>
+    </View>
+  );
+}
+
+/** The person's own car, with a thin bar that fills toward the target, the kWh and the range added under it. */
+function CarCharging({ live, short }: { live: Live; short: boolean }) {
+  const { target } = live;
+  const share = target === null ? null : Math.min(1, live.kwh / target);
+  const km = kmFor(live.kwh, live.car);
+  return (
+    <View accessible accessibilityLabel={`${target === null ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(target)}`}, about ${km} kilometres of range added`} style={{ marginTop: short ? space.l : space.xl, marginBottom: short ? space.l : space.xl }}>
+      {/* as wide as the bar under it: the car lines up with both edges */}
+      <CarPictureView car={live.car} width="100%" style={{ alignSelf: "center", maxWidth: 420 }} />
+      {share === null ? null : (
+        <View style={{ height: 4, borderRadius: 2, backgroundColor: color.line, marginTop: short ? space.l : space.xl, overflow: "hidden" }}>
+          <View style={{ width: `${Math.max(2, share * 100)}%`, height: 4, borderRadius: 2, backgroundColor: color.greenText }} />
+        </View>
+      )}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: space.s }}>
+        <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
+          {target === null ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(target)}`}
+        </T>
+        <T s="footnote" c={color.greenText} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
+          +{km} km range
+        </T>
       </View>
     </View>
   );

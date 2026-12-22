@@ -9,11 +9,13 @@ import { useSample } from "@/data/live/sample";
 import { rupees } from "@/data/money";
 import { NOTICES } from "@/data/notices";
 import { tapText } from "@/data/tap";
-import { carName } from "@/data/vehicles";
+import { carPicture } from "@/data/car-picture";
+import { carFacts, carName } from "@/data/vehicles";
 import { useStore } from "@/data/store";
 import { phoneText } from "@/screens/sign-in";
 import { LOCK_HERE, phoneHasLock, useLockSetting } from "@/ui/app-lock";
 import { Press } from "@/ui/buttons";
+import { CarPictureView } from "@/ui/car-picture";
 import { gated } from "@/ui/gate";
 import { Group, Page, Row } from "@/ui/page";
 import { useSave } from "@/ui/save";
@@ -55,6 +57,30 @@ function Profile() {
           </T>
         </View>
       </Press>
+
+      {s.car && carPicture(s.car) ? (
+        <Press label={`Your car, ${carName(s.car)}. Change it`} onPress={() => router.push("/vehicles")} buzz={false} style={{ marginTop: space.l }}>
+          <View style={{ padding: space.l, paddingTop: space.m, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+              <T s="footnote" c={color.text2}>
+                Your car
+              </T>
+              <T s="subhead" c={color.greenText}>
+                Change
+              </T>
+            </View>
+            <CarPictureView car={s.car} width="100%" style={{ alignSelf: "center", maxWidth: 360, marginVertical: space.m }} />
+            <T s="headline" numberOfLines={1}>
+              {carName(s.car)}
+            </T>
+            {carFacts(s.car) ? (
+              <T s="footnote" c={color.text2} numberOfLines={1}>
+                {carFacts(s.car)}
+              </T>
+            ) : null}
+          </View>
+        </Press>
+      ) : null}
 
       <Group>
         <Row icon={Car} title="Vehicles" sub={s.car ? `${carName(s.car)}${s.cars.length > 1 ? ` and ${s.cars.length - 1} more` : ""}` : "Not chosen yet"} onPress={() => router.push("/vehicles")} />

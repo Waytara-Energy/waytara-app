@@ -609,6 +609,41 @@ await check("a phone sign-in needs a signed-in session, and nobody reads the lis
   await refused("rahul", "select * from private.phone_sign_ins", []);
 });
 
+group("Push notifications");
+await check("new notifications and the running charge's live card go to the phone, once each, and only changes", async () => {
+  const u = sid("rahul");
+  const q = (sql, p) => db.query(sql, p);
+  await q("insert into public.push_tokens (user_id, platform, token) values ($1, 'android', 'ExponentPushToken[t-phone]'), ($1, 'web', 'web-t')", [u]);
+  const [{ id: notice }] = (await q("insert into public.notifications (user_id, kind, title, body) values ($1, 'charge_finished', 'Charging finished', '4.3 kWh') returning id", [u])).rows;
+  const [{ id: se }] = (await q("insert into public.sessions (charger_id, connector_no, user_id, status, pay_method, price_per_kwh, prepaid, kwh, power_kw, started_at) values ($1, 9, $2, 'charging', 'upi', 17, 170, 4.25, 7.2, now()) returning id", [sid("m1"), u])).rows;
+  // other tests leave notifications for rahul too: only this one and this charge are looked at
+  const due = async () => (await q("select private.push_due(true) m")).rows[0].m.filter((m) => m.data.notice === notice || m.data.live?.session === se);
+  const first = await due();
+  eq(first.map((m) => m.to), ["ExponentPushToken[t-phone]", "ExponentPushToken[t-phone]"], "one notice and one live update, to the phone only:");
+  eq([first[0].title, first[0].channelId, first[0].data.notice], ["Charging finished", "charging", notice]);
+  eq([first[1].title, first[1].data.live.session, first[1].data.live.kwh, first[1].data.live.target, first[1].data.live.kw], [undefined, se, 4.25, 10, 7.2]);
+  eq((await due()).length, 0, "nothing new:");
+  await q("update public.sessions set kwh = 5 where id = $1", [se]);
+  eq((await due()).map((m) => m.data.live.kwh), [5], "after more kWh:");
+  await q("update public.sessions set status = 'finished', ended_at = now() where id = $1", [se]);
+  eq((await due()).map((m) => [m.data.live.session, m.data.live.end]), [[se, true]], "the end:");
+  eq((await due()).length, 0, "after the end:");
+  await q("delete from public.sessions where id = $1", [se]);
+  await q("delete from public.notifications where id = $1", [notice]);
+});
+await check("a new phone replaces the old phone's address, sign-out forgets it, and nobody else may send or read", async () => {
+  await keep("rahul", "select public.register_push('ExponentPushToken[t-new]', 'android')");
+  const mine = async () => (await db.query("select token from public.push_tokens where user_id = $1 order by token", [sid("rahul")])).rows.map((r) => r.token);
+  eq(await mine(), ["ExponentPushToken[t-new]", "web-t"], "the old phone is gone, the browser stays:");
+  await keep("rahul", "select public.forget_push('ExponentPushToken[t-new]')");
+  await keep("fathima", "select public.forget_push('web-t')");
+  eq(await mine(), ["web-t"], "only the owner forgets an address:");
+  await refused("rahul", "select private.push_due(false)", []);
+  await refused("anon", "select public.register_push('x', 'android')", []);
+  await refused("rahul", "select * from private.push_live", []);
+  await db.query("delete from public.push_tokens where user_id = $1", [sid("rahul")]);
+});
+
 group("Removing the sample data");
 await check("leaves nothing behind", async () => {
   await db.query("delete from public.customers where name = 'Test Hospital'").catch(() => {});

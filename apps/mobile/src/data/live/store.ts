@@ -48,7 +48,7 @@ import {
 import { approved, onPhone, openApp, openPayment, settled, type Apps, type Mode } from "./pay";
 import { sendSms, signIn } from "./phone";
 import { SERVER } from "./on";
-import { pushOn, worker } from "./push";
+import { pushAgain, pushOff, pushOn, worker } from "./push";
 
 // The real account, for the website: the same fields as the sample account (sample.ts), read from WayTara's server and kept up to date while the
 // page is open. What the server sends stays here as it came; what the screens show is worked out from it.
@@ -138,6 +138,10 @@ export function useLiveAccount(): Account {
     setRun(null);
     setLastId(null);
   };
+  // notifications: once allowed, the phone's address is told to the server again at every start (it can change)
+  React.useEffect(() => {
+    if (Platform.OS !== "web" && session === "in") void pushAgain();
+  }, [session]);
   // one phone at a time: whenever the app comes back, the server is asked whether this phone's sign-in still counts
   React.useEffect(() => {
     if (!SERVER || Platform.OS === "web" || session !== "in") return;
@@ -418,6 +422,8 @@ export function useLiveAccount(): Account {
     return made ? { id: made.id, no: String(made.no) } : { error: errorOf(r, "Your report could not be sent. Try again.") };
   };
   const signOut = async () => {
+    // first, while still signed in: this phone gets no more of this person's notifications
+    await pushOff();
     await call("sign-out", {});
     forget();
     setTyped("");
