@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View } from "react-native";
-import { Wallet, X, Zap } from "lucide-react-native";
+import { X, Zap } from "lucide-react-native";
 import { Button, Circle, Link } from "@/ui/buttons";
 import { Keypad, useShort } from "@/ui/keypad";
 import { Bar, CarLine, PlugIn } from "@/ui/parts";
@@ -42,7 +42,7 @@ export function Top({ c, children }: { c: Charger; children?: React.ReactNode })
   );
 }
 
-export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose, onNext, onWallet }: { c: Charger; car: Vehicle | null; cap: Cap | null; onCar: () => void; text: string; setText: (v: string) => void; plugged: boolean; onClose: () => void; onNext: () => void; onWallet: () => void }) {
+export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose, onNext }: { c: Charger; car: Vehicle | null; cap: Cap | null; onCar: () => void; text: string; setText: (v: string) => void; plugged: boolean; onClose: () => void; onNext: () => void }) {
   const [fresh, setFresh] = React.useState(true);
   const gap = useShort() ? space.m : space.xl;
   const amount = Number(text) || 0;
@@ -51,9 +51,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
   const over = LIVE && cap?.why === "limit" && kwh > cap.kwh;
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
-      <Top c={c}>
-        <Circle icon={Wallet} label="Wallet" onPress={onWallet} inCard />
-      </Top>
+      <Top c={c} />
       {car ? <CarLine car={car} onPress={onCar} /> : null}
       <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${amount} rupees, about ${kwh} kilowatt hours`} style={{ marginVertical: gap }}>
         <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={text ? color.text : color.text3}>
@@ -65,11 +63,6 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
         {cap && cap.kwh < kwh ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
             {cap.text} {cap.kwh >= MIN_KWH && !over ? "The rest goes back to you." : ""}
-          </T>
-        ) : null}
-        {c.test ? (
-          <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
-            {TEST}
           </T>
         ) : null}
       </View>

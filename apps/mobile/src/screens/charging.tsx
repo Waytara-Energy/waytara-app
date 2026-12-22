@@ -15,7 +15,7 @@ import { broke, WHY_TEXT } from "@/data/ending";
 import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { kmFor } from "@/data/vehicles";
 import { PAY_NAME, type Charge, type Live } from "@/data/store";
-import { TEST, Top } from "./amount";
+import { Top } from "./amount";
 
 /** A charge that is running: the kWh in a ring that fills up, what it costs so far, and stopping it. */
 export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promise<string | null> }) {
@@ -69,10 +69,9 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
         <Stat label="Power" value={kw ? `${Math.round(kw * 10) / 10} kW` : "…"} line />
         <Stat label="So far" value={live.by === "free" ? "Free" : rupees(cost)} line />
       </View>
-      {live.lost || sure || live.c.test ? (
+      {live.lost || sure ? (
       <T s="footnote" c={color.text2} center style={{ marginTop: space.l }}>
         {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? "" : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "bill" ? `${rupees(cost)} is written on the bill of the site.` : live.by === "wallet" || live.by === "family" ? `Only ${rupees(cost)} is taken from ${live.by === "wallet" ? "your" : "the"} wallet.` : `${rupees(back)} goes back to where you paid from.`}
-        {live.c.test ? `${sure || live.lost ? " " : ""}${TEST}` : ""}
       </T>
       ) : null}
       {wrong ? (

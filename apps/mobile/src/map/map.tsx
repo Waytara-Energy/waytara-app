@@ -23,7 +23,7 @@ export interface Pin {
 const TONE = { free: "#16a862", busy: "#f59e0b", off: "#7c8782" };
 
 /** `quiet`: the chargers are only shown, pressing one does nothing; the map can still be moved and zoomed. */
-export default function ChargeMap({ pins, quiet, selected, me, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; focus: { lat: number; lng: number; zoom: number; key: number } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
+export default function ChargeMap({ pins, quiet, selected, me, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<ml.Map | null>(null);
   const marks = React.useRef(new Map<string, { m: ml.Marker; el: HTMLElement }>());
@@ -114,7 +114,20 @@ export default function ChargeMap({ pins, quiet, selected, me, focus, padTop, pa
 
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   React.useEffect(() => {
-    if (focus) map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: still ? 0 : 800 });
+    if (!focus) return;
+    // the charger and the driver near it: both on the screen, as close as they fit
+    if (focus.both) {
+      const b = focus.both;
+      map.current?.fitBounds(
+        [
+          [Math.min(b.lng, focus.lng), Math.min(b.lat, focus.lat)],
+          [Math.max(b.lng, focus.lng), Math.max(b.lat, focus.lat)],
+        ],
+        { padding: { top: padTop + 48, bottom: padBottom + 48, left: 64, right: 64 }, maxZoom: focus.zoom, duration: still ? 0 : 800 },
+      );
+      return;
+    }
+    map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: still ? 0 : 800 });
   }, [focus, padTop, padBottom, still]);
 
   return (

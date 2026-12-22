@@ -6,6 +6,8 @@ export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32 } as const;
 
 /** The gap between a glass card and the edge of the screen. */
 export const margin = 16;
+/** The gap between the card over the map and the edge of the screen: closer than a page, so the card is wide. */
+export const edge = 10;
 /** On a wide screen (a computer, a tablet) the card and the pages do not get wider than this. */
 export const widest = { card: 480, page: 720 } as const;
 /** Inside a glass card. */
@@ -28,6 +30,8 @@ export const color = {
   /** over the blur, where Apple's own glass is not there (Android, web, iOS before 26) */
   glass: "rgba(13,17,15,0.66)",
   glassEdge: "rgba(255,255,255,0.16)",
+  /** a glass card on Android, which cannot blur: nearly solid */
+  glassSolid: "rgba(17,21,19,0.96)",
   /** controls inside a card: plain, never glass on glass */
   fill: "rgba(255,255,255,0.10)",
   fillPressed: "rgba(255,255,255,0.18)",

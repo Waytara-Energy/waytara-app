@@ -1,30 +1,32 @@
 import * as React from "react";
-import { Image, Linking, Platform, Text, View, type TextStyle } from "react-native";
+import { Image, Platform, Text, View, type TextStyle } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { printToFileAsync } from "expo-print";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
-import { Download, ReceiptText, Share as ShareIcon } from "lucide-react-native";
+import { Headset, ReceiptText, Share as ShareIcon } from "lucide-react-native";
 import { code39 } from "@/data/barcode";
 import { broke, WHY } from "@/data/ending";
 import { LIVE } from "@/data/live/on";
 import { gstIn, minutesFor, minutesText, rupees } from "@/data/money";
 import { PAY_NAME, useStore, type Charge } from "@/data/store";
 import { carName } from "@/data/vehicles";
-import { Button, Link } from "@/ui/buttons";
+import { Button, Circle } from "@/ui/buttons";
 import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Empty, Page } from "@/ui/page";
-import { say } from "@/ui/say";
+import { choose, say } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, space } from "@/ui/tokens";
 
 const INK = "#16201B";
 const PAPER = "#FCFCF8";
-/** a receipt printer has letters that are all as wide */
-const MONO: TextStyle = { fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" }), color: INK, fontSize: 12, lineHeight: 18 };
+/** the app's own letters, with figures that are all as wide so the amounts line up */
+const MONO: TextStyle = { fontFamily: "Poppins_400Regular", fontVariant: ["tabular-nums"], color: INK, fontSize: 12, lineHeight: 18 };
+const BOLD: TextStyle = { fontFamily: "Poppins_600SemiBold" };
 /** the paper comes out line by line */
 const LINES = 20;
 const LINE_MS = 110;
@@ -68,22 +70,40 @@ function Receipt() {
       </Page>
     );
 
-  /** The whole receipt as a picture, the way payment apps share one. */
-  const share = async () => {
+  /** The whole receipt as a picture or a PDF, through the phone's own share sheet (which can also save it to the phone). */
+  const share = async (as: "png" | "pdf") => {
     if (busy) return;
     setBusy(true);
     try {
-      if (Platform.OS === "web" || !(await isAvailableAsync())) return say("Sharing works in the phone app", "This device has no app to share a picture with.");
-      const uri = await captureRef(paper, { format: "png", quality: 1, result: "tmpfile", fileName: `WayTara-receipt-${x.id}` });
-      await shareAsync(uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: "Share receipt" });
+      if (!(await isAvailableAsync())) return say("Sharing is not possible here", "This device has no app to share with.");
+      const name = `WayTara-receipt-${x.id}`;
+      if (as === "png") {
+        const uri = await captureRef(paper, { format: "png", quality: 1, result: "tmpfile", fileName: name });
+        await shareAsync(uri, { mimeType: "image/png", UTI: "public.png", dialogTitle: "Share receipt" });
+      } else {
+        const png = await captureRef(paper, { format: "png", quality: 1, result: "base64" });
+        const { uri } = await printToFileAsync({ html: `<html><body style="margin:0;display:flex;justify-content:center;background:#fff"><img src="data:image/png;base64,${png}" style="width:360px;margin:24px auto"/></body></html>` });
+        await shareAsync(uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: "Share receipt" });
+      }
     } catch {
-      say("The picture was not made", "Please try again.");
+      say("The receipt was not made", "Please try again.");
     } finally {
       setBusy(false);
     }
   };
+  const ask = () =>
+    Platform.OS === "web"
+      ? window.print()
+      : choose("Share the receipt as", [
+          { text: "Picture", run: () => void share("png") },
+          { text: "PDF", run: () => void share("pdf") },
+        ]);
   return (
-    <Page title="Receipt" foot={<Button title={printed ? (busy ? "Making the picture" : LIVE ? "Save as PDF" : "Share as a picture") : "Printing your receipt"} icon={LIVE ? Download : ShareIcon} disabled={!printed || busy || (LIVE && x.why === "nostart")} onPress={() => (LIVE ? void Linking.openURL(`/api/c/history/${x.id}/pdf`) : void share())} />}>
+    <Page
+      title="Receipt"
+      right={<Circle icon={Headset} label="Support for this charge" onPress={() => router.push(`/report?charge=${x.id}`)} />}
+      foot={<Button title={printed ? (busy ? "Making the receipt" : "Share") : "Printing your receipt"} icon={ShareIcon} disabled={!printed || busy} onPress={ask} />}
+    >
       <View>
         <Machine on={!printed} />
         <View style={{ marginTop: -16, marginHorizontal: 22, overflow: "hidden" }}>
@@ -94,7 +114,6 @@ function Receipt() {
           </Animated.View>
         </View>
       </View>
-      <Link title="Something wrong? Report a problem" onPress={() => router.push(`/report?charge=${x.id}`)} />
     </Page>
   );
 }
@@ -127,14 +146,14 @@ function Machine({ on }: { on: boolean }) {
 const WHEN = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 
 const P = ({ t, center, bold, big }: { t: string; center?: boolean; bold?: boolean; big?: boolean }) => (
-  <Text maxFontSizeMultiplier={1.1} style={[MONO, center && { textAlign: "center" }, bold && { fontWeight: "700" }, big && { fontSize: 20, lineHeight: 28 }]}>
+  <Text maxFontSizeMultiplier={1.1} style={[MONO, center && { textAlign: "center" }, bold && BOLD, big && { fontSize: 20, lineHeight: 28 }]}>
     {t}
   </Text>
 );
 const Row = ({ k, v, bold }: { k: string; v: string; bold?: boolean }) => (
   <View accessible style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
     <P t={k} bold={bold} />
-    <Text maxFontSizeMultiplier={1.1} style={[MONO, { flexShrink: 1, textAlign: "right" }, bold && { fontWeight: "700" }]}>
+    <Text maxFontSizeMultiplier={1.1} style={[MONO, { flexShrink: 1, textAlign: "right" }, bold && BOLD]}>
       {v}
     </Text>
   </View>
