@@ -14,6 +14,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LIVE } from "@/data/live/on";
 import { StoreProvider } from "@/data/store";
 import { AppLock } from "@/ui/app-lock";
+import { LiveCardSync } from "@/ui/live-card";
 import { SampleMark } from "@/ui/sample-mark";
 import { Button } from "@/ui/buttons";
 import { T } from "@/ui/text";
@@ -52,6 +53,7 @@ export default function Root() {
         <StoreProvider>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
           {LIVE ? <SampleMark /> : null}
+          <LiveCardSync />
           <AppLock />
         </StoreProvider>
       </SafeAreaProvider>

@@ -723,6 +723,20 @@ async function reports(body?: Data): Promise<Res> {
 // ---- the door -----------------------------------------------------------------------------------------------------------------------------------------
 
 /** Answers a request the app would send to /api/c/<path>. */
+/** The phone app's notifications: the phone's Expo address is kept for this person, or forgotten at sign-out. A browser's web push is not
+ * on this server: asked for its key, there is none, and the page says notifications are not set up. */
+async function push(b?: Data): Promise<Res> {
+  const token = typeof b?.token === "string" ? b.token : "";
+  if (!token) return ok({ key: null });
+  if (b?.forget === true) {
+    await server().rpc("forget_push", { p_token: token });
+    return ok({});
+  }
+  const platform = b?.platform === "ios" ? "ios" : "android";
+  const { error } = await server().rpc("register_push", { p_token: token, p_platform: platform });
+  return error ? no(error.message) : ok({});
+}
+
 export async function answer(path: string, body?: unknown, method?: "DELETE"): Promise<Res> {
   const [name, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
@@ -760,7 +774,7 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
         await server().auth.signOut(ON_PHONE ? { scope: "local" } : undefined);
         return ok({});
       case "push":
-        return ok({});
+        return await push(b);
       case "topup":
         return await payments("order", { purpose: "topup", amount: num(b?.amount), back: b?.back });
       case "pay/upi":

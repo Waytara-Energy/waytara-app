@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Bell, CalendarClock, MessageCircle, PlugZap, Wallet, type LucideIcon } from "lucide-react-native";
 import { LIVE } from "@/data/live/on";
-import { canPush } from "@/data/live/push";
+import { Platform } from "react-native";
+import { pushAllowed } from "@/data/live/push";
 import { NOTICES, type Notice } from "@/data/notices";
 import { useStore } from "@/data/store";
 import { Button } from "@/ui/buttons";
@@ -14,11 +15,15 @@ const ICON: Record<Notice, LucideIcon> = { charge: PlugZap, booking: CalendarClo
 /** What the driver is told about while the app is closed. */
 function Notifications() {
   const s = useStore();
-  const [on, setOn] = React.useState(() => LIVE && canPush() && Notification.permission === "granted");
+  const [on, setOn] = React.useState(false);
+  React.useEffect(() => {
+    if (LIVE) void pushAllowed().then(setOn, () => null);
+  }, []);
+  const where = Platform.OS === "web" ? "in this browser" : "on this phone";
   const [busy, save] = useSave();
   return (
     <Page title="Notifications">
-      {LIVE ? <Button title={on ? "On in this browser" : busy ? "Turning on" : "Turn on in this browser"} disabled={on || busy} onPress={() => void save(s.allowNotices, () => setOn(true))} /> : null}
+      {LIVE ? <Button title={on ? `On ${where}` : busy ? "Turning on" : `Turn on ${where}`} disabled={on || busy} onPress={() => void save(s.allowNotices, () => setOn(true))} /> : null}
       <Group note="We send no advertising. Receipts come by email as well.">
         {NOTICES.map((n) => (
           <Row key={n.key} icon={ICON[n.key]} title={n.title} sub={n.sub} {...(LIVE ? null : { toggle: s.notices[n.key], onToggle: (to: boolean) => s.setNotices((x) => ({ ...x, [n.key]: to })) })} />
