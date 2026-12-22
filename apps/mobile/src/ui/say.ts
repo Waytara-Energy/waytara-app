@@ -37,3 +37,9 @@ export function sure(title: string, text: string, action: string, run: () => voi
       { text: action, style: "destructive", onPress: run },
     ]);
 }
+
+/** Lets the driver choose one of a few ways (the phone's own message box, one button each). */
+export function choose(title: string, ways: { text: string; run: () => void }[]) {
+  if (Platform.OS === "web") return ways[0]?.run();
+  Alert.alert(title, undefined, [...ways.map((w) => ({ text: w.text, onPress: w.run })), { text: "Cancel", style: "cancel" as const }]);
+}

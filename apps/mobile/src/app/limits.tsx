@@ -2,6 +2,7 @@ import * as React from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { Hand } from "lucide-react-native";
+import type { Charge } from "@/data/account";
 import { placeText } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
 import { useStore } from "@/data/store";
@@ -52,6 +53,7 @@ function Limits() {
           <LimitBars limits={s.limits} used={s.used} />
         </View>
       </Group>
+      <History charges={s.charges} />
       <Group title="Your own limits" note="For the charges you pay for. Leave a field empty for no limit.">
         <View style={inset}>
           <LimitFields value={text} onChange={setText} />
@@ -78,6 +80,31 @@ function Limits() {
         </Group>
       ) : null}
     </Page>
+  );
+}
+
+/** What was charged on each day of the last 30, newest first: the history behind the bars. */
+function History({ charges }: { charges: Charge[] }) {
+  const since = Date.now() - 30 * 86_400_000;
+  const days = new Map<string, { at: number; kwh: number; n: number }>();
+  for (const c of charges) {
+    if (c.end < since) continue;
+    const d = new Date(c.end);
+    const key = d.toDateString();
+    const x = days.get(key) ?? { at: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), kwh: 0, n: 0 };
+    days.set(key, { ...x, kwh: x.kwh + c.kwh, n: x.n + 1 });
+  }
+  const list = [...days.values()].sort((a, b) => b.at - a.at);
+  if (!list.length) return null;
+  const today = new Date().toDateString();
+  const yesterday = new Date(Date.now() - 86_400_000).toDateString();
+  const name = (at: number) => (new Date(at).toDateString() === today ? "Today" : new Date(at).toDateString() === yesterday ? "Yesterday" : new Date(at).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
+  return (
+    <Group title="Last 30 days">
+      {list.map((d) => (
+        <Row key={d.at} title={name(d.at)} sub={d.n === 1 ? "1 charge" : `${d.n} charges`} value={`${Math.round(d.kwh * 10) / 10} kWh`} />
+      ))}
+    </Group>
   );
 }
 

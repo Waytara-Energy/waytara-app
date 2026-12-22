@@ -2,7 +2,7 @@ import * as React from "react";
 import { Linking, View } from "react-native";
 import { useRouter } from "expo-router";
 import Animated, { FadeIn, useAnimatedStyle, withSpring } from "react-native-reanimated";
-import { ChevronDown, CircleAlert, Mail, MessageCircle, Phone, TriangleAlert, type LucideIcon } from "lucide-react-native";
+import { ChevronDown, MessageSquarePlus, Mail, MessageCircle, Phone, TriangleAlert, type LucideIcon } from "lucide-react-native";
 import { CONTACT } from "@/data/contact";
 import { PROBLEM_NAME, QUESTIONS, STATE_NAME, type Question } from "@/data/help";
 import { timeText, useStore } from "@/data/store";
@@ -23,9 +23,9 @@ export default function Help() {
   const { reports } = useStore();
   const [on, setOn] = React.useState("");
   return (
-    <Page title="Help">
+    <Page title="Support">
       <Group>
-        <Row icon={CircleAlert} title="Report a problem" sub="With a charge, a charger or a payment" onPress={() => router.push("/report")} />
+        <Row icon={MessageSquarePlus} title="Start a chat" sub="About a charge, a charger or a payment" onPress={() => router.push("/report")} />
       </Group>
       <View style={{ flexDirection: "row", gap: space.m }}>
         <Reach icon={Phone} title="Call" label={`Call ${CONTACT.phone}`} onPress={() => open(CONTACT.phoneHref, `Call ${CONTACT.phone}`)} />
@@ -47,7 +47,7 @@ export default function Help() {
         </View>
       </View>
       {reports.length ? (
-        <Group title="Your reports" note="We answer here and by email.">
+        <Group title="Your chats" note="We answer here and by email.">
           {reports.map((r) => (
             <Row key={r.id} title={PROBLEM_NAME[r.problem]} sub={`${timeText(r.at)} · No. ${r.no}`} value={r.seen ? STATE_NAME[r.state] : "New answer"} valueTint={r.seen ? undefined : color.greenText} onPress={() => router.push(`/ticket?id=${r.id}`)} />
           ))}

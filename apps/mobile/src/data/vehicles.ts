@@ -13,6 +13,14 @@ export interface Vehicle {
   kwh?: number;
   /** range the maker claims on a full battery */
   km?: number;
+  /** the number plate, written as on the car: TN 09 AB 1234 */
+  plate?: string;
+}
+
+/** A number plate as the server keeps it: capitals, digits, spaces and dashes, 4 to 13 of them; null if it cannot be one. */
+export function plateOf(text: string): string | null {
+  const p = text.toUpperCase().replace(/[^A-Z0-9 -]/g, "").replace(/\s+/g, " ").trim();
+  return /^[A-Z0-9 -]{4,13}$/.test(p) ? p : null;
 }
 export interface Model {
   brand: string;

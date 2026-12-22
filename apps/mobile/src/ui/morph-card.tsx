@@ -3,7 +3,7 @@ import { Dimensions, Keyboard, Platform, ScrollView, View, type KeyboardEvent } 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { Glass } from "./glass";
-import { margin, radius, spring, widest } from "./tokens";
+import { edge, radius, spring, widest } from "./tokens";
 
 /** the space between the card and the top of the keyboard */
 const GAP = 16;
@@ -56,7 +56,7 @@ export function MorphCard({ step, fill, max, bottom, onHeight, children }: { ste
 
   const box = useAnimatedStyle(() => ({ height: height.value, transform: [{ translateY: -lift.value }] }));
   return (
-    <Animated.View pointerEvents="box-none" style={[{ position: "absolute", left: margin, right: margin, bottom, alignItems: "center" }, box]}>
+    <Animated.View pointerEvents="box-none" style={[{ position: "absolute", left: edge, right: edge, bottom, alignItems: "center" }, box]}>
       <Glass radius={radius.card} style={{ flex: 1, width: "100%", maxWidth: widest.card }}>
         <Animated.View key={step} entering={FadeIn.delay(90).duration(260)} exiting={FadeOut.duration(120)} style={{ position: "absolute", left: 0, right: 0, top: 0, height: fill ? room : Math.min(inner || room, room) }}>
           {fill ? (

@@ -44,6 +44,15 @@ export const PROBLEMS = [
   { key: "other", title: "Something else" },
 ] as const;
 export type Problem = (typeof PROBLEMS)[number]["key"];
+/** The first message of a chat about each topic, ready to send or to change. */
+export const STARTER: Record<Problem, string> = {
+  start: "I tried to charge, but it did not start.",
+  stop: "My charge stopped by itself before it was done.",
+  broken: "The charger looks damaged or is switched off.",
+  amount: "The amount I was charged looks wrong.",
+  refund: "I have not received my refund yet.",
+  other: "",
+};
 export const PROBLEM_NAME = Object.fromEntries(PROBLEMS.map((p) => [p.key, p.title])) as Record<Problem, string>;
 
 /** What was reported, and what was written since. The real app makes a support ticket of it. */

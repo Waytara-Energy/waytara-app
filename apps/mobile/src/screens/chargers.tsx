@@ -1,5 +1,6 @@
-import * as React from "react";
 import { View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, CalendarPlus, Clock3, CloudOff, Heart, Lock, Navigation, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { Button, Circle, Press } from "@/ui/buttons";
@@ -126,7 +127,16 @@ export function ChargeButton({ c, told, charging, onTell, onCharge }: { c: Charg
 export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, onCharge, onBook, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: () => void; onBook: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   const c = list[at];
   const fav = favs.includes(c.id);
+  const bookable = c.state !== "off" && c.bookable !== false;
+  // a swipe up on the card opens it, like a sheet
+  const up = Gesture.Pan()
+    .activeOffsetY(-12)
+    .failOffsetX([-20, 20])
+    .onEnd((e) => {
+      if (e.translationY < -40 || e.velocityY < -600) runOnJS(onOpen)(c);
+    });
   return (
+    <GestureDetector gesture={up}>
     <View style={{ paddingBottom: space.l }}>
       <Pager count={list.length} at={at} onAt={onAt} width={width}>
         {(i) => {
@@ -134,7 +144,7 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
           return (
             <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)} style={{ width }}>
               <View style={{ padding: pad, paddingBottom: space.l }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 36 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: bookable ? 80 : 36 }}>
                   {x.private ? <Lock size={16} color={color.text2} /> : null}
                   <T s="title3" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {x.site}
@@ -143,7 +153,7 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
                     {kmText(km(x)) && `· ${kmText(km(x))}`}
                   </T>
                 </View>
-                <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: 36 }}>
+                <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: bookable ? 80 : 36 }}>
                   {placeText(x)}
                 </T>
                 <View style={{ height: space.l }} />
@@ -155,15 +165,21 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
           );
         }}
       </Pager>
-      <View style={{ position: "absolute", top: pad - 10, right: pad - 12 }}>
+      <View style={{ position: "absolute", top: pad - 10, right: pad - 12, flexDirection: "row" }}>
         <Press label={fav ? "Remove from favourites" : "Add to favourites"} selected={fav} onPress={() => onFav(c.id)}>
           <View style={{ width: size.tap, height: size.tap, alignItems: "center", justifyContent: "center" }}>
             <Heart size={22} strokeWidth={1.75} color={fav ? "#FB7185" : color.text} fill={fav ? "#FB7185" : "none"} />
           </View>
         </Press>
+        {bookable ? (
+          <Press label="Book a time" onPress={onBook}>
+            <View style={{ width: size.tap, height: size.tap, alignItems: "center", justifyContent: "center" }}>
+              <CalendarPlus size={22} strokeWidth={1.75} color={color.text} />
+            </View>
+          </Press>
+        ) : null}
       </View>
       <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l }}>
-        {c.state === "off" || c.bookable === false ? null : <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} inCard at={52} />}
         <ChargeButton c={c} told={told.includes(c.id)} onTell={() => onTell(c.id)} onCharge={onCharge} />
         <Circle icon={Navigation} label="Directions" onPress={() => onDirections(c)} inCard at={52} />
       </View>
@@ -178,5 +194,6 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
         ))}
       </View>
     </View>
+    </GestureDetector>
   );
 }

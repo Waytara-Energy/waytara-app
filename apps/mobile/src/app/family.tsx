@@ -29,10 +29,10 @@ function Family() {
       ) : null}
       {members.length ? (
         <T s="subhead" c={color.text2} style={{ marginHorizontal: space.l }}>
-          They sign in with their own number and charge with your wallet and your free kWh, within the limits you set.
+          They charge with your wallet, within your limits.
         </T>
       ) : (
-        <Empty icon={Users} title="Nobody added yet" text={`Up to ${MEMBERS_MAX} people can charge with your wallet and your free kWh, within the limits you set.`} />
+        <Empty icon={Users} title="Nobody added yet" text={`Up to ${MEMBERS_MAX} people can charge with your wallet, within your limits.`} />
       )}
       {members.map((m) => (
         <Press key={m.id} label={`${m.name}, change limits`} onPress={() => router.push(`/member?id=${m.id}`)} buzz={false}>

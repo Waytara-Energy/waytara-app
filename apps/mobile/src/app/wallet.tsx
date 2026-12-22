@@ -33,8 +33,8 @@ function Wallet() {
           {owed ? (refused ? "Your bank did not pay. Add money to use your wallet again." : "Your bank usually pays this tomorrow") : held ? `${rupees(held)} set aside for your charge` : last ? `≈ ${kwhFor(s.balance, last.c.price)} kWh at ${rupees(last.c.price)}/kWh` : "For every WayTara charger"}
         </T>
         <View style={{ flexDirection: "row", gap: space.m, marginTop: pad, marginHorizontal: space.l - pad }}>
-          <Button title="Take out" quiet disabled={s.balance - held <= 0} onPress={() => router.push("/money?way=out")} style={{ flex: 1 }} />
           <Button title="Add money" icon={Plus} onPress={() => router.push("/money?way=add")} style={{ flex: 1 }} />
+          <Button title="Take out" quiet disabled={s.balance - held <= 0} onPress={() => router.push("/money?way=out")} style={{ flex: 1 }} />
         </View>
       </View>
 

@@ -102,6 +102,10 @@ export function useSampleAccount() {
     pickCar(v);
     return null;
   };
+  const setPlate = async (v: Vehicle, plate: string | null): Promise<string | null> => {
+    setCars((x) => x.map((y) => (y === v ? { ...y, plate: plate ?? undefined } : y)));
+    return null;
+  };
   const removeCar = async (v: Vehicle): Promise<string | null> => {
     setCars((x) => (x.length > 1 ? x.filter((y) => y !== v) : x));
     return null;
@@ -348,7 +352,7 @@ export function useSampleAccount() {
       await signOut();
       return null;
     },
-    cars, car, addCar, pickCar, removeCar,
+    cars, car, addCar, pickCar, removeCar, setPlate,
     // the chargers: the sample ones are always there
     ready: true as boolean, trouble: false as boolean, chargers: CHARGERS, reload: async (): Promise<void> => undefined,
     /** Here is the phone: the charger that is nearest to it. */
@@ -358,7 +362,7 @@ export function useSampleAccount() {
     scan: async (text: string): Promise<Scanned> => readScan(text),
     /** Reads the taken times and the reviews of a charger, for the card that opens. */
     loadTimes: (id: string) => void id, loadReviews: (id: string) => void id,
-    here, setHere, km: (c: Charger) => kmTo(here, c), favs, fav: flip(setFavs), tell, tellMe: flip(setTell),
+    here, setHere, km: (c: Charger) => kmTo(here, c), roadsFor: (_list: Charger[]) => {}, favs, fav: flip(setFavs), tell, tellMe: flip(setTell),
     // bookings
     bookings, soon, book, moveBooking, cancelBooking, takenAt, ownAt, missed, setMissed, setInPay,
     // a charge

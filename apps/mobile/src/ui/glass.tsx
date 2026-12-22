@@ -12,6 +12,9 @@ import { color } from "./tokens";
 export const BlurTarget = React.createContext<React.RefObject<null> | null>(null);
 
 const apple = Platform.OS === "ios" && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+/** Android cannot blur the map (its web view crashes when drawn into a blur), so a clear tint there only looked see-through:
+ *  a nearly solid card with the same lit edge instead. */
+const ANDROID = Platform.OS === "android";
 
 function useReduceTransparency() {
   const [on, setOn] = React.useState(false);
@@ -33,6 +36,14 @@ export function Glass({ radius, style, interactive, children }: { radius: number
       <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor="rgba(8,12,10,0.55)" isInteractive={interactive} style={[shape, style]}>
         {children}
       </GlassView>
+    );
+  if (ANDROID && !solid)
+    return (
+      <View style={[shape, { backgroundColor: color.glassSolid }, style]}>
+        <LinearGradient colors={["rgba(255,255,255,0.08)", "rgba(255,255,255,0.02)", "rgba(255,255,255,0)"]} locations={[0, 0.18, 1]} style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, shape, { borderWidth: 1, borderColor: color.glassEdge }]} />
+        {children}
+      </View>
     );
   return (
     <View style={[shape, solid && { backgroundColor: color.solid }, style]}>

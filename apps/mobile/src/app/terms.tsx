@@ -1,14 +1,14 @@
 import { Linking, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { FileText, Map as MapIcon, ReceiptText, ShieldCheck, type LucideIcon } from "lucide-react-native";
+import { Building2, FileText, Map as MapIcon, ReceiptText, ShieldCheck, type LucideIcon } from "lucide-react-native";
 import { CONTACT } from "@/data/contact";
 import { CHECKED, DOCS, type DocKey } from "@/data/legal";
 import { Group, Page, Row } from "@/ui/page";
 import { T } from "@/ui/text";
 import { color, radius, space } from "@/ui/tokens";
 
-const ICON: Record<DocKey, LucideIcon> = { terms: FileText, refunds: ReceiptText, privacy: ShieldCheck };
+const ICON: Record<DocKey, LucideIcon> = { terms: FileText, refunds: ReceiptText, privacy: ShieldCheck, owners: Building2 };
 const KEYS = Object.keys(DOCS) as DocKey[];
 
 /** The list of texts, or with ?doc= one of them. */

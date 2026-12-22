@@ -2,7 +2,7 @@ import * as React from "react";
 import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
@@ -11,7 +11,7 @@ import { AskLocation, AskNotify } from "@/screens/ask";
 import { BookedStep, BookingPill, BookingStep, BookStep, MissedStep } from "@/screens/book";
 import { ChargersStep } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
-import { Detail } from "@/screens/detail";
+import { DetailCard } from "@/screens/detail";
 import { FindingStep } from "@/screens/finding";
 import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
 import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
@@ -37,7 +37,7 @@ import { MorphCard } from "@/ui/morph-card";
 import { useSave } from "@/ui/save";
 import { offer, say } from "@/ui/say";
 import { T } from "@/ui/text";
-import { color, margin, size, space, spring, widest } from "@/ui/tokens";
+import { color, edge as cardEdge, margin, size, space, spring, widest } from "@/ui/tokens";
 
 // The whole flow over one map: sign in, code, details and vehicle (first time, both required), finding, chargers, amount, payment, charging, finished. One glass
 // card changes from step to step. A charger in full slides over it; search, profile, wallet and history are pages of their own.
@@ -93,7 +93,7 @@ export default function Home() {
   const [locating, setLocating] = React.useState(false);
   const [again, setAgain] = React.useState(0);
   const [cardH, setCardH] = React.useState(0);
-  const [amount, setAmount] = React.useState("500");
+  const [amount, setAmount] = React.useState("");
   const { plugged, setPlugged } = s;
   const [by, setBy] = React.useState<PayKey>(FIRST);
   /** why the payment or the start did not work */
@@ -117,7 +117,8 @@ export default function Home() {
   const { width, height } = useWindowDimensions();
   const inset = useSafeAreaInsets();
   const top = Math.max(inset.top, margin);
-  const bottom = margin;
+  // above the phone's own bar at the bottom (the gesture line or the buttons), never on it
+  const bottom = Math.max(inset.bottom + space.xs, cardEdge);
   const booking = s.bookings.find((b) => b.id === (step === "missed" ? s.missed : shown));
   const c = s.live && step === "charging" ? s.live.c : s.last && step === "done" ? s.last.c : booking && (["booked", "booking", "missed"].includes(step) || (step === "book" && moving)) ? booking.c : (list[at] as Charger | undefined);
   /** where closing something leads: to the charge while one runs */
@@ -341,9 +342,24 @@ export default function Home() {
   const pins = React.useMemo(() => (chosen || look ? list.filter(onMap).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen, look, list]);
   const browsing = step === "chargers";
   const all = React.useMemo(() => middle(list), [list]);
+  // the road distance of the charger on the card and the two either side of it (the ones on the screen), once per 500 m
+  const roadKey = list.slice(Math.max(0, at - 1), at + 2).map((x) => x.id).join(",");
+  const hereKey = s.here ? `${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : "";
+  React.useEffect(() => {
+    if (hereKey && roadKey) s.roadsFor(list.slice(Math.max(0, at - 1), at + 2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roadKey, hereKey]);
   const onMe = browsing && aim?.at === sel ? aim.here : null;
   const [lat, lng] = c && onMap(c) ? [c.lat, c.lng] : [null, null];
-  const focus = React.useMemo(() => (onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key } : look || chosen ? all : null), [onMe, chosen, look, lat, lng, all, key]);
+  // a charger within 25 km of the driver: the map shows both, the driver's dot and the charger
+  const near = chosen && lat !== null && s.here && c && s.km(c) <= 25 ? { lat: s.here.lat, lng: s.here.lng } : undefined;
+  const nearKey = near ? `${near.lat.toFixed(3)},${near.lng.toFixed(3)}` : "";
+  const focus = React.useMemo(
+    () => (onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: near } : look || chosen ? all : null),
+    // near changes with every step of the driver: only a move of about 100 m counts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onMe, chosen, look, lat, lng, all, key, nearKey],
+  );
   const onPin = React.useCallback(
     async (id: string) => {
       if (!browsing) return;
@@ -408,6 +424,8 @@ export default function Home() {
       setStep(home);
       return say("You cannot charge here now", x.noPay);
     }
+    // every new payment starts at ₹0, never the last amount
+    setAmount("");
     setStep(x.waiting || x.free ? "allowance" : "amount");
   };
   /** Held to the charger: what was chosen for it, or the first time an offer to choose. */
@@ -505,10 +523,28 @@ export default function Home() {
     setStep("finding");
   };
   /** The card is as wide as the phone; on a computer it stays in the middle, and the buttons with it. */
-  const cardW = Math.min(width - margin * 2, widest.card);
+  const cardW = Math.min(width - cardEdge * 2, widest.card);
   const side = Math.round((width - cardW) / 2);
 
   const body = () => {
+    // a charger opened: its card grows out of the small one, over whatever step is under it
+    if (open && list.length)
+      return (
+        <DetailCard
+          c={list[at]}
+          km={s.km(list[at])}
+          fav={s.favs.includes(list[at].id)}
+          onFav={() => s.fav(list[at].id)}
+          onClose={() => setOpen(false)}
+          onCharge={charge}
+          onBook={() => go("book")}
+          told={s.tell.includes(list[at].id)}
+          onTell={() => s.tellMe(list[at].id)}
+          charging={!!s.live}
+          onDirections={() => directions(list[at])}
+          charges={s.charges}
+        />
+      );
     switch (step) {
       case "phone":
         return (
@@ -624,7 +660,7 @@ export default function Home() {
           />
         );
       case "amount":
-        return <AmountStep c={c} car={s.car} cap={s.capOf(c, false)} onCar={toCars} text={amount} setText={setAmount} plugged={plugged} onClose={() => setStep("chargers")} onNext={toPay} onWallet={() => router.push("/wallet")} />;
+        return <AmountStep c={c} car={s.car} cap={s.capOf(c, false)} onCar={toCars} text={amount} setText={setAmount} plugged={plugged} onClose={() => setStep("chargers")} onNext={toPay} />;
       case "allowance":
         if (c.waiting) return <PaidStep c={c} plugged={plugged} onClose={() => setStep("chargers")} onStart={() => c.waiting && begin({ by: FIRST, ...c.waiting })} />;
         if (!c.free) return <WaitStep text="One moment" />;
@@ -640,7 +676,7 @@ export default function Home() {
               haptic.good();
               begin({ by: c.free?.bill === undefined ? "free" : "bill", paid: 0, kwh });
             }}
-            onPay={LIVE && c.free.more ? () => setStep("amount") : undefined}
+            onPay={LIVE && c.free.more ? () => (setAmount(""), setStep("amount")) : undefined}
           />
         );
       case "pay":
@@ -774,7 +810,7 @@ export default function Home() {
       <BlurTarget.Provider value={null}>
         <LinearGradient pointerEvents="none" colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }} />
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} />
-        {step === "chargers" ? (
+        {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>
             <Circle icon={LocateFixed} label="Show my location" busy={locating} tint={onMe ? color.me : undefined} onPress={() => void findMe()} />
             <View style={{ flexDirection: "row", gap: space.m }}>
@@ -783,7 +819,7 @@ export default function Home() {
             </View>
           </Animated.View>
         ) : null}
-        {step === "chargers" ? (
+        {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", left: side }, ride]}>
             <Press label="Scan the code on a charger" onPress={() => router.push("/scan")}>
               <Glass radius={size.circle / 2} interactive style={{ height: size.circle, flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.l }}>
@@ -797,38 +833,15 @@ export default function Home() {
             </Press>
           </Animated.View>
         ) : null}
-        {s.soon && s.signedIn && REMIND.includes(step) && !(step === "amount" && height < 740) ? (
+        {s.soon && s.signedIn && !open && REMIND.includes(step) && !(step === "amount" && height < 740) ? (
           <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={{ position: "absolute", top: top + 48 + space.m, left: margin + 36, right: margin, alignItems: "flex-end" }}>
             <BookingPill b={s.soon} onPress={() => s.soon && see(s.soon.id)} />
           </Animated.View>
         ) : null}
-        <MorphCard step={step} bottom={bottom} fill={step === "vehicle" || step === "book"} max={height - top - 60 - bottom} onHeight={setCardH}>
+        <MorphCard step={open ? "detail" : step} bottom={bottom} fill={open || step === "vehicle" || step === "book"} max={height - top - 60 - bottom} onHeight={setCardH}>
           {body()}
         </MorphCard>
       </BlurTarget.Provider>
-      {open && list.length ? (
-        <Animated.View entering={SlideInDown.springify().duration(480).dampingRatio(1)} exiting={SlideOutDown.duration(260)} style={StyleSheet.absoluteFill}>
-          <Detail
-            list={list}
-            at={at}
-            onAt={setAt}
-            km={s.km}
-            top={top}
-            bottom={Math.max(inset.bottom, margin)}
-            fav={s.favs.includes(list[at].id)}
-            onFav={() => s.fav(list[at].id)}
-            onBack={() => setOpen(false)}
-            onCharge={charge}
-            onBook={() => go("book")}
-            told={s.tell.includes(list[at].id)}
-            onTell={() => s.tellMe(list[at].id)}
-            charging={!!s.live}
-            onDirections={() => directions(list[at])}
-            onProfile={toProfile}
-            charges={s.charges}
-          />
-        </Animated.View>
-      ) : null}
     </View>
   );
 }

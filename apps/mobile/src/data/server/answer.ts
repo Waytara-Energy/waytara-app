@@ -70,6 +70,18 @@ async function payments(path: string, body?: Data): Promise<Res> {
   return r.ok ? ok(d) : no(typeof d.error === "string" ? d.error : "Payments cannot be reached right now. Try again.", r.status);
 }
 
+/** Road distance from Ola Maps, through the distance function on WayTara's own Supabase (it holds the Ola key). */
+async function distance(body?: Data): Promise<Res> {
+  const { data } = await server().auth.getSession();
+  const r = await fetch(`${SERVER_URL}/functions/v1/distance`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${data.session?.access_token ?? SERVER_KEY}`, apikey: SERVER_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  }).catch(() => null);
+  const d = ((await r?.json().catch(() => null)) ?? { roads: [] }) as Data;
+  return ok(r?.ok ? d : { roads: [] });
+}
+
 /** Who is signed in, or null. */
 async function me() {
   const { data } = await server().auth.getSession();
@@ -604,8 +616,8 @@ async function bookings(params: URLSearchParams, body?: Data): Promise<Res> {
 }
 
 async function myCars(uid: string): Promise<WireCar[]> {
-  const { data } = await server().from("vehicles").select("id, brand, model, variant, battery_kwh").eq("user_id", uid).order("created_at");
-  return (data ?? []).map((v: Row) => ({ id: v.id, name: [v.brand, v.model, v.variant].filter(Boolean).join(" "), battery_kwh: num(v.battery_kwh) }));
+  const { data } = await server().from("vehicles").select("id, brand, model, variant, battery_kwh, plate").eq("user_id", uid).order("created_at");
+  return (data ?? []).map((v: Row) => ({ id: v.id, name: [v.brand, v.model, v.variant].filter(Boolean).join(" "), battery_kwh: num(v.battery_kwh), plate: v.plate ?? null }));
 }
 async function cars(body?: Data): Promise<Res> {
   const u = await me();
@@ -614,6 +626,10 @@ async function cars(body?: Data): Promise<Res> {
   if (body && "remove" in body) {
     const { error } = await db.from("vehicles").delete().eq("id", body.remove).eq("user_id", u.id);
     if (error) return no(said(error, "The car could not be removed. Try again."));
+  } else if (body && "plate" in body && body.id) {
+    const plate = typeof body.plate === "string" && /^[A-Z0-9 -]{4,13}$/.test(body.plate) ? body.plate : null;
+    const { error } = await db.from("vehicles").update({ plate }).eq("id", body.id).eq("user_id", u.id);
+    if (error) return no(said(error, "The number plate could not be saved. Try again."));
   } else if (body) {
     const [brand, ...rest] = String(body.name ?? "").trim().split(/\s+/);
     const { error } = await db.from("vehicles").insert({ user_id: u.id, brand, model: rest.join(" ") || brand, battery_kwh: num(body.battery_kwh) });
@@ -745,6 +761,8 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
     switch (name) {
       case "find":
         return await find(params);
+      case "distance":
+        return await distance(b);
       case "view":
         return await view(params.get("equipment"));
       case "pay":

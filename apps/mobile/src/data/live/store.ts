@@ -87,6 +87,9 @@ function useEvery(ms: number, on: boolean, key: string, run: () => void) {
   }, [ms, on, key]);
 }
 
+/** A place rounded to about 500 m: road distances are asked again only after the driver moved that far. */
+const spot = (h: Here) => `${(Math.round(h.lat * 200) / 200).toFixed(3)},${(Math.round(h.lng * 200) / 200).toFixed(3)}`;
+
 export function useLiveAccount(): Account {
   // ---- what the server said
   const [session, setSession] = React.useState<"?" | "in" | "out">("?");
@@ -114,6 +117,9 @@ export function useLiveAccount(): Account {
   const [explained, setExplained] = React.useState(() => ({ rough: false, notify: false, ...kept("explained", {}), location: kept("explained", { location: false }).location, tap: true }));
   const [limitStops, setLimitStops] = React.useState(true);
   const [here, setHere] = React.useState<Here | null>(null);
+  // road distances from Ola Maps for the chargers on the screen, for the place they were asked from (about 500 m)
+  const [roads, setRoads] = React.useState<{ from: string; km: Record<string, number> }>({ from: "", km: {} });
+  const roadAsked = React.useRef(new Set<string>());
   const [missed, setMissed] = React.useState<string | null>(null);
   const [inPay, setInPay] = React.useState(false);
   const [watch, setWatch] = React.useState<string | null>(null);
@@ -519,6 +525,10 @@ export function useLiveAccount(): Account {
       return null;
     },
     pickCar: (v) => setCarAt(v.id ?? ""),
+    setPlate: async (v, plate) => {
+      const r = await saveCars({ id: v.id, plate });
+      return r.ok ? null : errorOf(r, "The number plate could not be saved. Try again.");
+    },
     removeCar: async (v) => {
       const r = await saveCars({ remove: v.id });
       return r.ok ? null : errorOf(r, "The car could not be removed. Try again.");
@@ -543,7 +553,18 @@ export function useLiveAccount(): Account {
     },
     here,
     setHere,
-    km: (c) => kmTo(here, c),
+    km: (c) => (here && roads.from === spot(here) && roads.km[c.id] !== undefined ? roads.km[c.id] : kmTo(here, c)),
+    roadsFor: (list) => {
+      if (!here || !SERVER) return;
+      const from = spot(here);
+      const want = list.filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng) && !roadAsked.current.has(`${from}:${c.id}`)).slice(0, 10);
+      if (!want.length) return;
+      want.forEach((c) => roadAsked.current.add(`${from}:${c.id}`));
+      void call<{ roads: { id: string; km: number }[] }>("distance", { from: { lat: here.lat, lng: here.lng }, to: want.map((c) => ({ id: c.id, lat: c.lat, lng: c.lng })) }).then((r) => {
+        if (!r.ok || !r.data.roads?.length) return;
+        setRoads((x) => ({ from, km: { ...(x.from === from ? x.km : {}), ...Object.fromEntries(r.data.roads.map((y) => [y.id, y.km])) } }));
+      });
+    },
     favs,
     fav: (id) => setFavs((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id])),
     tell: [],
