@@ -71,8 +71,15 @@ export const DOCS = {
         p: ["Chargers can fail, and the power or the network can go. You never pay for energy you did not get.", "Nothing here takes away a right you have under consumer protection law, or limits responsibility that the law does not let us limit."],
       },
       {
+        h: "Complaints",
+        p: [
+          `Tell us under Help, Report a problem, write to ${CONTACT.email} or call ${CONTACT.phone}.`,
+          `If you are not happy with the answer, write to our Grievance Officer at ${CONTACT.grievance}, or by post to ${CONTACT.company}, ${CONTACT.address}. We confirm your complaint within 48 hours and settle it within one month.`,
+        ],
+      },
+      {
         h: "Ending, changes and law",
-        p: ["You can delete your account in Profile. Money in your wallet goes back to you first.", "We may block an account that is used to cheat or to damage chargers.", "If we change these terms in a way that matters to you, we tell you in the app before it applies.", "The laws of India apply. The courts at Chennai are responsible, without taking away your right to go to a consumer forum where you live."],
+        p: ["You can delete your account in Profile, or at charge.waytaraenergy.com/delete-account. Money in your wallet goes back to you first.", "We may block an account that is used to cheat or to damage chargers.", "If we change these terms in a way that matters to you, we tell you in the app before it applies.", "The laws of India apply. The courts at Chennai are responsible, without taking away your right to go to a consumer forum where you live."],
       },
     ],
   },
@@ -87,7 +94,7 @@ export const DOCS = {
       { h: "If charging does not start", p: ["If the charge does not start within 10 minutes of your payment, the whole amount goes back."] },
       { h: "Stopping early", p: ["You can stop at any time and pay for the energy delivered until then. There is no fee for stopping, for not starting or for cancelling a booking."] },
       { h: "Wallet", p: ["Only the energy delivered is taken from your wallet. Money you take out goes back to where you added it from, usually in 5 to 7 working days."] },
-      { h: "If an amount is wrong", p: ["Tell us within 30 days of the charge, under Help, Report a problem. We check the charger's record and the payment, and reply within 7 working days. If we owe you money, we send it the way you paid.", "If money left your account and the app shows the payment as failed, your bank normally returns it by itself. If it does not, tell us."] },
+      { h: "If an amount is wrong", p: [`Tell us within 30 days of the charge, under Help, Report a problem, or write to ${CONTACT.billing}. We check the charger's record and the payment, and reply within 7 working days. If we owe you money, we send it the way you paid.`, "If money left your account and the app shows the payment as failed, your bank normally returns it by itself. If it does not, tell us."] },
     ],
   },
   privacy: {
@@ -101,20 +108,22 @@ export const DOCS = {
           "Your charges, bookings, receipts, wallet and limits, and the people you add to your account.",
           "How you paid, such as the UPI app or the last digits of a card. Full card numbers and UPI PINs never reach us.",
           "What you write to us when you report a problem.",
+          "A code for your phone that lets us send it notifications, if you allow them.",
         ],
       },
       { h: "Your location", p: ["If you allow it, your location is used while the app is open to show the chargers near you. We do not keep it, and the app works without it."] },
-      { h: "What we use it for", p: ["To sign you in, run your charge, take payments and send money back, write your bill, tell you when a charge is done, and help you. We send no advertising unless you said we may."] },
+      { h: "Fingerprint and face lock", p: ["If you turn on the app lock, your phone checks your fingerprint or face itself. We never see or keep it."] },
+      { h: "What we use it for", p: ["To sign you in, run your charge, take payments and send money back, write your bill, tell you when a charge starts and ends, and help you. We send no advertising unless you said we may."] },
       {
         h: "Who else sees it",
         p: [
           "The owner of a site where you charge or book sees your name, number, vehicle and what you charged there, because they sell you the energy.",
-          "The companies that help us run the app, each only what it needs: for payments (Cashfree), the sign-in code by SMS (Google), maps, emails, and storing the data.",
+          "The companies that help us run the app, each only what it needs: payments (Cashfree), the sign-in code by SMS, notifications (Google Firebase on Android, Apple on iPhone, sent through Expo), maps, emails, and the servers that store the data.",
           "Authorities, where the law requires it. We do not sell your data.",
         ],
       },
       { h: "How long we keep it", p: ["As long as you have an account. When you delete it, your details are removed. Bills and payment records stay for as long as the tax rules ask."] },
-      { h: "Your rights", p: ["You can ask what we keep about you, have it corrected or deleted, take back a permission, and name someone to act for you.", `Write to ${CONTACT.email}. If we do not settle it, you can complain to the Data Protection Board of India.`] },
+      { h: "Your rights", p: ["You can ask what we keep about you, have it corrected or deleted, take back a permission, and name someone to act for you.", `Write to ${CONTACT.privacy}. If we do not settle it, write to our Grievance Officer at ${CONTACT.grievance}. You can also complain to the Data Protection Board of India.`] },
     ],
   },
 } satisfies Record<string, Doc>;

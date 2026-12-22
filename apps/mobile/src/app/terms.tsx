@@ -35,10 +35,13 @@ export default function Terms() {
           {CONTACT.address}
         </T>
         <T s="footnote" c={color.text3}>
-          {CONTACT.email}
+          {`${CONTACT.phone} · ${CONTACT.email}`}
+        </T>
+        <T s="footnote" c={color.text3}>
+          {`Grievance Officer: ${CONTACT.grievance}`}
         </T>
         <T s="footnote" c={color.text3} style={{ marginTop: space.s }}>
-          WayTara Charge {Constants.expoConfig?.version}
+          WayTara {Constants.expoConfig?.version}
         </T>
       </View>
     </Page>

@@ -5,15 +5,12 @@ import { Circle } from "./buttons";
 import { T } from "./text";
 import { color, margin, space } from "./tokens";
 
-/** The brand logo with "Charge" next to it, as on the website. */
+/** The brand logo, plain "waytara" (the app is called WayTara). */
 export function Logo() {
   return (
-    <View accessible accessibilityRole="header" accessibilityLabel="WayTara Charge" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+    <View accessible accessibilityRole="header" accessibilityLabel="WayTara" style={{ flexDirection: "row", alignItems: "center" }}>
       {/* eslint-disable-next-line @typescript-eslint/no-require-imports */}
       <Image source={require("../../assets/logo.png")} tintColor={color.text} resizeMode="contain" style={{ width: 114, height: 24 }} />
-      <T s="headline" maxFontSizeMultiplier={1.1}>
-        Charge
-      </T>
     </View>
   );
 }

@@ -32,6 +32,9 @@ export default function Help() {
         <Reach icon={MessageCircle} title="WhatsApp" label="Write on WhatsApp" onPress={() => open(CONTACT.whatsappHref, `Write to ${CONTACT.whatsapp}`)} />
         <Reach icon={Mail} title="Email" label={`Write to ${CONTACT.email}`} onPress={() => open(CONTACT.emailHref, `Write to ${CONTACT.email}`)} />
       </View>
+      <T s="footnote" c={color.text2} style={{ marginHorizontal: space.l }}>
+        {`${CONTACT.phone}, ${CONTACT.hours}. ${CONTACT.email}. Not settled? Our Grievance Officer: ${CONTACT.grievance}.`}
+      </T>
       <View style={{ flexDirection: "row", gap: space.m, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: "rgba(251,191,36,0.10)" }}>
         <TriangleAlert size={20} color={color.amber} />
         <View style={{ flex: 1 }}>
