@@ -342,6 +342,13 @@ export default function Home() {
   const pins = React.useMemo(() => (chosen || look ? list.filter(onMap).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen, look, list]);
   const browsing = step === "chargers";
   const all = React.useMemo(() => middle(list), [list]);
+  // the road distance of the charger on the card and the two either side of it (the ones on the screen), once per 500 m
+  const roadKey = list.slice(Math.max(0, at - 1), at + 2).map((x) => x.id).join(",");
+  const hereKey = s.here ? `${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : "";
+  React.useEffect(() => {
+    if (hereKey && roadKey) s.roadsFor(list.slice(Math.max(0, at - 1), at + 2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roadKey, hereKey]);
   const onMe = browsing && aim?.at === sel ? aim.here : null;
   const [lat, lng] = c && onMap(c) ? [c.lat, c.lng] : [null, null];
   // a charger within 25 km of the driver: the map shows both, the driver's dot and the charger

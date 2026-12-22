@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Camera as CameraIcon, CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, ShieldCheck, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
+import { BadgeCheck, Camera as CameraIcon, CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, ShieldCheck, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
 import { owedOf } from "@/data/autopay";
 import { whenText } from "@/data/booking";
 import { limitsText } from "@/data/limits";
@@ -47,9 +47,12 @@ function Profile() {
             <T s="title3" numberOfLines={1}>
               {s.name || "Add your name"}
             </T>
-            <T s="footnote" c={color.text2}>
-              +91 {phoneText(s.phone)}
-            </T>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} accessible accessibilityLabel={`+91 ${phoneText(s.phone)}, verified`}>
+              <T s="footnote" c={color.text2}>
+                +91 {phoneText(s.phone)}
+              </T>
+              <BadgeCheck size={14} strokeWidth={2} color={color.greenText} />
+            </View>
             <T s="footnote" c={color.text2} numberOfLines={1}>
               {s.email || "Add your email"}
             </T>

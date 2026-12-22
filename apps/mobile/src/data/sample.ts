@@ -362,7 +362,7 @@ export function useSampleAccount() {
     scan: async (text: string): Promise<Scanned> => readScan(text),
     /** Reads the taken times and the reviews of a charger, for the card that opens. */
     loadTimes: (id: string) => void id, loadReviews: (id: string) => void id,
-    here, setHere, km: (c: Charger) => kmTo(here, c), favs, fav: flip(setFavs), tell, tellMe: flip(setTell),
+    here, setHere, km: (c: Charger) => kmTo(here, c), roadsFor: (_list: Charger[]) => {}, favs, fav: flip(setFavs), tell, tellMe: flip(setTell),
     // bookings
     bookings, soon, book, moveBooking, cancelBooking, takenAt, ownAt, missed, setMissed, setInPay,
     // a charge

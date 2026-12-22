@@ -45,7 +45,7 @@ function Details() {
           <Field label="Email" placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" textContentType="emailAddress" autoCapitalize="none" autoCorrect={false} />
         </Labelled>
         <T s="footnote" c={color.text2}>
-          You sign in with +91 {phoneText(s.phone)}. To change the number, sign out and sign in with the new one.
+          You sign in with +91 {phoneText(s.phone)}, verified by SMS. To change the number, sign out and sign in with the new one.
         </T>
       </View>
     </Page>
