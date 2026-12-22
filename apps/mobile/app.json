@@ -9,12 +9,12 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#000000",
     "ios": {
-      "bundleIdentifier": "com.waytaraenergy.charge",
+      "bundleIdentifier": "com.waytaraenergy.app",
       "supportsTablet": false,
       "associatedDomains": ["applinks:charge.waytaraenergy.com"]
     },
     "android": {
-      "package": "com.waytaraenergy.charge",
+      "package": "com.waytaraenergy.app",
       "intentFilters": [
         {
           "action": "VIEW",
