@@ -4,6 +4,7 @@ import Animated, { FadeInDown, runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Star, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
+import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { Button, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
@@ -200,7 +201,9 @@ export function Extras({ c }: { c: Charger }) {
 /** What can be done with this charger now: charge, be told when it is free, or nothing while it does not work. The button says the state, too. */
 export function ChargeButton({ c, told, charging, onTell, onCharge, kind }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void; /** with the drawing of the charger's kind and AC or DC */ kind?: boolean }) {
   if (charging) return <Button title="You are charging now" disabled style={{ flex: 1 }} />;
-  const lead = kind ? <KindIcon kind={kindOf(c)} at={22} ink={c.state === "free" ? color.text : color.text3} /> : undefined;
+  // the plug it has, which is what a driver checks; the charger drawing when the plug is not known
+  const ink = c.state === "free" ? color.text : color.text3;
+  const lead = kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={ink} /> : <KindIcon kind={kindOf(c)} at={22} ink={ink} />) : undefined;
   if (c.state === "free") return <Button lead={lead} title={["Available", c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   // the server cannot tell anybody yet when a charger is free
   if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;

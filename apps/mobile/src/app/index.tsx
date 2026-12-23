@@ -20,7 +20,7 @@ import { NoChargers, NoInternet, NoLocation, Widening } from "@/screens/trouble"
 import { bearing, useHeading } from "@/ui/heading";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
-import type { Charger } from "@/data/chargers";
+import { kmText, placeText, type Charger } from "@/data/chargers";
 import { CLOSE_ZOOM, kmBetween, ROUGH, zoomFor, type Here } from "@/data/here";
 import { LIVE } from "@/data/live/on";
 import { SAMPLE_CAR } from "@/data/sample";
@@ -901,7 +901,7 @@ export default function Home() {
           </Animated.View>
         ) : null}
         <LinearGradient pointerEvents="none" colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }} />
-        <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={open && tall && c ? { title: c.area || c.site, sub: "Charging details", locked: !!c.private } : null} onWallet={() => router.push("/wallet")} />
+        <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, km: kmText(s.km(c)) || undefined, sub: placeText(c), locked: !!c.private } : null} onDirections={() => c && directions(c)} />
         {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>
             <Circle icon={LocateFixed} label="Show my location" busy={locating} tint={onMe ? color.me : undefined} onPress={() => void findMe()} />

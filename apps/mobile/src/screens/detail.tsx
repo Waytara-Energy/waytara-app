@@ -63,7 +63,7 @@ export function DetailCard({ bare, c, place, onPick, km, fav, onFav, onClose, on
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
-      <GestureDetector gesture={drag(tall, onTall, onClose)}>
+      {bare === undefined ? <GestureDetector gesture={drag(tall, onTall, onClose)}>
         <View style={{ paddingTop: space.s, paddingHorizontal: pad, paddingBottom: space.m }}>
           {bare === undefined ? (
             <Press label="Open the charger over the whole screen" onPress={() => onTall(true)} buzz={false} style={{ alignSelf: "center", paddingVertical: space.xs, paddingHorizontal: space.xl }}>
@@ -90,19 +90,20 @@ export function DetailCard({ bare, c, place, onPick, km, fav, onFav, onClose, on
             {bookable ? <Icon icon={CalendarPlus} label="Book a time" onPress={onBook} /> : null}
           </View>
         </View>
-      </GestureDetector>
+      </GestureDetector> : null}
       <Sheet c={c} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
-          <ChargeButton c={c} kind told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+          <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
           <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
         </View>
       ) : (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
           <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.85)", "#000000"]} locations={[0, 0.45, 1]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
-          <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: pad, paddingTop: space.xxl, paddingBottom: bare + space.m }}>
-            <ChargeButton c={c} kind told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
-            <Circle icon={Navigation} label="Directions" onPress={onDirections} at={52} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: pad, paddingTop: space.xxl, paddingBottom: bare + space.m }}>
+            <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={onFav} at={52} />
+            <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+            {bookable ? <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} at={52} /> : null}
           </View>
         </View>
       )}
