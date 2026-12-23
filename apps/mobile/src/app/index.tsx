@@ -18,6 +18,7 @@ import { TapNewStep, TapStep } from "@/screens/tap";
 import { NoStartStep, StartingStep, WaitStep } from "@/screens/start";
 import { NoChargers, NoInternet, NoLocation, Widening } from "@/screens/trouble";
 import { bearing, useHeading } from "@/ui/heading";
+import { NeedleIcon } from "@/ui/needle";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
 import { placeText, type Charger } from "@/data/chargers";
@@ -950,7 +951,7 @@ export default function Home() {
             {/* like Google Maps: a compass while the map is turned (tap: north up), then the location button: off, on you, or turning with the phone */}
             {turn > 1 && turn < 359 ? (
               <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)} style={{ transform: [{ rotate: `${-turn}deg` }] }}>
-                <Circle icon={Navigation2} label="North up" tint="#F87171" on onPress={() => { setCompass(false); setNorth((n) => n + 1); }} />
+                <Circle icon={NeedleIcon} label="North up" onPress={() => { setCompass(false); setNorth((n) => n + 1); }} />
               </Animated.View>
             ) : null}
             <Circle icon={compass ? Navigation2 : LocateFixed} on={compass} label={compass ? "Stop turning the map with the phone" : onMe && Platform.OS !== "web" ? "Turn the map with the phone" : "Show my location"} busy={locating} tint={compass || onMe ? color.me : undefined} onPress={() => (compass ? (setCompass(false), setNorth((n) => n + 1)) : onMe && s.here && Platform.OS !== "web" ? setCompass(true) : void findMe())} />
