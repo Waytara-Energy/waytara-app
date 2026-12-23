@@ -22,6 +22,7 @@ Designed fresh; nothing is copied from Supabase Cloud. The plan is in `docs/CHAR
 | `migrations/…20261221000000_hub_open_transactions.sql` | The charges started from the app that are still running, which the hub reads again after it restarts (`hub_open_transactions`) |
 | `migrations/…20261222000000_one_phone.sql` | One phone at a time: signing in on a phone ends the sign-in of the phone used before (`claim_phone`); the website's sign-ins are not counted |
 | `migrations/…20261223000000_push.sql` | Push notifications for the phone app: new notifications and silent live-card updates of running charges, sent every 10 s through Expo (`register_push` keeps one phone, `forget_push` at sign-out) |
+| `migrations/…20261225000000_legal_notes_wrappers.sql` | The legal advisor's notes functions (`legal_notes_read`, `legal_note_save`) moved to `visitor` behind plain wrappers, like all others |
 | `functions/payments/` | The Edge Function that talks to Cashfree: makes orders, UPI app links and QR codes, checks a payment, takes Cashfree's signed messages, sends refunds |
 | `seed/sample.sql` | Sample customers, sites, people, lists, offers, 30 days of charges, bookings, ratings, a pretend hub |
 | `seed/remove-sample.sql` | Removes all sample data; `seed/check-sample.sql` proves nothing is left |
