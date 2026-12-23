@@ -2,7 +2,7 @@ import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
-import { Ban, Bell, BellRing, CalendarPlus, Clock3, CloudOff, Heart, Lock, Navigation, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { Ban, Bell, BellRing, CalendarPlus, Clock3, CloudOff, Heart, Lock, Navigation, Plug, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { Button, Circle, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
@@ -33,7 +33,7 @@ const countText = (g: Charger[]) => {
   return `${g.length} chargers, ${free ? `${free} available` : "none available"}`;
 };
 
-/** The chargers of one place as small buttons: the state's dot, the name and the power. The chosen one is white. */
+/** The chargers of one place as small buttons: the state's dot, an icon for AC or DC, and the power; the name is only read out. The chosen one is white. */
 function Pick({ g, list, at, onAt }: { g: number[]; list: Charger[]; at: number; onAt: (i: number) => void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }} style={{ marginHorizontal: -pad }}>
@@ -44,8 +44,9 @@ function Pick({ g, list, at, onAt }: { g: number[]; list: Charger[]; at: number;
           <Press key={x.id} label={`${x.label}, ${x.kw} kilowatts, ${stateText(x)}`} selected={on} onPress={() => onAt(i)}>
             <View style={{ height: 40, paddingHorizontal: space.m, borderRadius: 20, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? color.text : color.fill }}>
               <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: DOT[x.state] }} />
+              {x.current === "DC" ? <Zap size={15} strokeWidth={2} color={on ? "#000000" : color.text} /> : <Plug size={15} strokeWidth={2} color={on ? "#000000" : color.text} />}
               <T s="footnote" c={on ? "#000000" : color.text} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_500Medium" }}>
-                {[x.label, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
+                {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
               </T>
             </View>
           </Press>
