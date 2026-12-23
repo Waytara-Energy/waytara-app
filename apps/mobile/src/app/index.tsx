@@ -17,11 +17,12 @@ import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
 import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
 import { TapNewStep, TapStep } from "@/screens/tap";
 import { NoStartStep, StartingStep, WaitStep } from "@/screens/start";
-import { NoChargers, NoInternet, NoLocation } from "@/screens/trouble";
+import { NoChargers, NoInternet, NoLocation, Widening } from "@/screens/trouble";
+import { bearing } from "@/ui/heading";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
 import type { Charger } from "@/data/chargers";
-import { CLOSE_ZOOM, ROUGH, zoomFor, type Here } from "@/data/here";
+import { CLOSE_ZOOM, kmBetween, ROUGH, zoomFor, type Here } from "@/data/here";
 import { LIVE } from "@/data/live/on";
 import { SAMPLE_CAR } from "@/data/sample";
 import { TAP_OFF, tapJob } from "@/data/tap";
@@ -67,6 +68,13 @@ function middle(list: Charger[]) {
   return { ...at, zoom: LIVE ? 11 : 12.6, key: 0 };
 }
 
+/** The chargers are looked for this far around the phone, in km: 10 first, wider while none is in it. */
+const REACH = [10, 20, 30, 40, 50, 75, 100, 150, 200, 300, 500, 1000];
+/** how long each circle is shown before the next, wider one */
+const WIDEN_MS = 1000;
+/** The zoom that shows a circle of `km` across most of the phone's width. */
+const zoomForKm = (km: number, lat: number, width: number) => Math.log2((156543.03 * Math.cos((lat * Math.PI) / 180) * width * 0.8) / (2000 * km));
+
 const directions = (c: Charger) => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${onMap(c) ? `${c.lat},${c.lng}` : encodeURIComponent(`${c.site} ${c.area}`)}&travelmode=driving`);
 
 export default function Home() {
@@ -76,9 +84,19 @@ export default function Home() {
   const params = useLocalSearchParams<{ step?: string; open?: string; at?: string }>();
   const dev = __DEV__ && !LIVE && STEPS.includes(params.step as Step) ? (params.step as Step) : null;
   const [step, setStep] = React.useState<Step>(dev ?? (LIVE ? "ready" : "phone"));
-  const list = s.chargers;
   /** the charger that is shown; by its id, because the list gets another order when the phone moves */
-  const [sel, setSel] = React.useState<string | null>(() => (__DEV__ && params.at && list[Number(params.at)]?.id) || null);
+  const [sel, setSel] = React.useState<string | null>(() => (__DEV__ && params.at && s.chargers[Number(params.at)]?.id) || null);
+  /** a charger another page asked for (search, scan, a booking): on the card even when it is far away */
+  const [kept, setKept] = React.useState<string | null>(null);
+  /** how far the chargers are looked for (an index of REACH) */
+  const [reach, setReach] = React.useState(0);
+  const reachKm = REACH[reach];
+  // only the chargers within the circle around the phone; all of them while where it is is not known
+  const list = React.useMemo(() => {
+    const h = s.here;
+    return h ? s.chargers.filter((x) => (onMap(x) && kmBetween(h, x) <= reachKm) || x.id === kept) : s.chargers;
+  }, [s.chargers, s.here, reachKm, kept]);
+  const nearestKm = React.useMemo(() => (s.here ? Math.min(...s.chargers.filter(onMap).map((x) => kmBetween(s.here as Here, x))) : Infinity), [s.chargers, s.here]);
   const at = Math.max(0, list.findIndex((x) => x.id === sel));
   const setAt = (i: number) => {
     picked.current = true;
@@ -188,8 +206,8 @@ export default function Home() {
   /** The chargers are here, or it is clear that they do not come. */
   const found = React.useEffectEvent(() => {
     if (charging) return setStep("charging");
-    if (!list.length) return setStep(s.trouble ? "nointernet" : "empty");
-    if (!sel) setSel((s.here && s.near(s.here)) || list[0].id);
+    if (!s.chargers.length) return setStep(s.trouble ? "nointernet" : "empty");
+    if (!sel) setSel((s.here && s.near(s.here)) || s.chargers[0].id);
     setStep("chargers");
   });
   const since = React.useRef(0);
@@ -302,9 +320,10 @@ export default function Home() {
     s.setAsk(null);
     setOpen(false);
     if (a.charger) {
-      const x = list.find((y) => y.id === a.charger);
+      const x = s.chargers.find((y) => y.id === a.charger);
       if (!x) return first();
       picked.current = true;
+      setKept(x.id);
       setSel(x.id);
       setAim(null);
       // held to the charger while charging: show the charge
@@ -350,9 +369,18 @@ export default function Home() {
   );
 
   const look = LOOK.includes(step);
-  const pins = React.useMemo(() => (chosen || look ? list.filter(onMap).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen, look, list]);
+  // none in the circle yet: it grows by itself, a step every second, until a charger is in it
+  const none = step === "chargers" && !!s.here && !list.length;
+  React.useEffect(() => {
+    if (!none) return;
+    if (!Number.isFinite(nearestKm)) return setStep("empty");
+    const t = setTimeout(() => (reach < REACH.length - 1 ? setReach(reach + 1) : setStep("empty")), WIDEN_MS);
+    return () => clearTimeout(t);
+  }, [none, reach, nearestKm]);
+  const widening = none && s.here ? { lat: s.here.lat, lng: s.here.lng, km: reachKm } : null;
+  const pins = React.useMemo(() => (chosen || look ? (look ? s.chargers : list).filter(onMap).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen, look, list]);
   const browsing = step === "chargers";
-  const all = React.useMemo(() => middle(list), [list]);
+  const all = React.useMemo(() => middle(look ? s.chargers : list), [look, s.chargers, list]);
   // the road distance of the charger on the card and the two either side of it (the ones on the screen), once per 500 m
   const roadKey = list.slice(Math.max(0, at - 1), at + 2).map((x) => x.id).join(",");
   const hereKey = s.here ? `${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : "";
@@ -366,10 +394,10 @@ export default function Home() {
   const near = chosen && lat !== null && s.here && c && s.km(c) <= 25 ? { lat: s.here.lat, lng: s.here.lng } : undefined;
   const nearKey = near ? `${near.lat.toFixed(3)},${near.lng.toFixed(3)}` : "";
   const focus = React.useMemo(
-    () => (onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: near } : look || chosen ? all : null),
+    () => (widening ? { lat: widening.lat, lng: widening.lng, zoom: zoomForKm(widening.km, widening.lat, width), key: reach } : onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: near } : look || chosen ? all : null),
     // near changes with every step of the driver: only a move of about 100 m counts
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onMe, chosen, look, lat, lng, all, key, nearKey],
+    [widening?.km, onMe, chosen, look, lat, lng, all, key, nearKey],
   );
   const onPin = React.useCallback(
     async (id: string) => {
@@ -485,6 +513,7 @@ export default function Home() {
     if (!booking) return;
     s.pickCar(booking.car);
     picked.current = true;
+    setKept(booking.c.id);
     setSel(booking.c.id);
     void ready("charge", booking.c);
   };
@@ -530,6 +559,7 @@ export default function Home() {
   const ride = useAnimatedStyle(() => ({ bottom: bottom + edge.value + space.m }));
 
   const lookAgain = () => {
+    setReach(0);
     void s.reload();
     setStep("finding");
   };
@@ -630,6 +660,7 @@ export default function Home() {
       case "empty":
         return <NoChargers onSearch={() => router.push("/search")} onAgain={lookAgain} />;
     }
+    if (widening) return <Widening km={widening.km} before={reach ? REACH[reach - 1] : null} onSearch={() => router.push("/search")} />;
     if (!c) return null;
     switch (step) {
       case "chargers":
@@ -638,7 +669,6 @@ export default function Home() {
             list={list}
             at={at}
             onAt={setAt}
-            here={s.here}
             km={s.km}
             drive={s.drive}
             width={cardW}
@@ -822,6 +852,7 @@ export default function Home() {
             onDone={() => setStep(home)}
             onAgain={() => {
               picked.current = true;
+              setKept(booking.c.id);
               setSel(booking.c.id);
               setMoving(false);
               setStep("book");
@@ -832,7 +863,7 @@ export default function Home() {
     return null;
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} reach={widening} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {/* the map is a web view: Android must never draw it into a blur layer (Android 17's WebView crashes the app doing that), so the

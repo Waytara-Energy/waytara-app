@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { LocateOff, MapPinOff, WifiOff, type LucideIcon } from "lucide-react-native";
+import { LocateOff, MapPinOff, Radar, WifiOff, type LucideIcon } from "lucide-react-native";
 import { Button, Link } from "@/ui/buttons";
 import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
@@ -35,5 +35,21 @@ export function NoInternet({ onAgain }: { onAgain: () => void }) {
 }
 
 export function NoChargers({ onSearch, onAgain }: { onSearch: () => void; onAgain: () => void }) {
-  return <Trouble icon={MapPinOff} title="No chargers near you" text="There is no WayTara charger within 25 km of you yet." action="Search a place" onAction={onSearch} other="Look again" onOther={onAgain} />;
+  return <Trouble icon={MapPinOff} title="No chargers near you" text="There is no WayTara charger near you yet." action="Search a place" onAction={onSearch} other="Look again" onOther={onAgain} />;
+}
+
+/** None in the circle around the phone yet: the circle grows by itself, and the map with it, until a charger is in it. */
+export function Widening({ km, before, onSearch }: { km: number; before: number | null; onSearch: () => void }) {
+  return (
+    <View accessibilityLiveRegion="polite" style={{ padding: pad, paddingBottom: space.m }}>
+      <Badge icon={Radar} at={56} />
+      <T s="title2" style={{ marginTop: space.l }}>
+        Looking within {km} km
+      </T>
+      <T s="subhead" c={color.text2} style={{ marginTop: space.xs, marginBottom: space.l }}>
+        {before ? `No charger within ${before} km, so the search goes wider.` : "Finding the chargers nearest to you."}
+      </T>
+      <Link title="Search a place" onPress={onSearch} />
+    </View>
+  );
 }
