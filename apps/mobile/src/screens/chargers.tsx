@@ -4,7 +4,7 @@ import { runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Navigation2, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
-import { bearing, compass, useHeading } from "@/ui/heading";
+import { bearing, useHeading } from "@/ui/heading";
 import { Button, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
@@ -13,8 +13,10 @@ import { kmText, placeText, plugText, rupees, stateText, type Charger, type Down
 import { LIVE } from "@/data/live/on";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
+/** "21 min", "1 h 5 min" by car */
+const minText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 /** the width of the directions square at the top right */
-const TILE = 76;
+const TILE = 60;
 
 /** The chargers grouped by place, each place where its first (nearest) charger is in the list. Every group holds indexes into the list. */
 export function places(list: Charger[]): number[][] {
@@ -201,7 +203,6 @@ export function ChargersStep({ list, at, onAt, here, km, drive, width, onOpen, o
   const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
   // how far, by car when the road is known, sits in the directions button at the top right; booking is in the opened card
   const away = kmText(km(c));
-  const mins = drive(c);
   const right = TILE + 8;
   // the arrow points the way to the charger: turned with the phone when it has a compass, from north otherwise
   const way = here && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? bearing(here, c) : null;
@@ -230,6 +231,11 @@ export function ChargersStep({ list, at, onAt, here, km, drive, width, onOpen, o
                   <T s="title3" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {x.site}
                   </T>
+                  {drive(x) ? (
+                    <T s="title3" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_400Regular", flexShrink: 0 }}>
+                      · {minText(drive(x)!)}
+                    </T>
+                  ) : null}
                 </View>
                 <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: right }}>
                   {many ? [x.area, countText(g.map((j) => list[j]))].filter(Boolean).join(" · ") : placeText(x)}
@@ -244,19 +250,14 @@ export function ChargersStep({ list, at, onAt, here, km, drive, width, onOpen, o
         }}
       </Pager>
       <View style={{ position: "absolute", top: pad - 10, right: pad - 12, flexDirection: "row" }}>
-        <Press label={`Directions${way !== null ? `, go ${compass(way)}` : ""}${mins ? `, ${mins} minutes by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(c)}>
-          <View style={{ width: TILE, paddingVertical: space.s, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "center", gap: 2, backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
+        <Press label={`Directions${away ? `, ${away}` : ""}`} onPress={() => onDirections(c)}>
+          <View style={{ width: TILE, paddingVertical: 6, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "center", gap: 1, backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
             <View style={{ transform: [{ rotate: `${turn}deg` }] }}>
-              <Navigation2 size={22} strokeWidth={2} color={color.me} fill={color.me} />
+              <Navigation2 size={17} strokeWidth={2} color={color.text} fill={color.text} />
             </View>
             {away ? (
-              <T s="footnote" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+              <T s="caption" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
                 {away}
-              </T>
-            ) : null}
-            {way !== null || mins ? (
-              <T s="caption" c={color.text2} maxFontSizeMultiplier={1.1} numberOfLines={1}>
-                {[way !== null && compass(way), mins && `${mins} min`].filter(Boolean).join(" · ")}
               </T>
             ) : null}
           </View>
