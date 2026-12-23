@@ -93,6 +93,18 @@ await check("cannot start a charge or call any action", async () => {
   await refused("anon", "select public.start_charge($1)", [sid("m2")], "permission denied");
   await refused("anon", "select public.save_access_entry($1, null, '9840000001', 'X', 'guest')", [site("lakeview")], "permission denied");
 });
+await check("the legal advisor's notes open only with a review key, and never as a table", async () => {
+  await refused("anon", "select * from public.legal_notes", [], "permission denied");
+  await refused("anon", "select * from public.legal_notes_read('wrong')", [], "not valid");
+  await refused("test", "select * from public.legal_notes_read(null)", [], "not valid");
+  await refused("anon", "select public.legal_note_save('wrong', 'terms', '_overall', 'x')", [], "not valid");
+  await db.query("insert into private.legal_review_keys (hash, name) values (encode(extensions.digest('test-review-key', 'sha256'), 'hex'), 'Test advisor')");
+  await keep("anon", "select public.legal_note_save('test-review-key', 'terms', '_overall', 'Looks fine')");
+  const r = await rows("anon", "select * from public.legal_notes_read('test-review-key')");
+  eq(r.map((x) => [x.doc, x.section, x.note, x.updated_by]), [["terms", "_overall", "Looks fine", "Test advisor"]]);
+  await db.query("delete from public.legal_notes");
+  await db.query("delete from private.legal_review_keys");
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 group("Driver (99999 00001, on WayTara Office's list)");
