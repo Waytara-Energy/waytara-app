@@ -1,14 +1,14 @@
 import { ScrollView, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
-import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Star, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { Button, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, radius, space } from "@/ui/tokens";
-import { kmText, placeText, plugText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
+import { kmText, placeText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
@@ -171,19 +171,6 @@ export function Extras({ c }: { c: Charger }) {
   const offer = c.offers?.[0] ?? (text ? { title: text, text: "" } : null);
   return (
     <View style={{ gap: space.s }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 20 }}>
-        {c.rating ? (
-          <>
-            <Star size={14} color={color.amber} fill={color.amber} />
-            <T s="footnote">
-              {c.rating.avg.toFixed(1)} ({c.rating.count} {c.rating.count === 1 ? "review" : "reviews"})
-            </T>
-          </>
-        ) : null}
-        <T s="footnote" c={color.text2}>
-          {[c.rating ? "·" : "", c.plug ? `${c.current}, ${plugText(c)}` : c.update].filter(Boolean).join(" ")}
-        </T>
-      </View>
       {offer ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(74,222,128,0.10)" }}>
           <Tag size={16} color={color.greenText} />

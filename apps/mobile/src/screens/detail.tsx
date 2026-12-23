@@ -172,20 +172,17 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
             <View style={{ flex: 1 }}>
               <Price c={c} left />
             </View>
-            <View style={{ alignItems: "flex-end", gap: 4 }}>
+            <View style={{ height: 76, alignItems: "flex-end", justifyContent: "center", gap: 6 }}>
               {c.rating ? (
-                <View accessible accessibilityLabel={`Rated ${c.rating.avg.toFixed(1)} out of 5, ${c.rating.count} ${c.rating.count === 1 ? "review" : "reviews"}`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Star size={15} color={color.amber} fill={color.amber} />
-                  <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+                <View accessible accessibilityLabel={`Rated ${c.rating.avg.toFixed(1)} out of 5`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Star size={22} color={color.amber} fill={color.amber} />
+                  <T s="title2" style={{ fontFamily: "Poppins_600SemiBold" }}>
                     {c.rating.avg.toFixed(1)}
-                  </T>
-                  <T s="footnote" c={color.text2}>
-                    ({c.rating.count})
                   </T>
                 </View>
               ) : null}
               {mins || kmText(km) ? (
-                <T s="footnote" c={color.text2} numberOfLines={1}>
+                <T s="headline" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
                   {[mins ? (mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`) : "", kmText(km)].filter(Boolean).join(" · ")}
                 </T>
               ) : null}
@@ -198,14 +195,6 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
           <T s="footnote" c={color.text2} center>
             {c.allowance}
           </T>
-        ) : null}
-        {notes.length ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.m, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(251,191,36,0.12)" }}>
-            <Info size={16} color={color.amber} />
-            <T s="footnote" style={{ flex: 1 }}>
-              {notes.join(". ")}
-            </T>
-          </View>
         ) : null}
 
         {place.length ? (
@@ -235,9 +224,18 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
           </>
         ) : null}
 
+        {notes.length ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.l, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(251,191,36,0.12)" }}>
+            <Info size={16} color={color.amber} />
+            <T s="footnote" style={{ flex: 1 }}>
+              {notes.join(". ")}
+            </T>
+          </View>
+        ) : null}
+
         {c.facilities.length ? (
           <>
-            <View style={{ flexDirection: "row", justifyContent: "center", marginTop: space.xl }}>
+            <View style={{ flexDirection: "row", justifyContent: "center", marginTop: space.xxl, marginBottom: space.l }}>
               {c.facilities.slice(0, 5).map((f) => {
                 const [Glyph, name] = FACILITY[f];
                 return (
@@ -295,7 +293,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
             })}
         </View>
 
-        <Heading>{c.rating ? `Reviews · ${c.rating.avg.toFixed(1)}` : "Reviews"}</Heading>
+        <Heading>Reviews</Heading>
         <Reviews c={c} list={reviews} />
 
         {c.note ? (
