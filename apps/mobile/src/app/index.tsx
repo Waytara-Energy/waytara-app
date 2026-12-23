@@ -3,13 +3,13 @@ import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View }
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { LocateFixed, ScanQrCode } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
 import { AskLocation, AskNotify } from "@/screens/ask";
 import { BookedStep, BookingPill, BookingStep, BookStep, MissedStep } from "@/screens/book";
-import { ChargersStep } from "@/screens/chargers";
+import { ChargersStep, firstOf, places } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
 import { DetailCard } from "@/screens/detail";
 import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
@@ -112,6 +112,12 @@ export default function Home() {
   const setAt = (i: number) => {
     picked.current = true;
     setSel(list[i]?.id ?? null);
+  };
+  /** the arrows go from place to place, not from charger to charger */
+  const step1 = (by: 1 | -1) => {
+    const groups = places(list);
+    const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
+    setAt(firstOf(list, groups[(gi + by + groups.length) % groups.length]));
   };
   /** somebody chose a charger: it does not change to the nearest one any more */
   const picked = React.useRef(false);
@@ -950,6 +956,10 @@ export default function Home() {
             ) : (
               <Circle icon={LocateFixed} label={onMe && Platform.OS !== "web" ? "Turn the map with the phone" : "Show my location"} busy={locating} tint={onMe ? color.me : undefined} onPress={() => (onMe && s.here && Platform.OS !== "web" ? setCompass(true) : void findMe())} />
             )}
+            <View style={{ flexDirection: "row", gap: space.m }}>
+              <Circle icon={ArrowLeft} label="Previous place" onPress={() => step1(-1)} />
+              <Circle icon={ArrowRight} label="Next place" onPress={() => step1(1)} />
+            </View>
           </Animated.View>
         ) : null}
         {step === "chargers" && !open ? (

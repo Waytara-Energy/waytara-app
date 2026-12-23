@@ -156,10 +156,10 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
     if (!m) return;
     if (compass !== null && compass !== undefined && me) {
       turned.current = true;
-      m.easeTo({ center: [me.lng, me.lat], bearing: compass, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: 300 });
+      m.easeTo({ center: [me.lng, me.lat], bearing: compass, pitch: 45, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: 300 });
     } else if (turned.current) {
       turned.current = false;
-      m.easeTo({ bearing: 0, duration: 450 });
+      m.easeTo({ bearing: 0, pitch: 0, duration: 450 });
     }
   }, [compass, me, padTop, padBottom]);
   React.useEffect(() => {
@@ -193,7 +193,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
   React.useEffect(() => {
     if (!north) return;
     turned.current = false;
-    map.current?.easeTo({ bearing: 0, duration: 450 });
+    map.current?.easeTo({ bearing: 0, pitch: 0, duration: 450 });
   }, [north]);
 
   // the circle the chargers are looked for in: it opens out from the blue dot, and grows to the next size while none is in it
@@ -249,11 +249,12 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
           [Math.min(b.lng, focus.lng), Math.min(b.lat, focus.lat)],
           [Math.max(b.lng, focus.lng), Math.max(b.lat, focus.lat)],
         ],
-        { padding: { top: padTop + 48, bottom: padBottom + 48, left: 64, right: 64 }, maxZoom: focus.zoom, duration: still ? 0 : 800 },
+        { padding: { top: padTop + 48, bottom: padBottom + 48, left: 64, right: 64 }, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: still ? 0 : 800 },
       );
       return;
     }
-    map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: still ? 0 : 800 });
+    // outside compass mode the map is always flat, north up
+    map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, bearing: 0, pitch: 0, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: still ? 0 : 800 });
   }, [focus, padTop, padBottom, still]);
 
   return (
