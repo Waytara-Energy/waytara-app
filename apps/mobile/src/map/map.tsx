@@ -35,7 +35,7 @@ function circle(at: { lat: number; lng: number }, km: number) {
 }
 
 /** `quiet`: the chargers are only shown, pressing one does nothing; the map can still be moved and zoomed. */
-export default function ChargeMap({ pins, quiet, selected, me, toward, facing, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way to the charger on the card, in degrees from north: a beam from the blue dot */ toward?: number | null; /** which way the phone faces, in degrees from north: a white point on the blue dot */ facing?: number | null; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
+export default function ChargeMap({ pins, quiet, selected, me, toward, compass, onFree, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way to the charger on the card, in degrees from north: a beam from the blue dot */ toward?: number | null; /** compass mode, like Google Maps: the way the phone faces, in degrees from north; the map turns so that way is up and stays on the blue dot */ compass?: number | null; /** the map was moved by hand while in compass mode */ onFree?: () => Promise<void>; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<ml.Map | null>(null);
   const marks = React.useRef(new Map<string, { m: ml.Marker; el: HTMLElement }>());
@@ -115,7 +115,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, facing, r
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", "You are here");
       el.style.cssText = "width:20px;height:20px;pointer-events:none;z-index:2";
-      el.innerHTML = `<svg class="me-way" width="140" height="140" viewBox="0 0 140 140" style="position:absolute;left:-60px;top:-60px;display:none;transform-origin:70px 70px;transition:transform .35s ease-out"><defs><radialGradient id="meway" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="${color.me}" stop-opacity=".95"/><stop offset="1" stop-color="${color.me}" stop-opacity="0"/></radialGradient></defs><path d="M70 70 L37.1 8.2 A70 70 0 0 1 102.9 8.2 Z" fill="url(#meway)"/></svg><span class="me-wave"></span><span class="me-face" style="position:absolute;inset:0;display:none;transform-origin:10px 10px;transition:transform .25s ease-out"><span style="position:absolute;left:4px;top:-9px;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:9px solid #fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))"></span></span><span style="position:absolute;inset:0;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.6)"></span>`;
+      el.innerHTML = `<svg class="me-way" width="140" height="140" viewBox="0 0 140 140" style="position:absolute;left:-60px;top:-60px;display:none;transform-origin:70px 70px;transition:transform .35s ease-out"><defs><radialGradient id="meway" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="${color.me}" stop-opacity=".95"/><stop offset="1" stop-color="${color.me}" stop-opacity="0"/></radialGradient></defs><path d="M70 70 L37.1 8.2 A70 70 0 0 1 102.9 8.2 Z" fill="url(#meway)"/></svg><span class="me-wave"></span><span style="position:absolute;inset:0;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.6)"></span>`;
       dot.current = new ml.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(m);
     }
     const draw = () => {
@@ -130,19 +130,46 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, facing, r
     return () => void m.off("load", draw);
   }, [me]);
 
-  // the beam turns to the charger; north is always up on this map
+  // the beam turns to the charger; when the map is turned (compass mode) the beam turns back by as much, so it still points at the charger
   React.useEffect(() => {
+    const m = map.current;
     const w = dot.current?.getElement().querySelector<SVGElement>(".me-way");
-    if (!w) return;
-    w.style.display = toward === null || toward === undefined ? "none" : "block";
-    if (toward !== null && toward !== undefined) w.style.transform = `rotate(${toward}deg)`;
+    if (!m || !w) return;
+    const turn = () => {
+      w.style.display = toward === null || toward === undefined ? "none" : "block";
+      if (toward !== null && toward !== undefined) w.style.transform = `rotate(${toward - m.getBearing()}deg)`;
+    };
+    turn();
+    m.on("rotate", turn);
+    return () => void m.off("rotate", turn);
   }, [toward, me]);
+
+  // compass mode: the map follows the blue dot and turns with the phone; a finger on the map ends it
+  const free = React.useRef(onFree);
   React.useEffect(() => {
-    const f = dot.current?.getElement().querySelector<HTMLElement>(".me-face");
-    if (!f) return;
-    f.style.display = facing === null || facing === undefined ? "none" : "block";
-    if (facing !== null && facing !== undefined) f.style.transform = `rotate(${facing}deg)`;
-  }, [facing, me]);
+    free.current = onFree;
+  }, [onFree]);
+  const turned = React.useRef(false);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (compass !== null && compass !== undefined && me) {
+      turned.current = true;
+      m.easeTo({ center: [me.lng, me.lat], bearing: compass, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: 450 });
+    } else if (turned.current) {
+      turned.current = false;
+      m.easeTo({ bearing: 0, duration: 450 });
+    }
+  }, [compass, me, padTop, padBottom]);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const drag = () => {
+      if (turned.current) void free.current?.();
+    };
+    m.on("dragstart", drag);
+    return () => void m.off("dragstart", drag);
+  }, []);
 
   // the circle the chargers are looked for in: it opens out from the blue dot, and grows to the next size while none is in it
   const shown = React.useRef(0);

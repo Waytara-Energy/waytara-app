@@ -45,6 +45,8 @@ export const color = {
   /** where the phone is, on the map */
   me: "#4C9BFF",
   amber: "#FBBF24",
+  /** a charger in use: the soft warm yellow of a usage warning */
+  inUse: "#E9B949",
   red: "#FCA5A5",
   /** behind white text, for ending or removing something */
   danger: "#C62828",

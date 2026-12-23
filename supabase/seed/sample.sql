@@ -439,15 +439,24 @@ insert into public.charger_events (charger_id, at, kind, detail, by_user) values
 -- online (except B2 · AC 6, which shows an offline charger). A pretend car stays plugged in at every free sample charger, so Start works
 -- there at once, from the app or the website; only real chargers (ZEV Point) wait for a real car. Removed with the sample data.
 
+-- the pretend hub: only a few chargers have a car in them (one or two a place); the rest are free
 create or replace function private.sample_hub_tick() returns void
 language plpgsql security definer set search_path = '' as $$
 declare c record; se record; n record; t integer; m bigint; e numeric; last_at timestamptz;
+  plugged_ids text[] := array['SAMPLE-LV-DC1', 'SAMPLE-LV-AC4', 'SAMPLE-MH-BAY2', 'SAMPLE-PC-DC', 'SAMPLE-WT-DC', 'SAMPLE-LV-SK1'];
 begin
   for c in select ch.id, ch.ocpp_id from public.chargers ch where ch.ocpp_id like 'SAMPLE-%' and ch.ocpp_id <> 'SAMPLE-LV-AC6' and ch.retired_at is null loop
     perform public.hub_heartbeat(c.ocpp_id);
-    for n in select co.number from public.connectors co where co.charger_id = c.id and co.status = 'available' loop
-      perform public.hub_status(c.ocpp_id, n.number, 'preparing');
-    end loop;
+    if c.ocpp_id = any(plugged_ids) then
+      for n in select co.number from public.connectors co where co.charger_id = c.id and co.status = 'available' loop
+        perform public.hub_status(c.ocpp_id, n.number, 'preparing');
+      end loop;
+    else
+      -- a car that was "plugged in" before goes away, unless it is charging
+      for n in select co.number from public.connectors co where co.charger_id = c.id and co.status in ('preparing', 'finishing') loop
+        perform public.hub_status(c.ocpp_id, n.number, 'available');
+      end loop;
+    end if;
   end loop;
 
   for c in select cmd.*, ch.ocpp_id from public.charger_commands cmd join public.chargers ch on ch.id = cmd.charger_id
@@ -467,7 +476,7 @@ begin
       if se.ocpp_transaction_id is not null then
         perform public.hub_session_stop(c.ocpp_id, se.ocpp_transaction_id, se.meter_start_wh + (se.kwh * 1000)::bigint, now(), 'Remote');
       end if;
-      perform public.hub_status(c.ocpp_id, c.connector_no, 'preparing');
+      perform public.hub_status(c.ocpp_id, c.connector_no, case when c.ocpp_id = any(plugged_ids) then 'preparing' else 'available' end::public.charger_status);
       update public.charger_commands set status = 'done', done_at = now() where id = c.id and status <> 'done';
     else
       perform public.hub_command_result(c.id, true, 'Accepted');
@@ -480,13 +489,24 @@ begin
     e := se.kwh + coalesce(se.power_kw, se.max_kw * 0.8) * extract(epoch from now() - last_at) / 3600;
     perform public.hub_sample(se.ocpp_id, se.ocpp_transaction_id, now(), se.meter_start_wh + (e * 1000)::bigint,
                               coalesce(se.power_kw, round(se.max_kw * 0.8, 1)), least(100, coalesce(se.soc, 30) + 1)::smallint);
-    -- a full car stops
     if coalesce(se.soc, 30) + 1 >= 100 then
       perform public.hub_session_stop(se.ocpp_id, se.ocpp_transaction_id, se.meter_start_wh + (e * 1000)::bigint, now(), 'EVDisconnected');
-      perform public.hub_status(se.ocpp_id, se.connector_no, 'preparing');
+      perform public.hub_status(se.ocpp_id, se.connector_no, case when se.ocpp_id = any(plugged_ids) then 'preparing' else 'available' end::public.charger_status);
     end if;
   end loop;
 end $$;
+
+-- smart sockets: a plain 3-pin socket, 16 A, about 3.3 kW, its own price; kWh are measured like any charger
+insert into public.chargers (id, site_id, code, name, ocpp_id, make, model, serial_no, firmware, current, power_kw, mount, price_per_kwh, booking_enabled, is_public, status)
+select private.sample_id(x.k), s.id, x.code, x.name, x.ocpp, 'WayTara', 'Smart Socket 16A', 'SN-' || x.code, '1.0.0', 'ac', 3.3, 'wall', x.price, false, true, 'available'
+from (values ('m7', private.sample_id('lakeview'), '410107', 'B2 · Socket 1', 'SAMPLE-LV-SK1', 10.00),
+             ('a5', private.sample_id('marina'), '420105', 'Visitors · Socket', 'SAMPLE-MH-SK1', 9.00)) x(k, site, code, name, ocpp, price)
+join public.sites s on s.id = x.site
+on conflict do nothing;
+insert into public.connectors (charger_id, number, type, max_kw, status, plugged)
+select c.id, 1, 'socket_16a', 3.3, 'available', false from public.chargers c where c.ocpp_id in ('SAMPLE-LV-SK1', 'SAMPLE-MH-SK1')
+on conflict do nothing;
+
 
 do $outer$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then

@@ -190,6 +190,9 @@ export function ChargeButton({ c, told, charging, onTell, onCharge, kind }: { c:
   // the plug it has, which is what a driver checks; the charger drawing when the plug is not known
   const ink = c.state === "free" ? color.text : color.text3;
   const lead = kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={ink} /> : <KindIcon kind={kindOf(c)} at={22} ink={ink} />) : undefined;
+  const kw = c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`;
+  // a car is in it: in use, in amber, and it cannot be pressed
+  if (c.state === "free" && c.plugged) return <Button amber lead={kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink="#1F1400" /> : <KindIcon kind={kindOf(c)} at={22} ink="#1F1400" />) : undefined} title={["In use", kw].filter(Boolean).join(" · ")} label={`${c.label}, in use${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}`} disabled style={{ flex: 1 }} />;
   if (c.state === "free") return <Button lead={lead} title={["Available", c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   // the server cannot tell anybody yet when a charger is free
   if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;

@@ -3,7 +3,7 @@ import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View }
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Compass, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
@@ -459,7 +459,10 @@ export default function Home() {
     [browsing, step],
   );
   // which way the phone faces: a white point on the blue dot, next to the beam that shows the way to the charger
-  const facing = useHeading(step === "chargers" && !open);
+  // compass mode (a second press of the location button): the map turns with the phone, like Google Maps
+  const [compass, setCompass] = React.useState(false);
+  const facing = useHeading(compass && step === "chargers" && !open);
+  React.useEffect(() => setCompass(false), [at, open]);
   const mapNeedsMe = chosen || step === "finding" || step === "nolocation" || step === "empty";
   useFollow(mapNeedsMe, again, s.setHere);
   const show = (here: Here) => {
@@ -923,7 +926,7 @@ export default function Home() {
     return null;
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} facing={step === "chargers" && !open ? facing : null} reach={widening} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => setCompass(false)} reach={widening} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {/* the map is a web view: Android must never draw it into a blur layer (Android 17's WebView crashes the app doing that), so the
@@ -941,7 +944,7 @@ export default function Home() {
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, sub: placeText(c), locked: !!c.private } : null} onBack={() => setOpen(false)} />
         {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>
-            <Circle icon={LocateFixed} label="Show my location" busy={locating} tint={onMe ? color.me : undefined} onPress={() => void findMe()} />
+            <Circle icon={compass ? Compass : LocateFixed} label={compass ? "Stop turning the map with the phone" : onMe && Platform.OS !== "web" ? "Turn the map with the phone" : "Show my location"} busy={locating} tint={compass || onMe ? color.me : undefined} onPress={() => (compass ? setCompass(false) : onMe && s.here && Platform.OS !== "web" ? setCompass(true) : void findMe())} />
             <View style={{ flexDirection: "row", gap: space.m }}>
               <Circle icon={ArrowLeft} label="Previous place" onPress={() => step1(-1)} />
               <Circle icon={ArrowRight} label="Next place" onPress={() => step1(1)} />

@@ -220,22 +220,22 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
 
         {place.length ? (
           <>
-            <View accessibilityLabel="Connectors here" style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s, marginTop: space.l }}>
+            <View accessibilityLabel="Connectors here" style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s, marginTop: space.l }}>
               {place.map((x) => {
                 const on = x.id === c.id;
-                const ink = x.state === "free" ? color.greenText : x.state === "busy" ? color.amber : color.text3;
+                // the state is in the colour only: green free, amber in use (a car in it), grey off
+                const tone = x.state === "off" ? color.text3 : x.state === "busy" || x.plugged ? color.inUse : color.greenText;
+                const tint = x.state === "off" ? "rgba(255,255,255,0.08)" : x.state === "busy" || x.plugged ? "rgba(233,185,73,0.12)" : "rgba(74,222,128,0.10)";
                 return (
                   <Press key={x.id} label={`${x.label}, ${[x.plug, x.current, x.kw && `${x.kw} kilowatts`].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
-                    <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? "rgba(74,222,128,0.10)" : "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: on ? color.green : "transparent" }}>
+                    <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: on ? tone : "transparent" }}>
+                      <View style={{ position: "absolute", top: space.s, right: space.s, width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
                       {x.plug && isPlug(x.plug) ? <PlugIcon plug={x.plug} at={44} /> : <KindIcon kind={kindOf(x)} at={44} ink={color.text} />}
                       <T s="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
                         {x.plug || x.current}
                       </T>
                       <T s="caption" c={color.text2} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                         {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
-                      </T>
-                      <T s="caption" c={ink} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_500Medium" }}>
-                        {stateText(x)}
                       </T>
                     </View>
                   </Press>
