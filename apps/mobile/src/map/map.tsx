@@ -35,7 +35,7 @@ function circle(at: { lat: number; lng: number }, km: number) {
 }
 
 /** `quiet`: the chargers are only shown, pressing one does nothing; the map can still be moved and zoomed. */
-export default function ChargeMap({ pins, quiet, selected, me, toward, compass, onFree, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way to the charger on the card, in degrees from north: a beam from the blue dot */ toward?: number | null; /** compass mode, like Google Maps: the way the phone faces, in degrees from north; the map turns so that way is up and stays on the blue dot */ compass?: number | null; /** the map was moved by hand while in compass mode */ onFree?: () => Promise<void>; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
+export default function ChargeMap({ pins, quiet, selected, me, toward, compass, onFree, north, onTurn, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way to the charger on the card, in degrees from north: a beam from the blue dot */ toward?: number | null; /** compass mode, like Google Maps: the way the phone faces, in degrees from north; the map turns so that way is up and stays on the blue dot */ compass?: number | null; /** the map was moved by hand */ onFree?: () => Promise<void>; /** a new number turns the map back to north up */ north?: number; /** how far the map is turned, in degrees, when it changes */ onTurn?: (deg: number) => Promise<void>; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<ml.Map | null>(null);
   const marks = React.useRef(new Map<string, { m: ml.Marker; el: HTMLElement }>());
@@ -115,7 +115,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", "You are here");
       el.style.cssText = "width:20px;height:20px;pointer-events:none;z-index:2";
-      el.innerHTML = `<svg class="me-way" width="140" height="140" viewBox="0 0 140 140" style="position:absolute;left:-60px;top:-60px;display:none;transform-origin:70px 70px;transition:transform .35s ease-out"><defs><radialGradient id="meway" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="${color.me}" stop-opacity=".95"/><stop offset="1" stop-color="${color.me}" stop-opacity="0"/></radialGradient></defs><path d="M70 70 L37.1 8.2 A70 70 0 0 1 102.9 8.2 Z" fill="url(#meway)"/></svg><span class="me-wave"></span><span style="position:absolute;inset:0;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.6)"></span>`;
+      el.innerHTML = `<svg class="me-way" width="140" height="140" viewBox="0 0 140 140" style="position:absolute;left:-60px;top:-60px;display:none;transform-origin:70px 70px;transition:transform .35s ease-out"><defs><radialGradient id="meway" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="${color.me}" stop-opacity=".95"/><stop offset="1" stop-color="${color.me}" stop-opacity="0"/></radialGradient></defs><path d="M70 70 L37.1 8.2 A70 70 0 0 1 102.9 8.2 Z" fill="url(#meway)"/></svg><span class="me-halo"></span><span class="me-wave"></span><span style="position:absolute;inset:-1px;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 6px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.15)"></span>`;
       dot.current = new ml.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(m);
     }
     const draw = () => {
@@ -123,7 +123,8 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
       const src = m.getSource("me") as ml.GeoJSONSource | undefined;
       if (src) return void src.setData(data);
       m.addSource("me", { type: "geojson", data });
-      m.addLayer({ id: "me", type: "fill", source: "me", paint: { "fill-color": color.me, "fill-opacity": 0.14 } });
+      m.addLayer({ id: "me", type: "fill", source: "me", paint: { "fill-color": color.me, "fill-opacity": 0.12 } });
+      m.addLayer({ id: "me-edge", type: "line", source: "me", paint: { "line-color": color.me, "line-opacity": 0.35, "line-width": 1 } });
     };
     if (m.isStyleLoaded() || m.getSource("me")) draw();
     else m.once("load", draw);
@@ -155,7 +156,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
     if (!m) return;
     if (compass !== null && compass !== undefined && me) {
       turned.current = true;
-      m.easeTo({ center: [me.lng, me.lat], bearing: compass, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: 450 });
+      m.easeTo({ center: [me.lng, me.lat], bearing: compass, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: 300 });
     } else if (turned.current) {
       turned.current = false;
       m.easeTo({ bearing: 0, duration: 450 });
@@ -164,12 +165,36 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
   React.useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const drag = () => {
-      if (turned.current) void free.current?.();
+    // a finger on the map: it no longer follows the blue dot (like Google Maps)
+    const drag = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) void free.current?.();
+    };
+    // the turn of the map, for the compass button (only when it changes by a degree or more)
+    let last = 0;
+    const rot = () => {
+      const b = Math.round(((m.getBearing() % 360) + 360) % 360);
+      if (b !== last) {
+        last = b;
+        void turnTo.current?.(b);
+      }
     };
     m.on("dragstart", drag);
-    return () => void m.off("dragstart", drag);
+    m.on("rotate", rot);
+    return () => {
+      m.off("dragstart", drag);
+      m.off("rotate", rot);
+    };
   }, []);
+  const turnTo = React.useRef(onTurn);
+  React.useEffect(() => {
+    turnTo.current = onTurn;
+  }, [onTurn]);
+  // the compass button: north up again, with the same smooth turn
+  React.useEffect(() => {
+    if (!north) return;
+    turned.current = false;
+    map.current?.easeTo({ bearing: 0, duration: 450 });
+  }, [north]);
 
   // the circle the chargers are looked for in: it opens out from the blue dot, and grows to the next size while none is in it
   const shown = React.useRef(0);
@@ -214,6 +239,8 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   React.useEffect(() => {
     if (!focus) return;
+    // in compass mode the map follows the blue dot by itself; another move here would stop the turn
+    if (turned.current) return;
     // the charger and the driver near it: both on the screen, as close as they fit
     if (focus.both) {
       const b = focus.both;
@@ -231,7 +258,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0a0f0c" }}>
-      <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
+      <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}.me-halo{position:absolute;inset:-7px;border-radius:99px;background:${color.me};opacity:.18}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
       <div ref={box} style={{ width: "100%", height: "100%" }} />
       <div role="status" style={{ position: "absolute", top: padTop + 8, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
         {waiting ? <span style={{ padding: "8px 14px", borderRadius: 99, background: "rgba(16,24,20,.92)", border: "1px solid rgba(255,255,255,.12)", color: "#e8f0ec", font: "500 13px -apple-system, system-ui, sans-serif" }}>No internet for the map. Trying again…</span> : null}
