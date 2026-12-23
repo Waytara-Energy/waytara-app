@@ -40,6 +40,10 @@ interface Props {
   onTall: (tall: boolean) => void;
   /** over the whole screen with no card around it: black, the buttons float over a fade at the bottom; how much the phone's own bar takes */
   bare?: number;
+  /** in the page: how high the photos are, so the first row of connectors ends just over the buttons */
+  photos?: number;
+  /** minutes by car, when known */
+  mins?: number;
 }
 
 /** The swipes on the top part: up makes the card tall, down makes it half again and then small. */
@@ -59,7 +63,7 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ bare, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ bare, photos, mins, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
@@ -91,7 +95,7 @@ export function DetailCard({ bare, c, place, onPick, km, fav, onFav, onClose, on
           </View>
         </View>
       </GestureDetector> : null}
-      <Sheet c={c} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
+      <Sheet c={c} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
@@ -129,7 +133,7 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
+const Sheet = React.memo(function Sheet({ c, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
@@ -152,10 +156,37 @@ const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDow
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pull, native)}>
     <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => (top.value = e.nativeEvent.contentOffset.y <= 2)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: room }}>
-      <Photos c={c} />
+      {photos ? <View style={{ height: space.xxl }} /> : null}
+      <Photos c={c} tall={photos} />
       <View style={{ paddingHorizontal: space.s }}>
         <View style={{ height: space.l }} />
-        <Price c={c} />
+        {photos ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+            <View style={{ flex: 1 }}>
+              <Price c={c} left />
+            </View>
+            <View style={{ alignItems: "flex-end", gap: 4 }}>
+              {c.rating ? (
+                <View accessible accessibilityLabel={`Rated ${c.rating.avg.toFixed(1)} out of 5, ${c.rating.count} ${c.rating.count === 1 ? "review" : "reviews"}`} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Star size={15} color={color.amber} fill={color.amber} />
+                  <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+                    {c.rating.avg.toFixed(1)}
+                  </T>
+                  <T s="footnote" c={color.text2}>
+                    ({c.rating.count})
+                  </T>
+                </View>
+              ) : null}
+              {mins || kmText(km) ? (
+                <T s="footnote" c={color.text2} numberOfLines={1}>
+                  {[mins ? `${mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`} by car` : "", kmText(km)].filter(Boolean).join(" · ")}
+                </T>
+              ) : null}
+            </View>
+          </View>
+        ) : (
+          <Price c={c} />
+        )}
         {c.allowance ? (
           <T s="footnote" c={color.text2} center>
             {c.allowance}
@@ -172,8 +203,7 @@ const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDow
 
         {place.length ? (
           <>
-            <Heading>Available connectors</Heading>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
+            <View accessibilityLabel="Connectors here" style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s, marginTop: space.l }}>
               {place.map((x) => {
                 const on = x.id === c.id;
                 const ink = x.state === "free" ? color.greenText : x.state === "busy" ? color.amber : color.text3;
@@ -201,7 +231,7 @@ const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDow
         {c.facilities.length ? (
           <>
             <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.m, marginTop: space.xl }}>
-              {c.facilities.map((f) => {
+              {c.facilities.slice(0, 5).map((f) => {
                 const [Glyph, name] = FACILITY[f];
                 return (
                   <View key={f} accessible accessibilityLabel={name} style={{ alignItems: "center", gap: 6, width: 64 }}>

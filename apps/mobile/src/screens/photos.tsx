@@ -4,10 +4,11 @@ import Svg, { Circle as Dot, Defs, LinearGradient, Path, Rect, Stop } from "reac
 import type { Charger } from "@/data/chargers";
 import { color, radius, space } from "@/ui/tokens";
 
-const H = 176;
+const SMALL = 176;
 
 /** Pictures of the station, to swipe. Without any, two drawings: the bay and the plug. */
-export function Photos({ c }: { c: Charger }) {
+export function Photos({ c, tall }: { c: Charger; /** how high, when not the usual */ tall?: number }) {
+  const H = tall ?? SMALL;
   const [w, setW] = React.useState(0);
   const [at, setAt] = React.useState(0);
   const n = c.photos?.length || 2;

@@ -128,17 +128,17 @@ export function State({ c }: { c: Charger }) {
   );
 }
 
-export function Price({ c }: { c: Charger }) {
+export function Price({ c, left }: { c: Charger; /** at the left edge, with room on the right for something else */ left?: boolean }) {
   if (c.allowance || c.noPrice)
     return (
       <View style={{ height: 76, justifyContent: "center" }}>
-        <T s="title2" center style={{ fontSize: 30, lineHeight: 38 }}>
+        <T s="title2" center={!left} style={{ fontSize: 30, lineHeight: 38 }}>
           {!c.allowance ? "No price yet" : c.free?.from === "family" ? "Family account" : "Free for you"}
         </T>
       </View>
     );
   return (
-    <View accessible accessibilityLabel={`${rupees(c.price)} per kilowatt hour${c.was ? `, was ${rupees(c.was)}` : ""}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, height: 76 }}>
+    <View accessible accessibilityLabel={`${rupees(c.price)} per kilowatt hour${c.was ? `, was ${rupees(c.was)}` : ""}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: left ? "flex-start" : "center", gap: space.s, height: 76 }}>
       <T s="hero">{rupees(c.price)}</T>
       <View>
         {c.was ? (

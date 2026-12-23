@@ -595,6 +595,9 @@ export default function Home() {
       return (
         <DetailCard
           bare={tall ? inset.bottom : undefined}
+          // page top, the gap, the price, the connectors heading and their first row, then the buttons at the bottom
+          photos={tall ? Math.round(Math.min(440, Math.max(176, height - (top + 56) - 32 - 16 - 76 - 16 - 136 - 20 - (52 + 12 + inset.bottom)))) : undefined}
+          mins={s.drive(list[at])}
           c={list[at]}
           place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site))}
           onPick={(x) => setAt(Math.max(0, list.findIndex((y) => y.id === x.id)))}
