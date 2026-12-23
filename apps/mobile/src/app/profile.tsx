@@ -90,7 +90,7 @@ function Profile() {
       <Group>
         <Row icon={Users} title="Family and friends" sub={s.members.length ? `${s.members.length} ${s.members.length === 1 ? "person charges" : "people charge"} on your account` : "Let others charge on your account"} onPress={() => router.push("/family")} />
         <Row icon={Gauge} title="Limits" sub={limitsText(s.limits)} onPress={() => router.push("/limits")} />
-        {LIVE ? null : <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />}
+        {LIVE && !__DEV__ ? null : <Row icon={SmartphoneNfc} title="Tap to charge" sub={s.tap.on ? tapText(s.tap) : "Hold your phone to the charger"} value={s.tap.on ? undefined : "Off"} onPress={() => router.push("/tap")} />}
         <Row icon={ShieldCheck} title="Permissions" sub="Notifications, location, camera" onPress={() => router.push("/permissions")} />
         {LOCK_HERE ? (
           <Row
