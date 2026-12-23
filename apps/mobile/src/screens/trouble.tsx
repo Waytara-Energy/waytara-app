@@ -35,7 +35,7 @@ export function NoInternet({ onAgain }: { onAgain: () => void }) {
 }
 
 export function NoChargers({ onSearch, onAgain }: { onSearch: () => void; onAgain: () => void }) {
-  return <Trouble icon={MapPinOff} title="No chargers near you" text="There is no WayTara charger near you yet." action="Search a place" onAction={onSearch} other="Look again" onOther={onAgain} />;
+  return <Trouble icon={MapPinOff} title="No chargers near you" text="There is no WayTara charger within 25 km of you yet. Move the map to see the others, or search a place." action="Search a place" onAction={onSearch} other="Look again" onOther={onAgain} />;
 }
 
 /** None in the circle around the phone yet: the circle grows by itself, and the map with it, until a charger is in it. */

@@ -1,6 +1,6 @@
 import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS } from "react-native-reanimated";
+import Animated, { FadeInDown, runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
@@ -242,7 +242,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
       </Pager>
       <View style={{ position: "absolute", top: pad - 10, right: pad - 12, flexDirection: "row" }}>
         <Press label={`Directions${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(c)}>
-          <View style={{ minWidth: TILE, paddingVertical: 6, paddingHorizontal: space.m, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "flex-end", backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
+          <Animated.View key={c.id} entering={FadeInDown.duration(260)} style={{ minWidth: TILE, paddingVertical: 6, paddingHorizontal: space.m, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "flex-end", backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
             {mins ? (
               <View style={{ flexDirection: "row", alignItems: "baseline", gap: 3 }}>
                 <T s="title3" maxFontSizeMultiplier={1.1} style={{ fontFamily: "Poppins_600SemiBold" }}>
@@ -258,7 +258,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
                 {away}
               </T>
             ) : null}
-          </View>
+          </Animated.View>
         </Press>
       </View>
       <Buttons key={gi} g={groups[gi]} list={list} at={at} onAt={onAt} width={width} told={told} onTell={onTell} onCharge={onCharge} />

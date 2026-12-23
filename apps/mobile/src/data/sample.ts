@@ -347,7 +347,7 @@ export function useSampleAccount() {
 
   return {
     // who it is
-    signedIn, setSignedIn, phone, setPhone, sendCode: async (): Promise<string | null> => null, checkCode, name, setName, email, setEmail, saveYou, signOut,
+    signedIn, signKnown: true, setSignedIn, phone, setPhone, sendCode: async (): Promise<string | null> => null, checkCode, name, setName, email, setEmail, saveYou, signOut,
     deleteAccount: async (): Promise<string | null> => {
       await signOut();
       return null;

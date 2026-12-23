@@ -1,13 +1,14 @@
 import * as React from "react";
-import { AppState, Platform, StyleSheet, View } from "react-native";
+import { AppState, Image, Platform, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Local from "expo-local-authentication";
 import { Fingerprint, ScanFace } from "lucide-react-native";
 import { keep, kept } from "@/data/live/keep";
 import { useStore } from "@/data/store";
 import { Button } from "@/ui/buttons";
-import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
+import { splashReady } from "@/ui/splash";
 import { useUnlockName } from "@/ui/unlock";
 
 // The app lock (phone app only): while signed in, the app asks for the fingerprint, the face or the phone's own code when it opens, and when it
@@ -48,8 +49,15 @@ export function AppLock() {
   const [locked, setLocked] = React.useState(true);
   const [can, setCan] = React.useState<boolean | null>(null);
   const asking = React.useRef(false);
+  const [waiting, setWaiting] = React.useState(false);
+  const { bottom } = useSafeAreaInsets();
   const left = React.useRef(0);
   const active = LOCK_HERE && setting && s.signedIn && can === true;
+  // nothing to ask (no lock here, switched off, signed out, or a phone without a lock): the splash can go
+  const nothing = !LOCK_HERE || !setting || can === false || (s.signKnown && !s.signedIn);
+  React.useEffect(() => {
+    if (nothing) splashReady("lock");
+  }, [nothing]);
 
   React.useEffect(() => {
     if (LOCK_HERE) void phoneHasLock().then(setCan);
@@ -67,11 +75,15 @@ export function AppLock() {
   const ask = React.useCallback(async () => {
     if (asking.current) return;
     asking.current = true;
+    setWaiting(true);
     try {
       const r = await Local.authenticateAsync({ promptMessage: "Unlock WayTara", cancelLabel: "Cancel" });
       if (r.success) setLocked(false);
     } finally {
       asking.current = false;
+      setWaiting(false);
+      // asked over the splash; yes or no, the app is shown now (locked, with its Unlock button, after a no)
+      splashReady("lock");
     }
   }, []);
   const show = active && locked;
@@ -80,17 +92,18 @@ export function AppLock() {
   }, [show, ask]);
 
   if (!show) return null;
-  const face = name === "Face ID" || name === "face";
+  // the same picture as the splash screen, so the fingerprint or face is asked over it; the button only after a no
   return (
-    <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", padding: pad }]}>
-      <Badge icon={face ? ScanFace : Fingerprint} at={72} bg={color.green} />
-      <T s="title2" center style={{ marginTop: space.l }}>
-        WayTara is locked
-      </T>
-      <T s="subhead" c={color.text2} center style={{ marginTop: space.xs }}>
-        {`Unlock it with your ${name}, so nobody else can charge or pay with your account.`}
-      </T>
-      <Button title="Unlock" onPress={() => void ask()} style={{ marginTop: space.xl, alignSelf: "stretch" }} />
+    <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center" }]}>
+      <Image source={require("../../assets/splash.png")} resizeMode="contain" accessibilityLabel="WayTara" style={{ width: 240, height: 240 }} />
+      {waiting ? null : (
+        <View style={{ position: "absolute", left: pad, right: pad, bottom: bottom + pad, alignItems: "center" }}>
+          <T s="subhead" c={color.text2} center style={{ marginBottom: space.l }}>
+            {`WayTara is locked. Unlock it with your ${name}.`}
+          </T>
+          <Button title="Unlock" icon={name === "Face ID" || name === "face" ? ScanFace : Fingerprint} onPress={() => void ask()} style={{ alignSelf: "stretch" }} />
+        </View>
+      )}
     </View>
   );
 }

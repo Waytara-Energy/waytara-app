@@ -489,6 +489,8 @@ export function useLiveAccount(): Account {
   return {
     // who it is
     signedIn: session === "in",
+    /** it is known whether somebody is signed in (the saved sign-in was read) */
+    signKnown: session !== "?",
     setSignedIn: none,
     phone: profile ? ten(profile.driver.phone) : typed,
     setPhone: setTyped,

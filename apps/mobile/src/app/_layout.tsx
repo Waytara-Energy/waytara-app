@@ -14,6 +14,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LIVE } from "@/data/live/on";
 import { StoreProvider } from "@/data/store";
 import { AppLock } from "@/ui/app-lock";
+import { splashReady } from "@/ui/splash";
 import { LiveCardSync } from "@/ui/live-card";
 import { SampleMark } from "@/ui/sample-mark";
 import { Button } from "@/ui/buttons";
@@ -43,7 +44,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 export default function Root() {
   const [ready, failed] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
   React.useEffect(() => {
-    if (ready || failed) void SplashScreen.hideAsync();
+    if (ready || failed) splashReady("fonts");
   }, [ready, failed]);
   if (!ready && !failed) return <View style={{ flex: 1, backgroundColor: "#000" }} />;
   return (

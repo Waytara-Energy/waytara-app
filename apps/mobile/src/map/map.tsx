@@ -33,7 +33,7 @@ function circle(at: { lat: number; lng: number }, km: number) {
 }
 
 /** `quiet`: the chargers are only shown, pressing one does nothing; the map can still be moved and zoomed. */
-export default function ChargeMap({ pins, quiet, selected, me, toward, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way to the charger on the card, in degrees from north: a beam from the blue dot */ toward?: number | null; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
+export default function ChargeMap({ pins, quiet, selected, me, toward, facing, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way to the charger on the card, in degrees from north: a beam from the blue dot */ toward?: number | null; /** which way the phone faces, in degrees from north: a white point on the blue dot */ facing?: number | null; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<ml.Map | null>(null);
   const marks = React.useRef(new Map<string, { m: ml.Marker; el: HTMLElement }>());
@@ -107,7 +107,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, reach, fo
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", "You are here");
       el.style.cssText = "width:20px;height:20px;pointer-events:none;z-index:2";
-      el.innerHTML = `<svg class="me-way" width="140" height="140" viewBox="0 0 140 140" style="position:absolute;left:-60px;top:-60px;display:none;transform-origin:70px 70px;transition:transform .35s ease-out"><defs><radialGradient id="meway" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="${color.me}" stop-opacity=".95"/><stop offset="1" stop-color="${color.me}" stop-opacity="0"/></radialGradient></defs><path d="M70 70 L37.1 8.2 A70 70 0 0 1 102.9 8.2 Z" fill="url(#meway)"/></svg><span class="me-wave"></span><span style="position:absolute;inset:0;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.6)"></span>`;
+      el.innerHTML = `<svg class="me-way" width="140" height="140" viewBox="0 0 140 140" style="position:absolute;left:-60px;top:-60px;display:none;transform-origin:70px 70px;transition:transform .35s ease-out"><defs><radialGradient id="meway" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="${color.me}" stop-opacity=".95"/><stop offset="1" stop-color="${color.me}" stop-opacity="0"/></radialGradient></defs><path d="M70 70 L37.1 8.2 A70 70 0 0 1 102.9 8.2 Z" fill="url(#meway)"/></svg><span class="me-wave"></span><span class="me-face" style="position:absolute;inset:0;display:none;transform-origin:10px 10px;transition:transform .25s ease-out"><span style="position:absolute;left:4px;top:-9px;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:9px solid #fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))"></span></span><span style="position:absolute;inset:0;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 2px 10px rgba(0,0,0,.6)"></span>`;
       dot.current = new ml.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(m);
     }
     const draw = () => {
@@ -129,22 +129,51 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, reach, fo
     w.style.display = toward === null || toward === undefined ? "none" : "block";
     if (toward !== null && toward !== undefined) w.style.transform = `rotate(${toward}deg)`;
   }, [toward, me]);
+  React.useEffect(() => {
+    const f = dot.current?.getElement().querySelector<HTMLElement>(".me-face");
+    if (!f) return;
+    f.style.display = facing === null || facing === undefined ? "none" : "block";
+    if (facing !== null && facing !== undefined) f.style.transform = `rotate(${facing}deg)`;
+  }, [facing, me]);
 
-  // the circle the chargers are looked for in: it grows while none is in it
+  // the circle the chargers are looked for in: it opens out from the blue dot, and grows to the next size while none is in it
+  const shown = React.useRef(0);
   React.useEffect(() => {
     const m = map.current;
     if (!m) return;
-    const draw = () => {
-      const data = { type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: reach ? [circle(reach, reach.km)] : [] } };
+    let frame = 0;
+    const put = (km: number | null) => {
+      const data = { type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: reach && km ? [circle(reach, km)] : [] } };
       const src = m.getSource("reach") as ml.GeoJSONSource | undefined;
       if (src) return void src.setData(data);
       m.addSource("reach", { type: "geojson", data });
-      m.addLayer({ id: "reach-fill", type: "fill", source: "reach", paint: { "fill-color": color.me, "fill-opacity": 0.06 } });
-      m.addLayer({ id: "reach-line", type: "line", source: "reach", paint: { "line-color": color.me, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } });
+      m.addLayer({ id: "reach-fill", type: "fill", source: "reach", paint: { "fill-color": color.me, "fill-opacity": 0.07 } });
+      m.addLayer({ id: "reach-line", type: "line", source: "reach", paint: { "line-color": color.me, "line-opacity": 0.75, "line-width": 1.5, "line-dasharray": [2, 2] } });
     };
-    if (m.isStyleLoaded() || m.getSource("reach")) draw();
-    else m.once("load", draw);
-    return () => void m.off("load", draw);
+    const run = () => {
+      if (!reach) {
+        shown.current = 0;
+        return put(null);
+      }
+      const from = shown.current;
+      const to = reach.km;
+      const calm = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const t0 = performance.now();
+      const tick = (t: number) => {
+        const k = calm ? 1 : Math.min(1, (t - t0) / 900);
+        const km = from + (to - from) * (1 - Math.pow(1 - k, 3));
+        shown.current = km;
+        put(km);
+        if (k < 1) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    };
+    if (m.isStyleLoaded() || m.getSource("reach")) run();
+    else m.once("load", run);
+    return () => {
+      cancelAnimationFrame(frame);
+      m.off("load", run);
+    };
   }, [reach?.lat, reach?.lng, reach?.km]);
 
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
