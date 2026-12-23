@@ -638,14 +638,15 @@ export default function Home() {
             list={list}
             at={at}
             onAt={setAt}
+            here={s.here}
             km={s.km}
+            drive={s.drive}
             width={cardW}
             onOpen={() => setOpen(true)}
             onCharge={(i) => {
               setAt(i);
               go("charge", list[i]);
             }}
-            onBook={() => go("book")}
             told={s.tell}
             onTell={s.tellMe}
             onDirections={directions}

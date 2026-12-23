@@ -2,16 +2,19 @@ import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
-import { Ban, Bell, BellRing, CalendarPlus, Clock3, CloudOff, Lock, Navigation, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Navigation2, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
+import { bearing, compass, useHeading } from "@/ui/heading";
 import { Button, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
-import { color, pad, size, space } from "@/ui/tokens";
+import { color, pad, radius, space } from "@/ui/tokens";
 import { kmText, placeText, plugText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
+/** the width of the directions square at the top right */
+const TILE = 76;
 
 /** The chargers grouped by place, each place where its first (nearest) charger is in the list. Every group holds indexes into the list. */
 export function places(list: Charger[]): number[][] {
@@ -191,15 +194,19 @@ export function ChargeButton({ c, told, charging, onTell, onCharge, kind }: { c:
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
-export function ChargersStep({ list, at, onAt, km, width, onOpen, onCharge, onBook, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; onBook: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
+export function ChargersStep({ list, at, onAt, here, km, drive, width, onOpen, onCharge, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; /** where the phone is */ here: { lat: number; lng: number } | null; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   const c = list[at];
   // one card for each place; its chargers are picked inside the card
   const groups = places(list);
   const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
-  const bookable = c.state !== "off" && c.bookable !== false;
-  // the distance sits in the directions button at the top right
+  // how far, by car when the road is known, sits in the directions button at the top right; booking is in the opened card
   const away = kmText(km(c));
-  const right = (away ? 34 + away.length * 8 : 44) + (bookable ? 52 : 8);
+  const mins = drive(c);
+  const right = TILE + 8;
+  // the arrow points the way to the charger: turned with the phone when it has a compass, from north otherwise
+  const way = here && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? bearing(here, c) : null;
+  const heading = useHeading(true);
+  const turn = way === null ? 0 : heading === null ? way : way - heading;
   // a swipe up on the card opens it, like a sheet
   const up = Gesture.Pan()
     .activeOffsetY(-12)
@@ -237,25 +244,23 @@ export function ChargersStep({ list, at, onAt, km, width, onOpen, onCharge, onBo
         }}
       </Pager>
       <View style={{ position: "absolute", top: pad - 10, right: pad - 12, flexDirection: "row" }}>
-        <Press label={`Directions${away ? `, ${away} away` : ""}`} onPress={() => onDirections(c)}>
-          <View style={{ height: size.tap, justifyContent: "center", paddingRight: 2 }}>
-            <View style={{ height: 34, paddingHorizontal: space.m, borderRadius: 17, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.fill }}>
-              <Navigation size={15} strokeWidth={2.2} color={color.text} fill={color.text} />
-              {away ? (
-                <T s="footnote" maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
-                  {away}
-                </T>
-              ) : null}
+        <Press label={`Directions${way !== null ? `, go ${compass(way)}` : ""}${mins ? `, ${mins} minutes by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(c)}>
+          <View style={{ width: TILE, paddingVertical: space.s, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "center", gap: 2, backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
+            <View style={{ transform: [{ rotate: `${turn}deg` }] }}>
+              <Navigation2 size={22} strokeWidth={2} color={color.me} fill={color.me} />
             </View>
+            {away ? (
+              <T s="footnote" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                {away}
+              </T>
+            ) : null}
+            {way !== null || mins ? (
+              <T s="caption" c={color.text2} maxFontSizeMultiplier={1.1} numberOfLines={1}>
+                {[way !== null && compass(way), mins && `${mins} min`].filter(Boolean).join(" · ")}
+              </T>
+            ) : null}
           </View>
         </Press>
-        {bookable ? (
-          <Press label="Book a time" onPress={onBook}>
-            <View style={{ width: size.tap, height: size.tap, alignItems: "center", justifyContent: "center" }}>
-              <CalendarPlus size={22} strokeWidth={1.75} color={color.text} />
-            </View>
-          </Press>
-        ) : null}
       </View>
       <Buttons key={gi} g={groups[gi]} list={list} at={at} onAt={onAt} width={width} told={told} onTell={onTell} onCharge={onCharge} />
       <View accessible accessibilityLabel={`Place ${gi + 1} of ${groups.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>

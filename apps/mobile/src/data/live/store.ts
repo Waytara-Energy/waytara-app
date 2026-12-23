@@ -118,7 +118,7 @@ export function useLiveAccount(): Account {
   const [limitStops, setLimitStops] = React.useState(true);
   const [here, setHere] = React.useState<Here | null>(null);
   // road distances from Ola Maps for the chargers on the screen, for the place they were asked from (about 500 m)
-  const [roads, setRoads] = React.useState<{ from: string; km: Record<string, number> }>({ from: "", km: {} });
+  const [roads, setRoads] = React.useState<{ from: string; km: Record<string, number>; min: Record<string, number> }>({ from: "", km: {}, min: {} });
   const roadAsked = React.useRef(new Set<string>());
   const [missed, setMissed] = React.useState<string | null>(null);
   const [inPay, setInPay] = React.useState(false);
@@ -554,15 +554,21 @@ export function useLiveAccount(): Account {
     here,
     setHere,
     km: (c) => (here && roads.from === spot(here) && roads.km[c.id] !== undefined ? roads.km[c.id] : kmTo(here, c)),
+    drive: (c) => (here && roads.from === spot(here) ? roads.min[c.id] : undefined),
     roadsFor: (list) => {
       if (!here || !SERVER) return;
       const from = spot(here);
       const want = list.filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng) && !roadAsked.current.has(`${from}:${c.id}`)).slice(0, 10);
       if (!want.length) return;
       want.forEach((c) => roadAsked.current.add(`${from}:${c.id}`));
-      void call<{ roads: { id: string; km: number }[] }>("distance", { from: { lat: here.lat, lng: here.lng }, to: want.map((c) => ({ id: c.id, lat: c.lat, lng: c.lng })) }).then((r) => {
+      void call<{ roads: { id: string; km: number; min: number | null }[] }>("distance", { from: { lat: here.lat, lng: here.lng }, to: want.map((c) => ({ id: c.id, lat: c.lat, lng: c.lng })) }).then((r) => {
         if (!r.ok || !r.data.roads?.length) return;
-        setRoads((x) => ({ from, km: { ...(x.from === from ? x.km : {}), ...Object.fromEntries(r.data.roads.map((y) => [y.id, y.km])) } }));
+        const same = (x: { from: string }) => x.from === from;
+        setRoads((x) => ({
+          from,
+          km: { ...(same(x) ? x.km : {}), ...Object.fromEntries(r.data.roads.map((y) => [y.id, y.km])) },
+          min: { ...(same(x) ? x.min : {}), ...Object.fromEntries(r.data.roads.filter((y) => y.min).map((y) => [y.id, y.min as number])) },
+        }));
       });
     },
     favs,
