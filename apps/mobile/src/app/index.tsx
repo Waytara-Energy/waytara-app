@@ -113,6 +113,8 @@ export default function Home() {
   const [open, setOpen] = React.useState(__DEV__ && params.open === "1");
   // a tap or one swipe up opens the charger over the whole screen at once; one swipe down closes it
   const tall = open;
+  /** the way the page was last swiped: the next place slides in from that side */
+  const [went, setWent] = React.useState<1 | -1>(1);
   const setTall = (t: boolean) => {
     if (!t) setOpen(false);
   };
@@ -619,7 +621,15 @@ export default function Home() {
           photos={tall ? Math.round(Math.min(440, Math.max(176, height - (top + 56) - 12 - 16 - 76 - 16 - 136 - 20 - (52 + 12 + inset.bottom)))) : undefined}
           mins={s.drive(list[at])}
           onScrolled={(away) => (fade.value = withTiming(away ? 1 : 0, { duration: 180 }))}
-          onSwipe={tall ? step1 : undefined}
+          onSwipe={
+            tall
+              ? (by) => {
+                  setWent(by);
+                  step1(by);
+                }
+              : undefined
+          }
+          went={went}
           c={list[at]}
           place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site))}
           onPick={(x) => setAt(Math.max(0, list.findIndex((y) => y.id === x.id)))}

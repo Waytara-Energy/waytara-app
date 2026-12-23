@@ -1,8 +1,8 @@
 import * as React from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS, useSharedValue } from "react-native-reanimated";
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Accessibility, Banknote, Blocks, CalendarPlus, Cctv, Coffee, GlassWater, Heart, Info, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
 import { hoursText, kmText, placeText, stateText, type Charger, type Facility, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
@@ -48,6 +48,8 @@ interface Props {
   onScrolled?: (away: boolean) => void;
   /** a swipe to the side on the page: the next place (1) or the one before (-1) */
   onSwipe?: (by: 1 | -1) => void;
+  /** the way the last swipe went, so the next place slides in from that side */
+  went?: 1 | -1;
 }
 
 /** The swipes on the top part: up makes the card tall, down makes it half again and then small. */
@@ -67,8 +69,23 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ bare, photos, mins, onScrolled, onSwipe, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ bare, photos, mins, onScrolled, onSwipe, went = 1, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
+  // a new place slides in from the side the page was swiped, like turning a page
+  const { width } = useWindowDimensions();
+  const dx = useSharedValue(0);
+  const fade = useSharedValue(1);
+  const where = c.siteId ?? c.site;
+  const was = React.useRef(where);
+  React.useEffect(() => {
+    if (was.current === where) return;
+    was.current = where;
+    dx.value = went * width * 0.35;
+    fade.value = 0.2;
+    dx.value = withSpring(0, { damping: 26, stiffness: 260, mass: 0.8 });
+    fade.value = withTiming(1, { duration: 220 });
+  }, [where, went, width, dx, fade]);
+  const slide = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateX: dx.value }] }));
   return (
     <View style={{ flex: 1 }}>
       {bare === undefined ? <GestureDetector gesture={drag(tall, onTall, onClose)}>
@@ -99,7 +116,9 @@ export function DetailCard({ bare, photos, mins, onScrolled, onSwipe, c, place, 
           </View>
         </View>
       </GestureDetector> : null}
+      <Animated.View style={[{ flex: 1 }, slide]}>
       <Sheet c={c} onSwipe={onSwipe} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
+      </Animated.View>
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
