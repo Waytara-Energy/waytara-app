@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS } from "react-native-reanimated";
+import { runOnJS, useSharedValue } from "react-native-reanimated";
 import { Accessibility, Banknote, Blocks, CalendarPlus, Cctv, Clock3, Coffee, GlassWater, Heart, Info, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
 import { hoursText, kmText, placeText, type Charger, type Facility, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
@@ -84,7 +84,7 @@ export function DetailCard({ c, km, fav, onFav, onClose, onCharge, onBook, told,
           </View>
         </View>
       </GestureDetector>
-      <Sheet c={c} charges={charges} />
+      <Sheet c={c} charges={charges} tall={tall} onDown={tall ? () => onTall(false) : onClose} onUp={() => onTall(true)} />
       <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
         <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
         <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
@@ -122,14 +122,30 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, charges }: { c: Charger; charges: Charge[] }) {
+const Sheet = React.memo(function Sheet({ c, charges, tall, onDown, onUp }: { c: Charger; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void }) {
+  // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
+  const top = useSharedValue(true);
+  const began = useSharedValue(true);
+  const native = Gesture.Native();
+  const pull = Gesture.Pan()
+    .activeOffsetY([-16, 16])
+    .failOffsetX([-24, 24])
+    .simultaneousWithExternalGesture(native)
+    .onBegin(() => {
+      began.value = top.value;
+    })
+    .onEnd((e) => {
+      if (began.value && (e.translationY > 70 || e.velocityY > 800)) runOnJS(onDown)();
+      else if (!tall && (e.translationY < -50 || e.velocityY < -800)) runOnJS(onUp)();
+    });
   const today = new Date().getDay();
   const own = charges.filter((x) => x.c.id === c.id && x.stars).map((x): Review => ({ name: "You", stars: x.stars!, days: Math.floor((Date.now() - x.end) / 86_400_000), text: x.review ?? "" }));
   // the server's list has the own one in it, too
   const reviews = [...own, ...(c.reviews ?? []).filter((r) => !own.some((o) => o.text && o.text === r.text && o.stars === r.stars))];
   const notes = [c.back, c.update].filter(Boolean);
   return (
-    <ScrollView indicatorStyle="white" style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
+    <GestureDetector gesture={Gesture.Simultaneous(pull, native)}>
+    <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => (top.value = e.nativeEvent.contentOffset.y <= 2)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
       <Photos c={c} />
       <View style={{ paddingHorizontal: space.s }}>
         <View style={{ height: space.l }} />
@@ -234,6 +250,7 @@ const Sheet = React.memo(function Sheet({ c, charges }: { c: Charger; charges: C
         ) : null}
       </View>
     </ScrollView>
+    </GestureDetector>
   );
 });
 
