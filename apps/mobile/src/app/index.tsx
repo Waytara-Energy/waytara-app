@@ -377,12 +377,14 @@ export default function Home() {
   }, [step]);
   // none in the circle yet: it grows by itself (1.5, 10, 25 km) until a charger is in it
   const none = step === "chargers" && !!s.here && !list.length;
+  // the timer is not started again when the phone's position moves a little (that comes every second)
+  const anyOnMap = Number.isFinite(nearestKm);
   React.useEffect(() => {
     if (!none) return;
-    if (!Number.isFinite(nearestKm)) return setStep("empty");
+    if (!anyOnMap) return setStep("empty");
     const t = setTimeout(() => (reach < REACH.length - 1 ? setReach(reach + 1) : setStep("empty")), reach ? WIDEN_MS : FIRST_MS);
     return () => clearTimeout(t);
-  }, [none, reach, nearestKm]);
+  }, [none, reach, anyOnMap]);
   // the circle on the map: while looking, and after it, when none is within 25 km
   const widening = s.here && (step === "finding" || (step === "ready" && !asking.current) || none || step === "empty") ? { lat: s.here.lat, lng: s.here.lng, km: reachKm } : null;
   // none within 25 km: all chargers are on the map, to be found by moving it

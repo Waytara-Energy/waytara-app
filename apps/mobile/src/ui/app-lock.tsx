@@ -8,6 +8,8 @@ import { useStore } from "@/data/store";
 import { Button } from "@/ui/buttons";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
+import { SERVER } from "@/data/live/on";
+import { hasKeptSignIn } from "@/data/server/client";
 import { splashReady } from "@/ui/splash";
 import { useUnlockName } from "@/ui/unlock";
 
@@ -52,9 +54,15 @@ export function AppLock() {
   const [waiting, setWaiting] = React.useState(false);
   const { bottom } = useSafeAreaInsets();
   const left = React.useRef(0);
-  const active = LOCK_HERE && setting && s.signedIn && can === true;
+  // a sign-in kept on the phone is known at once; the driver's own data comes later from the server, and the lock does not wait for it
+  const [saved, setSaved] = React.useState<boolean | null>(SERVER ? null : false);
+  React.useEffect(() => {
+    if (SERVER && LOCK_HERE) void hasKeptSignIn().then(setSaved);
+  }, []);
+  const signed = s.signKnown ? s.signedIn : s.signedIn || saved === true;
+  const active = LOCK_HERE && setting && signed && can === true;
   // nothing to ask (no lock here, switched off, signed out, or a phone without a lock): the splash can go
-  const nothing = !LOCK_HERE || !setting || can === false || (s.signKnown && !s.signedIn);
+  const nothing = !LOCK_HERE || !setting || can === false || (s.signKnown ? !s.signedIn : saved === false && !s.signedIn);
   React.useEffect(() => {
     if (nothing) splashReady("lock");
   }, [nothing]);

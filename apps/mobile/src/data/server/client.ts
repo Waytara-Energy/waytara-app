@@ -9,6 +9,16 @@ export const SERVER_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
 export const SERVER_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 let db: SupabaseClient | null = null;
+
+/** Is a sign-in kept on this phone? Read from its own storage at once, without asking the server about the driver first. */
+export async function hasKeptSignIn() {
+  try {
+    const { data } = await server().auth.getSession();
+    return !!data.session;
+  } catch {
+    return false;
+  }
+}
 export function server(): SupabaseClient {
   if (db) return db;
   db = createClient(SERVER_URL, SERVER_KEY, {

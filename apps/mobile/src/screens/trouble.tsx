@@ -1,6 +1,6 @@
 import { View } from "react-native";
-import { LocateOff, MapPinOff, Radar, WifiOff, type LucideIcon } from "lucide-react-native";
-import { Button, Link } from "@/ui/buttons";
+import { LocateOff, MapPinOff, Radar, Search, WifiOff, type LucideIcon } from "lucide-react-native";
+import { Button, Link, Press } from "@/ui/buttons";
 import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
@@ -41,15 +41,24 @@ export function NoChargers({ onSearch, onAgain }: { onSearch: () => void; onAgai
 /** None in the circle around the phone yet: the circle grows by itself, and the map with it, until a charger is in it. */
 export function Widening({ km, before, onSearch }: { km: number; before: number | null; onSearch: () => void }) {
   return (
-    <View accessibilityLiveRegion="polite" style={{ padding: pad, paddingBottom: space.m }}>
-      <Badge icon={Radar} at={56} />
-      <T s="title2" style={{ marginTop: space.l }}>
-        Looking within {km} km
-      </T>
-      <T s="subhead" c={color.text2} style={{ marginTop: space.xs, marginBottom: space.l }}>
-        {before ? `No charger within ${before} km, so the search goes wider.` : "Finding the chargers nearest to you."}
-      </T>
-      <Link title="Search a place" onPress={onSearch} />
+    <View style={{ padding: pad }}>
+      <Press label="Search a place" onPress={onSearch}>
+        <View style={{ height: 48, borderRadius: 24, borderCurve: "continuous", flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.l, backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
+          <Search size={20} strokeWidth={2} color={color.text2} />
+          <T s="body" c={color.text2}>
+            Search a place or a charger
+          </T>
+        </View>
+      </Press>
+      <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: space.m, marginTop: space.l }}>
+        <Badge icon={Radar} at={48} />
+        <View style={{ flex: 1 }}>
+          <T s="headline">Looking within {km} km</T>
+          <T s="subhead" c={color.text2} style={{ marginTop: 2 }}>
+            {before ? `No charger within ${before} km, so the search goes wider.` : "Finding the chargers nearest to you."}
+          </T>
+        </View>
+      </View>
     </View>
   );
 }
