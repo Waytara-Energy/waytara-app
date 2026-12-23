@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useRouter } from "expo-router";
 import { BadgeCheck, Camera as CameraIcon, CalendarCheck, Car, FileText, Fingerprint, FlaskConical, Gauge, LayoutDashboard, Headset, LogOut, ReceiptText, ShieldCheck, SmartphoneNfc, Trash2, Users, Wallet } from "lucide-react-native";
 import { owedOf } from "@/data/autopay";
@@ -21,7 +21,7 @@ import { useSave } from "@/ui/save";
 import { say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
-import { unlock } from "@/ui/unlock";
+import { lockText, unlock, useUnlockName } from "@/ui/unlock";
 import { Avatar, usePicture } from "@/ui/avatar";
 
 function Profile() {
@@ -30,6 +30,7 @@ function Profile() {
   const [, save] = useSave();
   const sample = useSample();
   const [lockOn, setLockOn] = useLockSetting();
+  const lockName = useUnlockName();
   const picture = usePicture();
   return (
     <Page title="Profile">
@@ -66,7 +67,7 @@ function Profile() {
       </View>
 
       {s.car && carPicture(s.car) ? (
-        <Press label={`Your car, ${carName(s.car)}. Change it`} onPress={() => router.push("/vehicles")} buzz={false} style={{ marginTop: space.l }}>
+        <Press label={`Your car, ${carName(s.car)}. Change it`} onPress={() => router.push("/vehicles")} buzz={false}>
           <View style={{ padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
             <CarPictureView car={s.car} width="100%" style={{ alignSelf: "center", maxWidth: 360, marginBottom: space.m }} />
             <T s="headline" numberOfLines={1}>
@@ -96,11 +97,11 @@ function Profile() {
           <Row
             icon={Fingerprint}
             title="App lock"
-            sub="Fingerprint, face or phone PIN, like UPI apps"
+            sub={lockText(lockName)}
             toggle={lockOn}
             onToggle={(to) =>
               void (async () => {
-                if (to && !(await phoneHasLock())) return say("Your phone has no screen lock", "Set a fingerprint, face or code in your phone's settings first.");
+                if (to && !(await phoneHasLock())) return say("Your phone has no screen lock", Platform.OS === "ios" ? "Set a passcode in your iPhone's settings first." : "Set a fingerprint, face or code in your phone's settings first.");
                 // turning it off needs the owner of the phone, too
                 if (!to && (await unlock("Turn off the app lock")) === "no") return;
                 setLockOn(to);

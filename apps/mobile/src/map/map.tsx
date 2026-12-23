@@ -57,14 +57,17 @@ export default function ChargeMap({ pins, quiet, selected, me, focus, padTop, pa
         x.m.remove();
         marks.current.delete(id);
       }
+    // chargers at one place lie exactly on top of each other: the pin says how many there are
+    const place = (p: Pin) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+    const count = new Map<string, number>();
+    for (const p of pins) count.set(place(p), (count.get(place(p)) ?? 0) + 1);
     for (const p of pins) {
       let x = marks.current.get(p.id);
       if (!x) {
         const el = document.createElement("button");
         el.type = "button";
-        el.setAttribute("aria-label", p.label);
         el.style.cssText = "width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer";
-        el.innerHTML = `<span style="display:flex;width:32px;height:32px;margin:6px;border-radius:99px;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.9);box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.6);transition:transform .35s cubic-bezier(.2,.9,.3,1.2)"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>`;
+        el.innerHTML = `<span style="display:flex;width:32px;height:32px;margin:6px;border-radius:99px;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.9);box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.6);transition:transform .35s cubic-bezier(.2,.9,.3,1.2)"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span aria-hidden="true" style="position:absolute;top:-2px;left:27px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:99px;background:#fff;color:#0a0f0c;font:600 11px/18px -apple-system,system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5)"></span>`;
         el.addEventListener("click", (e) => {
           e.stopPropagation();
           void tap.current(p.id);
@@ -75,6 +78,11 @@ export default function ChargeMap({ pins, quiet, selected, me, focus, padTop, pa
       const dot = x.el.firstElementChild as HTMLElement;
       dot.style.background = TONE[p.state];
       dot.style.transform = p.id === selected ? "scale(1.35)" : "scale(1)";
+      const here = count.get(place(p)) ?? 1;
+      const badge = x.el.lastElementChild as HTMLElement;
+      badge.textContent = String(here);
+      badge.style.display = here > 1 ? "block" : "none";
+      x.el.setAttribute("aria-label", here > 1 ? `${p.label}, one of ${here} chargers here` : p.label);
       // where two are close together, the chosen one is on top, then the ones that work
       x.el.style.zIndex = p.id === selected ? "3" : p.state === "free" ? "2" : p.state === "busy" ? "1" : "0";
       // a finger that starts on it moves the map

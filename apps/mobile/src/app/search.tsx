@@ -19,6 +19,8 @@ export default function Search() {
   const [q, setQ] = React.useState("");
   const [on, setOn] = React.useState<Filter[]>([]);
   const list = findChargers(q, on, chargers, km);
+  // without a location there is no nearest one
+  const near = list.some((c) => Number.isFinite(km(c)));
   const mine = q || on.length ? [] : list.filter((c) => favs.includes(c.id));
   const open = (c: Charger) => {
     setAsk({ charger: c.id });
@@ -48,7 +50,7 @@ export default function Search() {
         </Group>
       ) : null}
       {list.length ? (
-        <Group title="Nearest first">
+        <Group title={near ? "Nearest first" : "Chargers"}>
           {list.map((c) => (
             <Found key={c.id} c={c} onPress={() => open(c)} />
           ))}
