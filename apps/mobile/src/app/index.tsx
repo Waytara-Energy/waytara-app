@@ -633,7 +633,24 @@ export default function Home() {
     if (!c) return null;
     switch (step) {
       case "chargers":
-        return <ChargersStep list={list} at={at} onAt={setAt} km={s.km} width={cardW} favs={s.favs} onFav={s.fav} onOpen={() => setOpen(true)} onCharge={charge} onBook={() => go("book")} told={s.tell} onTell={s.tellMe} onDirections={directions} />;
+        return (
+          <ChargersStep
+            list={list}
+            at={at}
+            onAt={setAt}
+            km={s.km}
+            width={cardW}
+            onOpen={() => setOpen(true)}
+            onCharge={(i) => {
+              setAt(i);
+              go("charge", list[i]);
+            }}
+            onBook={() => go("book")}
+            told={s.tell}
+            onTell={s.tellMe}
+            onDirections={directions}
+          />
+        );
       case "tap": {
         const job = tapJob(s.tap, c, s.spendable);
         return (

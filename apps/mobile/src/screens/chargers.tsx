@@ -2,9 +2,9 @@ import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
-import { Ban, Bell, BellRing, CalendarPlus, Clock3, CloudOff, Heart, Lock, Navigation, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { Ban, Bell, BellRing, CalendarPlus, Clock3, CloudOff, Lock, Navigation, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
-import { Button, Circle, Press } from "@/ui/buttons";
+import { Button, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, size, space } from "@/ui/tokens";
@@ -34,22 +34,44 @@ const countText = (g: Charger[]) => {
   return `${g.length} chargers, ${free ? `${free} available` : "none available"}`;
 };
 
-/** The chargers of one place as small buttons: a drawing of its kind (standing DC, wall box, socket) in the colour of its state, AC or DC, and the power; the name is only read out. The chosen one is white. */
-function Pick({ g, list, at, onAt }: { g: number[]; list: Charger[]; at: number; onAt: (i: number) => void }) {
+/**
+ * The Charge buttons of one place, one for each charger, in a row that slides: the drawing of its kind, AC or DC and the power. A press starts
+ * the charge at that charger; the one slid to the middle is the one the card shows the price of. One charger: one button over the whole width.
+ */
+function Buttons({ g, list, at, onAt, width, told, onTell, onCharge }: { g: number[]; list: Charger[]; at: number; onAt: (i: number) => void; width: number; told: string[]; onTell: (id: string) => void; onCharge: (i: number) => void }) {
+  const one = g.length === 1;
+  // the next button shows at the edge, so it is clear that the row slides
+  const w = one ? width - space.l * 2 : width - space.l * 2 - 56;
+  const step = w + space.m;
+  const start = Math.max(0, g.indexOf(at));
+  if (one) {
+    const x = list[g[0]];
+    return (
+      <View style={{ paddingHorizontal: space.l }}>
+        <ChargeButton c={x} kind told={told.includes(x.id)} onTell={() => onTell(x.id)} onCharge={() => onCharge(g[0])} />
+      </View>
+    );
+  }
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }} style={{ marginHorizontal: -pad }}>
-      {g.map((i) => {
-        const x = list[i];
-        const on = i === at;
+    <ScrollView
+      horizontal
+      nestedScrollEnabled
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={step}
+      decelerationRate="fast"
+      contentOffset={{ x: start * step, y: 0 }}
+      contentContainerStyle={{ gap: space.m, paddingHorizontal: space.l }}
+      onMomentumScrollEnd={(e) => {
+        const k = Math.min(g.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / step)));
+        if (g[k] !== at) onAt(g[k]);
+      }}
+    >
+      {g.map((j) => {
+        const x = list[j];
         return (
-          <Press key={x.id} label={`${x.label}, ${x.kw} kilowatts, ${stateText(x)}`} selected={on} onPress={() => onAt(i)}>
-            <View style={{ height: 40, paddingHorizontal: space.m, borderRadius: 20, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? color.text : color.fill }}>
-              <KindIcon kind={kindOf(x)} ink={on && x.state === "free" ? "#0A8F4E" : DOT[x.state]} />
-              <T s="footnote" c={on ? "#000000" : color.text} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_500Medium" }}>
-                {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
-              </T>
-            </View>
-          </Press>
+          <View key={x.id} style={{ width: w }}>
+            <ChargeButton c={x} kind told={told.includes(x.id)} onTell={() => onTell(x.id)} onCharge={() => onCharge(j)} />
+          </View>
         );
       })}
     </ScrollView>
@@ -159,22 +181,25 @@ export function Extras({ c }: { c: Charger }) {
 }
 
 /** What can be done with this charger now: charge, be told when it is free, or nothing while it does not work. The button says the state, too. */
-export function ChargeButton({ c, told, charging, onTell, onCharge }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void }) {
+export function ChargeButton({ c, told, charging, onTell, onCharge, kind }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void; /** with the drawing of the charger's kind and AC or DC */ kind?: boolean }) {
   if (charging) return <Button title="You are charging now" disabled style={{ flex: 1 }} />;
-  if (c.state === "free") return <Button title={["Available", c.kw && `${c.kw} kW`].filter(Boolean).join(" · ")} label={`Available${c.kw ? `, ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
+  const lead = kind ? <KindIcon kind={kindOf(c)} at={22} ink={c.state === "free" ? color.text : color.text3} /> : undefined;
+  if (c.state === "free") return <Button lead={lead} title={["Available", c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   // the server cannot tell anybody yet when a charger is free
   if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
-  return <Button title={stateText(c)} disabled style={{ flex: 1 }} />;
+  return <Button lead={lead} title={stateText(c)} disabled style={{ flex: 1 }} />;
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
-export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, onCharge, onBook, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: () => void; onBook: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
+export function ChargersStep({ list, at, onAt, km, width, onOpen, onCharge, onBook, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; onBook: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   const c = list[at];
   // one card for each place; its chargers are picked inside the card
   const groups = places(list);
   const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
-  const fav = favs.includes(c.id);
   const bookable = c.state !== "off" && c.bookable !== false;
+  // the distance sits in the directions button at the top right
+  const away = kmText(km(c));
+  const right = (away ? 34 + away.length * 8 : 44) + (bookable ? 52 : 8);
   // a swipe up on the card opens it, like a sheet
   const up = Gesture.Pan()
     .activeOffsetY(-12)
@@ -193,36 +218,35 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
           return (
             <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)} style={{ width }}>
               <View style={{ padding: pad, paddingBottom: space.l }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: bookable ? 80 : 36 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: right }}>
                   {x.private ? <Lock size={16} color={color.text2} /> : null}
                   <T s="title3" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {x.site}
                   </T>
-                  <T s="title3" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_400Regular", flexShrink: 0 }}>
-                    {kmText(km(x)) && `· ${kmText(km(x))}`}
-                  </T>
                 </View>
-                <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: bookable ? 80 : 36 }}>
+                <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: right }}>
                   {many ? [x.area, countText(g.map((j) => list[j]))].filter(Boolean).join(" · ") : placeText(x)}
                 </T>
                 <View style={{ height: space.l }} />
                 <Price c={x} />
                 <View style={{ height: space.s }} />
                 <Extras c={x} />
-                {many ? (
-                  <View style={{ marginTop: space.l }}>
-                    <Pick g={g} list={list} at={i === gi ? at : firstOf(list, g)} onAt={onAt} />
-                  </View>
-                ) : null}
               </View>
             </Press>
           );
         }}
       </Pager>
       <View style={{ position: "absolute", top: pad - 10, right: pad - 12, flexDirection: "row" }}>
-        <Press label={fav ? "Remove from favourites" : "Add to favourites"} selected={fav} onPress={() => onFav(c.id)}>
-          <View style={{ width: size.tap, height: size.tap, alignItems: "center", justifyContent: "center" }}>
-            <Heart size={22} strokeWidth={1.75} color={fav ? "#FB7185" : color.text} fill={fav ? "#FB7185" : "none"} />
+        <Press label={`Directions${away ? `, ${away} away` : ""}`} onPress={() => onDirections(c)}>
+          <View style={{ height: size.tap, justifyContent: "center", paddingRight: 2 }}>
+            <View style={{ height: 34, paddingHorizontal: space.m, borderRadius: 17, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.fill }}>
+              <Navigation size={15} strokeWidth={2.2} color={color.text} fill={color.text} />
+              {away ? (
+                <T s="footnote" maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                  {away}
+                </T>
+              ) : null}
+            </View>
           </View>
         </Press>
         {bookable ? (
@@ -233,10 +257,7 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
           </Press>
         ) : null}
       </View>
-      <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l }}>
-        <ChargeButton c={c} told={told.includes(c.id)} onTell={() => onTell(c.id)} onCharge={onCharge} />
-        <Circle icon={Navigation} label="Directions" onPress={() => onDirections(c)} inCard at={52} />
-      </View>
+      <Buttons key={gi} g={groups[gi]} list={list} at={at} onAt={onAt} width={width} told={told} onTell={onTell} onCharge={onCharge} />
       <View accessible accessibilityLabel={`Place ${gi + 1} of ${groups.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>
         {groups.length > 12 ? (
           <T s="caption" c={color.text2}>

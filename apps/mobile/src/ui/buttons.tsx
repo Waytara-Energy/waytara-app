@@ -66,7 +66,7 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, dis
 }
 
 /** The main action: green, one per screen. "quiet" is for a second choice, "danger" for an action that ends or removes something. */
-export function Button({ title, label, icon: Icon, onPress, disabled, quiet, danger, style }: { title: string; label?: string; icon?: LucideIcon; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Button({ title, label, icon: Icon, lead, onPress, disabled, quiet, danger, style }: { title: string; label?: string; icon?: LucideIcon; /** a drawing before the title, in place of an icon */ lead?: React.ReactNode; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; style?: StyleProp<ViewStyle> }) {
   const ink = disabled ? color.text3 : color.text;
   // a browser cannot shrink a text until it fits: next to another button a longer one is set smaller
   const small = Platform.OS === "web" && StyleSheet.flatten(style)?.flex !== undefined && title.length + (Icon ? 4 : 0) > 11;
@@ -74,7 +74,7 @@ export function Button({ title, label, icon: Icon, onPress, disabled, quiet, dan
     <Press label={label ?? title} onPress={onPress} disabled={disabled} style={style}>
       <View style={[st.button, (quiet || disabled) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
         {quiet || disabled || danger ? null : <LinearGradient colors={[color.greenTop, color.green]} style={StyleSheet.absoluteFill} />}
-        {Icon ? (
+        {lead ? <View>{lead}</View> : Icon ? (
           <View>
             <Icon size={20} strokeWidth={2} color={ink} />
           </View>
