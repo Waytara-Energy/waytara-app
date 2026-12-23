@@ -2,7 +2,7 @@ import * as React from "react";
 import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
@@ -77,6 +77,16 @@ const zoomForKm = (km: number, lat: number, width: number) => Math.log2((78271.5
 
 const directions = (c: Charger) => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${onMap(c) ? `${c.lat},${c.lng}` : encodeURIComponent(`${c.site} ${c.area}`)}&travelmode=driving`);
 
+/** the charger page pops up from a little smaller and fades in, and pops back the same way */
+const popIn = () => {
+  "worklet";
+  return { initialValues: { opacity: 0, transform: [{ scale: 0.92 }] }, animations: { opacity: withTiming(1, { duration: 180 }), transform: [{ scale: withSpring(1, { damping: 22, stiffness: 300, mass: 0.8 }) }] } };
+};
+const popOut = () => {
+  "worklet";
+  return { initialValues: { opacity: 1, transform: [{ scale: 1 }] }, animations: { opacity: withTiming(0, { duration: 160 }), transform: [{ scale: withTiming(0.94, { duration: 160 }) }] } };
+};
+
 export default function Home() {
   const router = useRouter();
   const s = useStore();
@@ -113,8 +123,6 @@ export default function Home() {
   const [open, setOpen] = React.useState(__DEV__ && params.open === "1");
   // a tap or one swipe up opens the charger over the whole screen at once; one swipe down closes it
   const tall = open;
-  /** the way the page was last swiped: the next place slides in from that side */
-  const [went, setWent] = React.useState<1 | -1>(1);
   const setTall = (t: boolean) => {
     if (!t) setOpen(false);
   };
@@ -621,15 +629,6 @@ export default function Home() {
           photos={tall ? Math.round(Math.min(440, Math.max(176, height - (top + 56) - 12 - 16 - 76 - 16 - 136 - 20 - (52 + 12 + inset.bottom)))) : undefined}
           mins={s.drive(list[at])}
           onScrolled={(away) => (fade.value = withTiming(away ? 1 : 0, { duration: 180 }))}
-          onSwipe={
-            tall
-              ? (by) => {
-                  setWent(by);
-                  step1(by);
-                }
-              : undefined
-          }
-          went={went}
           c={list[at]}
           place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site))}
           onPick={(x) => setAt(Math.max(0, list.findIndex((y) => y.id === x.id)))}
@@ -931,14 +930,14 @@ export default function Home() {
       <View style={StyleSheet.absoluteFill}>{map}</View>
       <BlurTarget.Provider value={null}>
         {page ? (
-          <Animated.View entering={SlideInDown.springify().damping(26).stiffness(260).mass(0.9)} exiting={SlideOutDown.duration(240)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000", paddingTop: top + 48 + space.s }}>
+          <Animated.View entering={popIn} exiting={popOut} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000", paddingTop: top + 48 + space.s }}>
             {body()}
           </Animated.View>
         ) : null}
         <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }, fadeStyle]}>
           <LinearGradient colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ flex: 1 }} />
         </Animated.View>
-        <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, km: kmText(s.km(c)) || undefined, sub: placeText(c), locked: !!c.private } : null} onDirections={() => c && directions(c)} />
+        <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, km: kmText(s.km(c)) || undefined, sub: placeText(c), locked: !!c.private } : null} onBack={() => setOpen(false)} />
         {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>
             <Circle icon={LocateFixed} label="Show my location" busy={locating} tint={onMe ? color.me : undefined} onPress={() => void findMe()} />

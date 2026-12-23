@@ -1,8 +1,8 @@
 import * as React from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { runOnJS, useSharedValue } from "react-native-reanimated";
 import { Accessibility, Banknote, Blocks, CalendarPlus, Cctv, Coffee, GlassWater, Heart, Info, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
 import { hoursText, kmText, placeText, stateText, type Charger, type Facility, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
@@ -46,10 +46,6 @@ interface Props {
   mins?: number;
   /** the page is scrolled away from its top (the header then fades the page under it) */
   onScrolled?: (away: boolean) => void;
-  /** a swipe to the side on the page: the next place (1) or the one before (-1) */
-  onSwipe?: (by: 1 | -1) => void;
-  /** the way the last swipe went, so the next place slides in from that side */
-  went?: 1 | -1;
 }
 
 /** The swipes on the top part: up makes the card tall, down makes it half again and then small. */
@@ -69,23 +65,8 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ bare, photos, mins, onScrolled, onSwipe, went = 1, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ bare, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
-  // a new place slides in from the side the page was swiped, like turning a page
-  const { width } = useWindowDimensions();
-  const dx = useSharedValue(0);
-  const fade = useSharedValue(1);
-  const where = c.siteId ?? c.site;
-  const was = React.useRef(where);
-  React.useEffect(() => {
-    if (was.current === where) return;
-    was.current = where;
-    dx.value = went * width * 0.35;
-    fade.value = 0.2;
-    dx.value = withSpring(0, { damping: 26, stiffness: 260, mass: 0.8 });
-    fade.value = withTiming(1, { duration: 220 });
-  }, [where, went, width, dx, fade]);
-  const slide = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateX: dx.value }] }));
   return (
     <View style={{ flex: 1 }}>
       {bare === undefined ? <GestureDetector gesture={drag(tall, onTall, onClose)}>
@@ -116,9 +97,7 @@ export function DetailCard({ bare, photos, mins, onScrolled, onSwipe, went = 1, 
           </View>
         </View>
       </GestureDetector> : null}
-      <Animated.View style={[{ flex: 1 }, slide]}>
-      <Sheet c={c} onSwipe={onSwipe} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
-      </Animated.View>
+      <Sheet c={c} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
@@ -129,8 +108,9 @@ export function DetailCard({ bare, photos, mins, onScrolled, onSwipe, went = 1, 
           <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.85)", "#000000"]} locations={[0, 0.45, 1]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: pad, paddingTop: space.xxl, paddingBottom: bare + space.m }}>
             <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={onFav} at={52} />
-            <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
             {bookable ? <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} at={52} /> : null}
+            <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+            <Circle icon={Navigation} label="Directions" onPress={onDirections} at={52} />
           </View>
         </View>
       )}
@@ -156,22 +136,11 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, onSwipe, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; onSwipe?: (by: 1 | -1) => void; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
+const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; /** a page of its own: closed with Back, not by a pull */ bare?: boolean; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
   const native = Gesture.Native();
-  // left and right under the photos: the next or the last place (the photos keep their own swipe)
-  const side = Gesture.Pan()
-    .enabled(!!onSwipe)
-    .activeOffsetX([-28, 28])
-    .failOffsetY([-14, 14])
-    .simultaneousWithExternalGesture(native)
-    .onEnd((e) => {
-      if (!onSwipe) return;
-      if (e.translationX < -60 || e.velocityX < -700) runOnJS(onSwipe)(1);
-      else if (e.translationX > 60 || e.velocityX > 700) runOnJS(onSwipe)(-1);
-    });
   const pull = Gesture.Pan()
     .activeOffsetY([-16, 16])
     .failOffsetX([-24, 24])
@@ -188,7 +157,7 @@ const Sheet = React.memo(function Sheet({ c, onSwipe, onScrolled, photos, mins, 
   const reviews = [...own, ...(c.reviews ?? []).filter((r) => !own.some((o) => o.text && o.text === r.text && o.stars === r.stars))];
   const notes = [c.back, c.update].filter(Boolean);
   return (
-    <GestureDetector gesture={Gesture.Simultaneous(pull, native)}>
+    <GestureDetector gesture={bare ? native : Gesture.Simultaneous(pull, native)}>
     <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => {
       const at = e.nativeEvent.contentOffset.y <= 2;
       if (at !== top.value) onScrolled?.(!at);
@@ -196,8 +165,7 @@ const Sheet = React.memo(function Sheet({ c, onSwipe, onScrolled, photos, mins, 
     }} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: room }}>
       {photos ? <View style={{ height: space.m }} /> : null}
       <Photos c={c} tall={photos} />
-      <GestureDetector gesture={side}>
-      <View collapsable={false} style={{ paddingHorizontal: space.s }}>
+      <View style={{ paddingHorizontal: space.s }}>
         <View style={{ height: space.l }} />
         {photos ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
@@ -339,7 +307,6 @@ const Sheet = React.memo(function Sheet({ c, onSwipe, onScrolled, photos, mins, 
           </View>
         ) : null}
       </View>
-      </GestureDetector>
     </ScrollView>
     </GestureDetector>
   );

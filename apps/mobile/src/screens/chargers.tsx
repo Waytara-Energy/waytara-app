@@ -1,6 +1,5 @@
 import { ScrollView, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { FadeInDown, runOnJS } from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Star, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
@@ -220,15 +219,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
   const away = kmText(km(c));
   const mins = drive(c);
   const right = TILE + 12;
-  // a swipe up on the card opens it, like a sheet
-  const up = Gesture.Pan()
-    .activeOffsetY(-12)
-    .failOffsetX([-20, 20])
-    .onEnd((e) => {
-      if (e.translationY < -40 || e.velocityY < -600) runOnJS(onOpen)(c);
-    });
   return (
-    <GestureDetector gesture={up}>
     <View style={{ paddingBottom: space.l }}>
       <Pager count={groups.length} at={gi} onAt={(i) => onAt(firstOf(list, groups[i]))} width={width}>
         {(i) => {
@@ -289,6 +280,5 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
         ))}
       </View>
     </View>
-    </GestureDetector>
   );
 }
