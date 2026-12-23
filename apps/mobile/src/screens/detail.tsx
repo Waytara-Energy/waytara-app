@@ -40,6 +40,8 @@ interface Props {
   onTall: (tall: boolean) => void;
   /** over the whole screen with no card around it: black, the buttons float over a fade at the bottom; how much the phone's own bar takes */
   bare?: number;
+  /** on the page: room above the content for the header, so the content scrolls under the fade */
+  head?: number;
   /** in the page: how high the photos are, so the first row of connectors ends just over the buttons */
   photos?: number;
   /** minutes by car, when known */
@@ -65,7 +67,7 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ bare, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
@@ -97,7 +99,7 @@ export function DetailCard({ bare, photos, mins, onScrolled, c, place, onPick, k
           </View>
         </View>
       </GestureDetector> : null}
-      <Sheet c={c} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
+      <Sheet c={c} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
@@ -136,7 +138,10 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; /** a page of its own: closed with Back, not by a pull */ bare?: boolean; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
+/** "9 min", or "1 h 5 min" for a long drive */
+const driveText = (mins: number) => (mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`);
+
+const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room, head }: { c: Charger; /** a page of its own: closed with Back, not by a pull */ bare?: boolean; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number; /** empty space at the top, under the header, so the page can scroll under it */ head: number }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
@@ -162,7 +167,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
       const at = e.nativeEvent.contentOffset.y <= 2;
       if (at !== top.value) onScrolled?.(!at);
       top.value = at;
-    }} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: room }}>
+    }} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: head, paddingBottom: room }}>
       {photos ? <View style={{ height: space.m }} /> : null}
       <Photos c={c} tall={photos} />
       <View style={{ paddingHorizontal: space.s }}>
@@ -181,11 +186,27 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
                   </T>
                 </View>
               ) : null}
-              {mins || kmText(km) ? (
-                <T s="headline" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
-                  {[mins ? (mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`) : "", kmText(km)].filter(Boolean).join(" · ")}
-                </T>
-              ) : null}
+              {/* with a rating: the drive on one line under it; without one, the drive time big and the km under it, so it never runs into the price */}
+              {c.rating ? (
+                mins || kmText(km) ? (
+                  <T s="headline" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
+                    {[mins ? driveText(mins) : "", kmText(km)].filter(Boolean).join(" · ")}
+                  </T>
+                ) : null
+              ) : (
+                <>
+                  {mins ? (
+                    <T s="title2" numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                      {driveText(mins)}
+                    </T>
+                  ) : null}
+                  {kmText(km) ? (
+                    <T s="headline" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
+                      {kmText(km)}
+                    </T>
+                  ) : null}
+                </>
+              )}
             </View>
           </View>
         ) : (
@@ -235,15 +256,14 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
 
         {c.facilities.length ? (
           <>
-            <View style={{ flexDirection: "row", justifyContent: "center", marginTop: space.xxl, marginBottom: space.l }}>
-              {c.facilities.slice(0, 5).map((f) => {
+            {/* what is there while the car charges: one quiet panel, the icons spread evenly, with a divider between them */}
+            <View accessibilityRole="summary" accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ flexDirection: "row", alignItems: "stretch", marginTop: space.xl, marginBottom: space.s, paddingVertical: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 0.5, borderColor: color.line }}>
+              {c.facilities.slice(0, 5).map((f, i) => {
                 const [Glyph, name] = FACILITY[f];
                 return (
-                  <View key={f} accessible accessibilityLabel={name} style={{ alignItems: "center", gap: 6, flex: 1, maxWidth: 76 }}>
-                    <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.fill }}>
-                      <Glyph size={19} strokeWidth={1.75} color={color.text} />
-                    </View>
-                    <T s="caption" c={color.text2} numberOfLines={1}>
+                  <View key={f} style={{ flex: 1, alignItems: "center", gap: 8, borderLeftWidth: i ? 0.5 : 0, borderLeftColor: color.line }}>
+                    <Glyph size={22} strokeWidth={1.6} color={color.greenText} />
+                    <T s="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_500Medium" }}>
                       {name}
                     </T>
                   </View>

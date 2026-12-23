@@ -1,5 +1,7 @@
 import * as React from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { Image, ScrollView, View } from "react-native";
+import { Circle } from "@/ui/buttons";
 import Svg, { Circle as Dot, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { Charger } from "@/data/chargers";
 import { color, radius, space } from "@/ui/tokens";
@@ -12,6 +14,12 @@ export function Photos({ c, tall }: { c: Charger; /** how high, when not the usu
   const [w, setW] = React.useState(0);
   const [at, setAt] = React.useState(0);
   const n = c.photos?.length || 2;
+  const list = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const go = (i: number) => {
+    const to = Math.max(0, Math.min(n - 1, i));
+    list.current?.scrollTo({ x: to * w, animated: true });
+    setAt(to);
+  };
   return (
     <View
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
@@ -19,7 +27,7 @@ export function Photos({ c, tall }: { c: Charger; /** how high, when not the usu
       accessibilityLabel={c.photos?.length ? `${n} ${n === 1 ? "photo" : "photos"} of ${c.site}` : "No photo of this station yet"}
       style={{ height: H, borderRadius: radius.card - space.l, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.fill }}
     >
-      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} onScroll={(e) => w && setAt(Math.round(e.nativeEvent.contentOffset.x / w))}>
+      <ScrollView ref={list} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={(e) => w && setAt(Math.round(e.nativeEvent.contentOffset.x / w))}>
         {w
           ? Array.from({ length: n }, (_, i) => (
               <View key={i} style={{ width: w, height: H }}>
@@ -28,13 +36,18 @@ export function Photos({ c, tall }: { c: Charger; /** how high, when not the usu
             ))
           : null}
       </ScrollView>
-      {n > 1 ? (
-        <View pointerEvents="none" style={{ position: "absolute", bottom: space.s, alignSelf: "center", flexDirection: "row", gap: 6, paddingHorizontal: space.s, paddingVertical: 5, borderRadius: 9, backgroundColor: "rgba(0,0,0,0.5)" }}>
-          {Array.from({ length: n }, (_, i) => (
-            <View key={i} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: i === at ? color.text : "rgba(255,255,255,0.4)" }} />
-          ))}
-        </View>
-      ) : null}
+      {/* more than one picture: back and next in the bottom corners, each only when there is one to go to */}
+      {n > 1 && at > 0 ? <Step side="left" label="Previous photo" onPress={() => go(at - 1)} /> : null}
+      {n > 1 && at < n - 1 ? <Step side="right" label="Next photo" onPress={() => go(at + 1)} /> : null}
+    </View>
+  );
+}
+
+/** Back or next, in a bottom corner of the photos: the same round button as the others in the app. */
+function Step({ side, label, onPress }: { side: "left" | "right"; label: string; onPress: () => void }) {
+  return (
+    <View style={{ position: "absolute", bottom: space.s, [side]: space.s }}>
+      <Circle icon={side === "left" ? ChevronLeft : ChevronRight} label={label} onPress={onPress} />
     </View>
   );
 }

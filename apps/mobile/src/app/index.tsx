@@ -625,8 +625,9 @@ export default function Home() {
       return (
         <DetailCard
           bare={tall ? inset.bottom : undefined}
+          head={tall ? top + 48 + space.s : undefined}
           // page top, the gap, the price, the connectors heading and their first row, then the buttons at the bottom
-          photos={tall ? Math.round(Math.min(440, Math.max(176, height - (top + 56) - 12 - 16 - 76 - 16 - 136 - 20 - (52 + 12 + inset.bottom)))) : undefined}
+          photos={tall ? Math.round(0.86 * Math.min(440, Math.max(176, height - (top + 56) - 12 - 16 - 76 - 16 - 136 - 20 - (52 + 12 + inset.bottom)))) : undefined}
           mins={s.drive(list[at])}
           onScrolled={(away) => (fade.value = withTiming(away ? 1 : 0, { duration: 180 }))}
           c={list[at]}
@@ -930,12 +931,12 @@ export default function Home() {
       <View style={StyleSheet.absoluteFill}>{map}</View>
       <BlurTarget.Provider value={null}>
         {page ? (
-          <Animated.View entering={popIn} exiting={popOut} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000", paddingTop: top + 48 + space.s }}>
+          <Animated.View entering={popIn} exiting={popOut} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000" }}>
             {body()}
           </Animated.View>
         ) : null}
-        <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }, fadeStyle]}>
-          <LinearGradient colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ flex: 1 }} />
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, height: top + (page ? 120 : 96) }, fadeStyle]}>
+          <LinearGradient colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={page ? [0, 0.55, 1] : [0, 0.45, 1]} style={{ flex: 1 }} />
         </Animated.View>
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, sub: placeText(c), locked: !!c.private } : null} onBack={() => setOpen(false)} />
         {step === "chargers" && !open ? (
