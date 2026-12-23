@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
@@ -11,6 +11,49 @@ import { kmText, placeText, plugText, rupees, stateText, type Charger, type Down
 import { LIVE } from "@/data/live/on";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
+
+/** The chargers grouped by place, each place where its first (nearest) charger is in the list. Every group holds indexes into the list. */
+export function places(list: Charger[]): number[][] {
+  const by = new Map<string, number[]>();
+  list.forEach((x, i) => {
+    const k = x.siteId ?? x.site;
+    const g = by.get(k);
+    if (g) g.push(i);
+    else by.set(k, [i]);
+  });
+  return [...by.values()];
+}
+
+/** The charger a place opens on: the first free one, otherwise the first. */
+export const firstOf = (list: Charger[], g: number[]) => g.find((i) => list[i].state === "free") ?? g[0];
+
+/** "3 chargers, 2 available" */
+const countText = (g: Charger[]) => {
+  const free = g.filter((x) => x.state === "free").length;
+  return `${g.length} chargers, ${free ? `${free} available` : "none available"}`;
+};
+
+/** The chargers of one place as small buttons: the state's dot, the name and the power. The chosen one is white. */
+function Pick({ g, list, at, onAt }: { g: number[]; list: Charger[]; at: number; onAt: (i: number) => void }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ gap: space.s, paddingHorizontal: pad }} style={{ marginHorizontal: -pad }}>
+      {g.map((i) => {
+        const x = list[i];
+        const on = i === at;
+        return (
+          <Press key={x.id} label={`${x.label}, ${x.kw} kilowatts, ${stateText(x)}`} selected={on} onPress={() => onAt(i)}>
+            <View style={{ height: 40, paddingHorizontal: space.m, borderRadius: 20, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? color.text : color.fill }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: DOT[x.state] }} />
+              <T s="footnote" c={on ? "#000000" : color.text} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_500Medium" }}>
+                {[x.label, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
+              </T>
+            </View>
+          </Press>
+        );
+      })}
+    </ScrollView>
+  );
+}
 const DOWN: Record<Down, LucideIcon> = { offline: CloudOff, maintenance: Wrench, broken: Ban };
 
 /** The state as a small dial: a full green ring when it is free, the minutes left in an amber one, or why it cannot be used. */
@@ -126,6 +169,9 @@ export function ChargeButton({ c, told, charging, onTell, onCharge }: { c: Charg
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
 export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, onCharge, onBook, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; width: number; favs: string[]; onFav: (id: string) => void; onOpen: (c: Charger) => void; onCharge: () => void; onBook: () => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   const c = list[at];
+  // one card for each place; its chargers are picked inside the card
+  const groups = places(list);
+  const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
   const fav = favs.includes(c.id);
   const bookable = c.state !== "off" && c.bookable !== false;
   // a swipe up on the card opens it, like a sheet
@@ -138,9 +184,11 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
   return (
     <GestureDetector gesture={up}>
     <View style={{ paddingBottom: space.l }}>
-      <Pager count={list.length} at={at} onAt={onAt} width={width}>
+      <Pager count={groups.length} at={gi} onAt={(i) => onAt(firstOf(list, groups[i]))} width={width}>
         {(i) => {
-          const x = list[i];
+          const g = groups[i];
+          const x = list[i === gi ? at : firstOf(list, g)];
+          const many = g.length > 1;
           return (
             <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)} style={{ width }}>
               <View style={{ padding: pad, paddingBottom: space.l }}>
@@ -154,12 +202,17 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
                   </T>
                 </View>
                 <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: bookable ? 80 : 36 }}>
-                  {placeText(x)}
+                  {many ? [x.area, countText(g.map((j) => list[j]))].filter(Boolean).join(" · ") : placeText(x)}
                 </T>
                 <View style={{ height: space.l }} />
                 <Price c={x} />
                 <View style={{ height: space.s }} />
                 <Extras c={x} />
+                {many ? (
+                  <View style={{ marginTop: space.l }}>
+                    <Pick g={g} list={list} at={i === gi ? at : firstOf(list, g)} onAt={onAt} />
+                  </View>
+                ) : null}
               </View>
             </Press>
           );
@@ -183,14 +236,14 @@ export function ChargersStep({ list, at, onAt, km, width, favs, onFav, onOpen, o
         <ChargeButton c={c} told={told.includes(c.id)} onTell={() => onTell(c.id)} onCharge={onCharge} />
         <Circle icon={Navigation} label="Directions" onPress={() => onDirections(c)} inCard at={52} />
       </View>
-      <View accessible accessibilityLabel={`Charger ${at + 1} of ${list.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>
-        {list.length > 12 ? (
+      <View accessible accessibilityLabel={`Place ${gi + 1} of ${groups.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>
+        {groups.length > 12 ? (
           <T s="caption" c={color.text2}>
-            {at + 1} of {list.length}
+            {gi + 1} of {groups.length}
           </T>
         ) : null}
-        {(list.length > 12 ? [] : list).map((x, i) => (
-          <View key={x.id} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === at ? color.text : "rgba(255,255,255,0.32)" }} />
+        {(groups.length > 12 ? [] : groups).map((g, i) => (
+          <View key={list[g[0]].id} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === gi ? color.text : "rgba(255,255,255,0.32)" }} />
         ))}
       </View>
     </View>

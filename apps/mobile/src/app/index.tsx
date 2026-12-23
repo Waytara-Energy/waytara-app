@@ -9,7 +9,7 @@ import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
 import { AskLocation, AskNotify } from "@/screens/ask";
 import { BookedStep, BookingPill, BookingStep, BookStep, MissedStep } from "@/screens/book";
-import { ChargersStep } from "@/screens/chargers";
+import { ChargersStep, firstOf, places } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
 import { DetailCard } from "@/screens/detail";
 import { FindingStep } from "@/screens/finding";
@@ -84,9 +84,20 @@ export default function Home() {
     picked.current = true;
     setSel(list[i]?.id ?? null);
   };
+  /** the arrows go from place to place, not from charger to charger */
+  const step1 = (by: 1 | -1) => {
+    const groups = places(list);
+    const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
+    setAt(firstOf(list, groups[(gi + by + groups.length) % groups.length]));
+  };
   /** somebody chose a charger: it does not change to the nearest one any more */
   const picked = React.useRef(false);
   const [open, setOpen] = React.useState(__DEV__ && params.open === "1");
+  /** the opened card goes over the whole screen; it opens over half, with the map above, like Apple Maps */
+  const [tall, setTall] = React.useState(false);
+  React.useEffect(() => {
+    if (!open) setTall(false);
+  }, [open]);
   const [key, setKey] = React.useState(0);
   /** the map shows where the phone is, until another charger is chosen */
   const [aim, setAim] = React.useState<{ here: Here; at: string | null; t: number } | null>(null);
@@ -543,6 +554,8 @@ export default function Home() {
           charging={!!s.live}
           onDirections={() => directions(list[at])}
           charges={s.charges}
+          tall={tall}
+          onTall={setTall}
         />
       );
     switch (step) {
@@ -814,8 +827,8 @@ export default function Home() {
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>
             <Circle icon={LocateFixed} label="Show my location" busy={locating} tint={onMe ? color.me : undefined} onPress={() => void findMe()} />
             <View style={{ flexDirection: "row", gap: space.m }}>
-              <Circle icon={ArrowLeft} label="Previous charger" onPress={() => setAt((at + list.length - 1) % list.length)} />
-              <Circle icon={ArrowRight} label="Next charger" onPress={() => setAt((at + 1) % list.length)} />
+              <Circle icon={ArrowLeft} label="Previous place" onPress={() => step1(-1)} />
+              <Circle icon={ArrowRight} label="Next place" onPress={() => step1(1)} />
             </View>
           </Animated.View>
         ) : null}
@@ -838,7 +851,7 @@ export default function Home() {
             <BookingPill b={s.soon} onPress={() => s.soon && see(s.soon.id)} />
           </Animated.View>
         ) : null}
-        <MorphCard step={open ? "detail" : step} bottom={bottom} fill={open || step === "vehicle" || step === "book"} max={height - top - 60 - bottom} onHeight={setCardH}>
+        <MorphCard step={open ? "detail" : step} bottom={bottom} fill={open || step === "vehicle" || step === "book"} max={open && !tall ? Math.min(height - top - 60 - bottom, Math.round(height * 0.55)) : height - top - 60 - bottom} onHeight={setCardH}>
           {body()}
         </MorphCard>
       </BlurTarget.Provider>

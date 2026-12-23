@@ -30,15 +30,23 @@ interface Props {
   onDirections: () => void;
   /** the own charges: what was rated here is shown with the reviews */
   charges: Charge[];
+  /** open over the whole screen; otherwise over half of it, with the map above, like Apple Maps */
+  tall: boolean;
+  onTall: (tall: boolean) => void;
 }
 
-/** The swipe that closes the card: down on its top part. */
-const down = (onClose: () => void) =>
+/** The swipes on the top part: up makes the card tall, down makes it half again and then small. */
+const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) =>
   Gesture.Pan()
-    .activeOffsetY(12)
+    .activeOffsetY([-12, 12])
     .failOffsetX([-24, 24])
     .onEnd((e) => {
-      if (e.translationY > 56 || e.velocityY > 600) runOnJS(onClose)();
+      if (e.translationY < -40 || e.velocityY < -600) {
+        if (!tall) runOnJS(onTall)(true);
+      } else if (e.translationY > 56 || e.velocityY > 600) {
+        if (tall) runOnJS(onTall)(false);
+        else runOnJS(onClose)();
+      }
     });
 
 /**
@@ -46,13 +54,13 @@ const down = (onClose: () => void) =>
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ c, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges }: Props) {
+export function DetailCard({ c, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
-      <GestureDetector gesture={down(onClose)}>
+      <GestureDetector gesture={drag(tall, onTall, onClose)}>
         <View style={{ paddingTop: space.s, paddingHorizontal: pad, paddingBottom: space.m }}>
-          <Press label="Make the card small" onPress={onClose} buzz={false} style={{ alignSelf: "center", paddingVertical: space.xs, paddingHorizontal: space.xl }}>
+          <Press label={tall ? "Make the card half as high" : "Open the card over the whole screen"} onPress={() => onTall(!tall)} buzz={false} style={{ alignSelf: "center", paddingVertical: space.xs, paddingHorizontal: space.xl }}>
             <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.32)" }} />
           </Press>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.s }}>
