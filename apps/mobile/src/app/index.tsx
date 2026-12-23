@@ -478,6 +478,8 @@ export default function Home() {
     if (locating) return;
     // known already: the map moves at once, and again when the phone has a better position
     if (s.here) show(s.here);
+    // the live follow gave a position a moment ago: that is where you are, no need to wait for a new one
+    if (s.here && Date.now() - hereAt.current < 30_000) return;
     setLocating(true);
     const r = await locate();
     setLocating(false);
@@ -499,6 +501,11 @@ export default function Home() {
       offer("This is only a rough area", "The blue circle shows where you can be. For the exact place, turn on Precise Location for this app in Settings.", "Open Settings", settings);
     }
   };
+  // when the phone last told us where it is (the live follow updates it while the map is open)
+  const hereAt = React.useRef(0);
+  React.useEffect(() => {
+    if (s.here) hereAt.current = Date.now();
+  }, [s.here]);
   const better = React.useEffectEvent(() => {
     const h = s.here;
     if (!h) return;
