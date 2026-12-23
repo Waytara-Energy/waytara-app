@@ -52,6 +52,9 @@ export function useFollow(on: boolean, again: number, set: (h: Here | null) => v
       try {
         // refused in Settings meanwhile: the position is forgotten
         if (!(await Location.getForegroundPermissionsAsync()).granted) return gone ? undefined : set(null);
+        // the phone's last position, if it is from the last 5 minutes, at once: the nearest charger shows without waiting for the GPS
+        const last = await Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000, requiredAccuracy: 200 }).catch(() => null);
+        if (last && !gone) set(read(last));
         const w = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 8 }, (p) => !gone && set(read(p)), () => undefined);
         if (gone) w.remove();
         else sub = w;

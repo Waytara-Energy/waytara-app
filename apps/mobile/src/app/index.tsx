@@ -58,7 +58,7 @@ const TROUBLE: Step[] = ["nolocation", "nointernet", "empty"];
 const BACK: Partial<Record<Step, Step>> = { code: "phone", tap: "chargers", tapnew: "chargers", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers", book: "chargers", booked: "chargers", booking: "chargers", missed: "chargers" };
 
 /** Looking for chargers takes at least this long, so the radar does not only flash up. */
-const LOOKING = LIVE ? 1200 : 2600;
+const LOOKING = LIVE ? 3000 : 2600;
 const CHENNAI = { lat: 13.0435, lng: 80.2649 };
 const onMap = (x: Charger) => Number.isFinite(x.lat) && Number.isFinite(x.lng);
 /** The middle of the chargers, far enough away to see them all. */
@@ -102,12 +102,15 @@ export default function Home() {
   /** how far the chargers are looked for (an index of REACH) */
   const [reach, setReach] = React.useState(0);
   const reachKm = REACH[reach];
+  // the nearest charger decides at once how wide the list is (1.5, 10 or 25 km); the circle on the map then grows to it by itself
+  const nearestKm = React.useMemo(() => (s.here ? Math.min(...s.chargers.filter(onMap).map((x) => kmBetween(s.here as Here, x))) : Infinity), [s.chargers, s.here]);
+  const fits = REACH.findIndex((k) => nearestKm <= k);
+  const listKm = fits >= 0 ? REACH[fits] : reachKm;
   // only the chargers within the circle around the phone; all of them while where it is is not known
   const list = React.useMemo(() => {
     const h = s.here;
-    return h ? s.chargers.filter((x) => (onMap(x) && kmBetween(h, x) <= reachKm) || x.id === kept) : s.chargers;
-  }, [s.chargers, s.here, reachKm, kept]);
-  const nearestKm = React.useMemo(() => (s.here ? Math.min(...s.chargers.filter(onMap).map((x) => kmBetween(s.here as Here, x))) : Infinity), [s.chargers, s.here]);
+    return h ? s.chargers.filter((x) => (onMap(x) && kmBetween(h, x) <= listKm) || x.id === kept) : s.chargers;
+  }, [s.chargers, s.here, listKm, kept]);
   const at = Math.max(0, list.findIndex((x) => x.id === sel));
   const setAt = (i: number) => {
     picked.current = true;
@@ -233,11 +236,14 @@ export default function Home() {
   React.useEffect(() => {
     if (step === "finding") since.current = Date.now();
   }, [step]);
+  // no waiting card: as soon as the chargers and your position are known (or after 3 s without a position) the nearest charger shows
+  const knowHere = !!s.here;
   React.useEffect(() => {
     if (step !== "finding" || !s.ready) return;
+    if (knowHere) return found();
     const t = setTimeout(found, Math.max(0, since.current + LOOKING - Date.now()));
     return () => clearTimeout(t);
-  }, [step, s.ready]);
+  }, [step, s.ready, knowHere]);
 
   // the charger says when the car is plugged in
   const { setWatch, loadTimes, loadReviews } = s;
@@ -393,8 +399,14 @@ export default function Home() {
   React.useEffect(() => {
     if (step !== "ready") asking.current = false;
   }, [step]);
-  // none in the circle yet: it grows by itself (1.5, 10, 25 km) until a charger is in it
-  const none = step === "chargers" && !!s.here && !list.length;
+  // the circle grows by itself (1.5, 10, 25 km) up to the nearest charger; with none within 25 km it grows to 25 km and says so
+  const none = step === "chargers" && !!s.here && fits < 0;
+  const growing = step === "chargers" && !!s.here && fits >= 0 && reach < fits;
+  React.useEffect(() => {
+    if (!growing) return;
+    const t = setTimeout(() => setReach(reach + 1), WIDEN_MS);
+    return () => clearTimeout(t);
+  }, [growing, reach]);
   // the timer is not started again when the phone's position moves a little (that comes every second)
   const anyOnMap = Number.isFinite(nearestKm);
   React.useEffect(() => {
@@ -404,7 +416,7 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [none, reach, anyOnMap]);
   // the circle on the map: while looking, and after it, when none is within 25 km
-  const widening = s.here && (step === "finding" || (step === "ready" && !asking.current) || none || step === "empty") ? { lat: s.here.lat, lng: s.here.lng, km: reachKm } : null;
+  const widening = s.here && (step === "finding" || (step === "ready" && !asking.current) || growing || none || step === "empty") ? { lat: s.here.lat, lng: s.here.lng, km: reachKm } : null;
   // none within 25 km: all chargers are on the map, to be found by moving it
   const every = look || step === "empty";
   // one pin per place: the number on it says how many chargers it has; its colour is the best of their states
@@ -724,9 +736,9 @@ export default function Home() {
           />
         );
       case "finding":
-        return <Widening km={reachKm} before={null} onSearch={() => router.push("/search")} />;
+        return null;
       case "ready":
-        return asking.current ? <WaitStep text="Asking the charger" /> : <Widening km={reachKm} before={null} onSearch={() => router.push("/search")} />;
+        return asking.current ? <WaitStep text="Asking the charger" /> : null;
       case "nolocation":
         return <NoLocation onSettings={() => (Platform.OS === "web" ? setStep("finding") : void Linking.openSettings())} onSearch={() => router.push("/search")} />;
       case "nointernet":
@@ -734,7 +746,7 @@ export default function Home() {
       case "empty":
         return <NoChargers onSearch={() => router.push("/search")} onAgain={lookAgain} />;
     }
-    if (widening) return <Widening km={widening.km} before={reach ? REACH[reach - 1] : null} onSearch={() => router.push("/search")} />;
+    if (none) return <Widening km={reachKm} before={reach ? REACH[reach - 1] : null} onSearch={() => router.push("/search")} />;
     if (!c) return null;
     switch (step) {
       case "chargers":
