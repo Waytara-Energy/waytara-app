@@ -254,12 +254,19 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
     // the charger and the driver near it: both on the screen, as close as they fit
     if (focus.both) {
       const b = focus.both;
-      map.current?.fitBounds(
+      const m = map.current;
+      if (!m) return;
+      // the space left between the header and the card: if the padding would not leave room, the map refused to move at all
+      const h = m.getContainer().clientHeight;
+      const room = Math.max(0, h - 120);
+      const want = padTop + padBottom + 64;
+      const k = want > room ? room / want : 1;
+      m.fitBounds(
         [
           [Math.min(b.lng, focus.lng), Math.min(b.lat, focus.lat)],
           [Math.max(b.lng, focus.lng), Math.max(b.lat, focus.lat)],
         ],
-        { padding: { top: padTop + 48, bottom: padBottom + 48, left: 64, right: 64 }, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: quick ? 0 : 800 },
+        { padding: { top: Math.round((padTop + 40) * k), bottom: Math.round((padBottom + 40) * k), left: 80, right: 80 }, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: quick ? 0 : 800 },
       );
       return;
     }

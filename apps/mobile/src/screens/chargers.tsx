@@ -1,7 +1,7 @@
 import { ScrollView, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
-import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { Ban, Bell, BellRing, CarFront, Clock3, CloudOff, Lock, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { Button, Press } from "@/ui/buttons";
@@ -239,19 +239,13 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
       </Pager>
       <View style={{ position: "absolute", top: pad - 10, right: pad - 12, flexDirection: "row" }}>
         <Press label={`Directions${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(c)}>
-          <Animated.View key={c.id} entering={FadeInDown.duration(260)} style={{ minWidth: TILE, paddingVertical: 6, paddingHorizontal: space.m, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "flex-end", backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
-            {mins ? (
-              <View style={{ flexDirection: "row", alignItems: "baseline", gap: 3 }}>
-                <T s="title3" maxFontSizeMultiplier={1.1} style={{ fontFamily: "Poppins_600SemiBold" }}>
-                  {mins < 60 ? mins : `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`}
-                </T>
-                <T s="caption" c={color.text2} maxFontSizeMultiplier={1.1}>
-                  {mins < 60 ? "min" : "h"}
-                </T>
-              </View>
-            ) : null}
+          {/* the way there: the distance on a soft green tile with a car, which reads as "directions" */}
+          <Animated.View key={c.id} entering={FadeInDown.duration(260)} style={{ minWidth: TILE, paddingVertical: 5, paddingLeft: 5, paddingRight: space.m, borderRadius: radius.inner, borderCurve: "continuous", flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: "rgba(74,222,128,0.10)", borderWidth: 0.5, borderColor: "rgba(74,222,128,0.28)" }}>
+            <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(74,222,128,0.16)" }}>
+              <CarFront size={15} strokeWidth={2} color={color.greenText} />
+            </View>
             {away ? (
-              <T s={mins ? "caption" : "headline"} c={mins ? color.text2 : color.text} maxFontSizeMultiplier={1.1} numberOfLines={1} style={mins ? { marginTop: -2 } : undefined}>
+              <T s="headline" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
                 {away}
               </T>
             ) : null}
