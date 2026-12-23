@@ -4,7 +4,8 @@ import type { Charger } from "@/data/chargers";
 /** What a charger looks like: a standing DC charger (the fleet kind), a wall box, or a smart socket. */
 export type Kind = "dc" | "wall" | "socket";
 
-export const kindOf = (c: Pick<Charger, "current" | "plug">): Kind => (/socket/i.test(c.plug ?? "") ? "socket" : c.current === "DC" ? "dc" : "wall");
+export const kindOf = (c: Pick<Charger, "current" | "plug"> & { mount?: Charger["mount"] }): Kind =>
+  /socket/i.test(c.plug ?? "") ? "socket" : c.mount === "Wall mount" ? "wall" : c.mount === "Stand" ? "dc" : c.current === "DC" ? "dc" : "wall";
 
 /** A small drawing of the charger's kind, in the colour of its state. */
 export function KindIcon({ kind, at = 18, ink }: { kind: Kind; at?: number; ink: string }) {

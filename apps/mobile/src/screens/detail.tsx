@@ -3,14 +3,14 @@ import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
 import { Accessibility, Banknote, Blocks, CalendarPlus, Cctv, Clock3, Coffee, GlassWater, Heart, Info, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
-import { hoursText, kmText, placeText, type Charger, type Facility, type Review } from "@/data/chargers";
+import { hoursText, kmText, placeText, stateText, type Charger, type Facility, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
 import { Circle, Press } from "@/ui/buttons";
 import { Fold } from "@/ui/fold";
-import { isPlug, PlugTile } from "@/ui/plug-face";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
 import { ChargeButton, Price } from "./chargers";
+import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { Photos } from "./photos";
 
 const FACILITY: Record<Facility, [LucideIcon, string]> = { restroom: [Toilet, "Restroom"], cafe: [Coffee, "Cafe"], shop: [ShoppingBag, "Shop"], food: [Utensils, "Food"], wifi: [Wifi, "Wi-Fi"], parking: [SquareParking, "Parking"], drinking_water: [GlassWater, "Water"], rest_area: [Sofa, "Rest area"], air: [Wind, "Air"], cctv: [Cctv, "CCTV"], security: [ShieldCheck, "Security"], wheelchair: [Accessibility, "Wheelchair"], play_area: [Blocks, "Play area"], atm: [Banknote, "ATM"] };
@@ -18,6 +18,10 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 
 interface Props {
   c: Charger;
+  /** all chargers of the place, with this one */
+  place: Charger[];
+  /** another charger of the place chosen: the Charge button is for it */
+  onPick: (x: Charger) => void;
   km: number;
   fav: boolean;
   onFav: () => void;
@@ -41,12 +45,10 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
     .activeOffsetY([-12, 12])
     .failOffsetX([-24, 24])
     .onEnd((e) => {
+      // one swipe up: the whole screen; one swipe down: the small card again
       if (e.translationY < -40 || e.velocityY < -600) {
         if (!tall) runOnJS(onTall)(true);
-      } else if (e.translationY > 56 || e.velocityY > 600) {
-        if (tall) runOnJS(onTall)(false);
-        else runOnJS(onClose)();
-      }
+      } else if (e.translationY > 56 || e.velocityY > 600) runOnJS(onClose)();
     });
 
 /**
@@ -54,7 +56,7 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ c, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
@@ -84,9 +86,9 @@ export function DetailCard({ c, km, fav, onFav, onClose, onCharge, onBook, told,
           </View>
         </View>
       </GestureDetector>
-      <Sheet c={c} charges={charges} tall={tall} onDown={tall ? () => onTall(false) : onClose} onUp={() => onTall(true)} />
+      <Sheet c={c} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} />
       <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
-        <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+        <ChargeButton c={c} kind told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
         <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
       </View>
     </View>
@@ -104,17 +106,6 @@ function Icon({ icon: Glyph, label, on, tint, onPress }: { icon: LucideIcon; lab
   );
 }
 
-const Fact = ({ value, name }: { value: string; name: string }) => (
-  <View accessible style={{ flex: 1, minWidth: 92, alignItems: "center", justifyContent: "center", paddingVertical: space.m, paddingHorizontal: 4, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)" }}>
-    <T s="subhead" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
-      {value}
-    </T>
-    <T s="caption" c={color.text2} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-      {name}
-    </T>
-  </View>
-);
-
 const Heading = ({ children }: { children: string }) => (
   <T s="headline" accessibilityRole="header" style={{ marginTop: space.xl, marginBottom: space.m }}>
     {children}
@@ -122,7 +113,7 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, charges, tall, onDown, onUp }: { c: Charger; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void }) {
+const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDown, onUp }: { c: Charger; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
@@ -164,21 +155,39 @@ const Sheet = React.memo(function Sheet({ c, charges, tall, onDown, onUp }: { c:
           </View>
         ) : null}
 
-        <Heading>Charger</Heading>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
-          {c.kw || c.current ? <Fact value={[c.current, c.kw ? `${c.kw} kW` : ""].filter(Boolean).join(" · ")} name={c.current === "DC" ? "Fast charging" : c.current === "AC" ? "Normal charging" : "Power"} /> : null}
-          {c.mount ? <Fact value={c.mount === "Wall mount" ? "Wall-mounted" : "Standing"} name="Charger" /> : null}
-        </View>
-        {c.plug ? (
-          <View style={{ flexDirection: "row", gap: space.s, marginTop: space.s }}>
-            {isPlug(c.plug) ? <PlugTile plug={c.plug} sub={c.connectors === 1 ? "1 connector" : `${c.connectors} connectors`} /> : <Fact value={c.plug} name={c.connectors === 1 ? "1 connector" : `${c.connectors} connectors`} />}
-          </View>
+        {place.length ? (
+          <>
+            <Heading>Available connectors</Heading>
+            <View style={{ gap: space.s }}>
+              {place.map((x) => {
+                const on = x.id === c.id;
+                const ink = x.state === "free" ? color.greenText : x.state === "busy" ? color.amber : color.text3;
+                return (
+                  <Press key={x.id} label={`${x.label}, ${[x.current, x.kw && `${x.kw} kilowatts`, x.plug].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? "rgba(74,222,128,0.10)" : "rgba(255,255,255,0.06)", borderWidth: on ? 1 : 0, borderColor: color.green }}>
+                      <KindIcon kind={kindOf(x)} at={26} ink={ink} />
+                      <View style={{ flex: 1 }}>
+                        <T s="subhead" numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                          {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
+                        </T>
+                        <T s="caption" c={color.text2} numberOfLines={1}>
+                          {[x.plug, x.connectors > 1 ? `${x.connectors} connectors` : "", x.mount === "Wall mount" ? "Wall-mounted" : x.mount === "Stand" ? "Standing" : ""].filter(Boolean).join(" · ")}
+                        </T>
+                      </View>
+                      <T s="footnote" c={ink} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
+                        {stateText(x)}
+                      </T>
+                    </View>
+                  </Press>
+                );
+              })}
+            </View>
+          </>
         ) : null}
 
         {c.facilities.length ? (
           <>
-            <Heading>Amenities</Heading>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.m }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.m, marginTop: space.xl }}>
               {c.facilities.map((f) => {
                 const [Glyph, name] = FACILITY[f];
                 return (

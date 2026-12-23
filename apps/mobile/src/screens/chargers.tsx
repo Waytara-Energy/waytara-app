@@ -2,7 +2,7 @@ import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeInDown, runOnJS } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
-import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Star, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { Ban, Bell, BellRing, Clock3, CloudOff, Lock, Star, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { Button, Press } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
@@ -167,19 +167,32 @@ export function Extras({ c }: { c: Charger }) {
       </View>
     );
   }
+  // an offer, or who may charge here, in the same green card as in the opened card
+  const offer = c.offers?.[0] ?? (text ? { title: text, text: "" } : null);
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 20 }}>
-      {c.rating ? (
-        <>
-          <Star size={14} color={color.amber} fill={color.amber} />
-          <T s="footnote">
-            {c.rating.avg.toFixed(1)} ({c.rating.count} {c.rating.count === 1 ? "review" : "reviews"})
+    <View style={{ gap: space.s }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 20 }}>
+        {c.rating ? (
+          <>
+            <Star size={14} color={color.amber} fill={color.amber} />
+            <T s="footnote">
+              {c.rating.avg.toFixed(1)} ({c.rating.count} {c.rating.count === 1 ? "review" : "reviews"})
+            </T>
+          </>
+        ) : null}
+        <T s="footnote" c={color.text2}>
+          {[c.rating ? "·" : "", c.plug ? `${c.current}, ${plugText(c)}` : c.update].filter(Boolean).join(" ")}
+        </T>
+      </View>
+      {offer ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(74,222,128,0.10)" }}>
+          <Tag size={16} color={color.greenText} />
+          <T s="footnote" c={color.greenText} numberOfLines={1} style={{ flex: 1, fontFamily: "Poppins_600SemiBold" }}>
+            {offer.title}
+            {offer.text ? <T s="footnote" c={color.text2} style={{ fontFamily: "Poppins_400Regular" }}>{` · ${offer.text}`}</T> : null}
           </T>
-        </>
+        </View>
       ) : null}
-      <T s="footnote" c={color.text2}>
-        {[c.rating ? "·" : "", text ?? (c.plug ? `${c.current}, ${plugText(c)}` : c.update)].filter(Boolean).join(" ")}
-      </T>
     </View>
   );
 }

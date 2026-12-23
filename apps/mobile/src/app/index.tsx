@@ -69,9 +69,8 @@ function middle(list: Charger[]) {
 
 /** The chargers are looked for this far around the phone, in km: 1.5 first, then 10, then 25. Wider than that, the driver moves the map. */
 const REACH = [1.5, 10, 25];
-/** how long each circle is shown before the next, wider one; the first one, 1.5 km, longer */
+/** how long each circle is shown before the next, wider one */
 const WIDEN_MS = 1200;
-const FIRST_MS = 10_000;
 /** The zoom that shows a circle of `km` across most of the phone's width. */
 // the map draws 512-pixel tiles: 78271.5 m per pixel at zoom 0 on the equator
 const zoomForKm = (km: number, lat: number, width: number) => Math.log2((78271.52 * Math.cos((lat * Math.PI) / 180) * width * 0.8) / (2000 * km));
@@ -114,9 +113,8 @@ export default function Home() {
   const [open, setOpen] = React.useState(__DEV__ && params.open === "1");
   /** the opened card goes over the whole screen; it opens over half, with the map above, like Apple Maps */
   const [tall, setTall] = React.useState(false);
-  React.useEffect(() => {
-    if (!open) setTall(false);
-  }, [open]);
+  // a tap or a swipe up opens it over the whole screen; pulled down it is half high, then small again
+  React.useEffect(() => setTall(open), [open]);
   const [key, setKey] = React.useState(0);
   /** the map shows where the phone is, until another charger is chosen */
   const [aim, setAim] = React.useState<{ here: Here; at: string | null; t: number } | null>(null);
@@ -382,7 +380,7 @@ export default function Home() {
   React.useEffect(() => {
     if (!none) return;
     if (!anyOnMap) return setStep("empty");
-    const t = setTimeout(() => (reach < REACH.length - 1 ? setReach(reach + 1) : setStep("empty")), reach ? WIDEN_MS : FIRST_MS);
+    const t = setTimeout(() => (reach < REACH.length - 1 ? setReach(reach + 1) : setStep("empty")), WIDEN_MS);
     return () => clearTimeout(t);
   }, [none, reach, anyOnMap]);
   // the circle on the map: while looking, and after it, when none is within 25 km
@@ -595,6 +593,8 @@ export default function Home() {
       return (
         <DetailCard
           c={list[at]}
+          place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site))}
+          onPick={(x) => setAt(Math.max(0, list.findIndex((y) => y.id === x.id)))}
           km={s.km(list[at])}
           fav={s.favs.includes(list[at].id)}
           onFav={() => s.fav(list[at].id)}
@@ -893,7 +893,7 @@ export default function Home() {
       <View style={StyleSheet.absoluteFill}>{map}</View>
       <BlurTarget.Provider value={null}>
         <LinearGradient pointerEvents="none" colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }} />
-        <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} />
+        <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={open && tall && c ? { title: c.area || c.site, sub: "Charging details", locked: !!c.private } : null} onWallet={() => router.push("/wallet")} />
         {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>
             <Circle icon={LocateFixed} label="Show my location" busy={locating} tint={onMe ? color.me : undefined} onPress={() => void findMe()} />
