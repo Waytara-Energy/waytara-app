@@ -237,8 +237,18 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
   }, [reach?.lat, reach?.lng, reach?.km]);
 
   const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // the map stays hidden until its first place is known, and then opens right there: it never starts somewhere else and flies over
+  const [ready, setReady] = React.useState(false);
+  const first = React.useRef(true);
+  React.useEffect(() => {
+    const t = setTimeout(() => setReady(true), 4000);
+    return () => clearTimeout(t);
+  }, []);
   React.useEffect(() => {
     if (!focus) return;
+    const quick = still || first.current;
+    first.current = false;
+    if (!ready) requestAnimationFrame(() => setReady(true));
     // in compass mode the map follows the blue dot by itself; another move here would stop the turn
     if (turned.current) return;
     // the charger and the driver near it: both on the screen, as close as they fit
@@ -249,18 +259,19 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
           [Math.min(b.lng, focus.lng), Math.min(b.lat, focus.lat)],
           [Math.max(b.lng, focus.lng), Math.max(b.lat, focus.lat)],
         ],
-        { padding: { top: padTop + 48, bottom: padBottom + 48, left: 64, right: 64 }, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: still ? 0 : 800 },
+        { padding: { top: padTop + 48, bottom: padBottom + 48, left: 64, right: 64 }, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: quick ? 0 : 800 },
       );
       return;
     }
     // outside compass mode the map is always flat, north up
-    map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, bearing: 0, pitch: 0, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: still ? 0 : 800 });
+    map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, bearing: 0, pitch: 0, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: quick ? 0 : 800 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, padTop, padBottom, still]);
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0a0f0c" }}>
       <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}.me-halo{position:absolute;inset:-7px;border-radius:99px;background:${color.me};opacity:.18}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
-      <div ref={box} style={{ width: "100%", height: "100%" }} />
+      <div ref={box} style={{ width: "100%", height: "100%", opacity: ready ? 1 : 0, transition: "opacity .35s ease-out" }} />
       <div role="status" style={{ position: "absolute", top: padTop + 8, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
         {waiting ? <span style={{ padding: "8px 14px", borderRadius: 99, background: "rgba(16,24,20,.92)", border: "1px solid rgba(255,255,255,.12)", color: "#e8f0ec", font: "500 13px -apple-system, system-ui, sans-serif" }}>No internet for the map. Trying again…</span> : null}
       </div>
