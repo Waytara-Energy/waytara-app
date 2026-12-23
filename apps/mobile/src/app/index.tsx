@@ -2,7 +2,7 @@ import * as React from "react";
 import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
@@ -111,12 +111,19 @@ export default function Home() {
   /** somebody chose a charger: it does not change to the nearest one any more */
   const picked = React.useRef(false);
   const [open, setOpen] = React.useState(__DEV__ && params.open === "1");
-  /** the opened card goes over the whole screen; it opens over half, with the map above, like Apple Maps */
-  const [tall, setTall] = React.useState(false);
-  // a tap or a swipe up opens it over the whole screen; pulled down it is half high, then small again
-  React.useEffect(() => setTall(open), [open]);
+  // a tap or one swipe up opens the charger over the whole screen at once; one swipe down closes it
+  const tall = open;
+  const setTall = (t: boolean) => {
+    if (!t) setOpen(false);
+  };
   // the opened charger is a black page of its own, with no card around it
   const page = open && tall && step === "chargers";
+  // over the map the top always fades; on the black page only once it is scrolled
+  const fade = useSharedValue(1);
+  React.useEffect(() => {
+    fade.value = withTiming(page ? 0 : 1, { duration: 180 });
+  }, [page, fade]);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const [key, setKey] = React.useState(0);
   /** the map shows where the phone is, until another charger is chosen */
   const [aim, setAim] = React.useState<{ here: Here; at: string | null; t: number } | null>(null);
@@ -389,7 +396,20 @@ export default function Home() {
   const widening = s.here && (step === "finding" || (step === "ready" && !asking.current) || none || step === "empty") ? { lat: s.here.lat, lng: s.here.lng, km: reachKm } : null;
   // none within 25 km: all chargers are on the map, to be found by moving it
   const every = look || step === "empty";
-  const pins = React.useMemo(() => (chosen || every ? (every ? s.chargers : list).filter(onMap).map((x) => ({ id: x.id, lat: x.lat, lng: x.lng, state: x.state, label: `${x.site}, ${x.label}` })) : []), [chosen, every, s.chargers, list]);
+  // one pin per place: the number on it says how many chargers it has; its colour is the best of their states
+  const pins = React.useMemo(() => {
+    if (!chosen && !every) return [];
+    const by = new Map<string, Charger[]>();
+    for (const x of (every ? s.chargers : list).filter(onMap)) {
+      const k = x.siteId ?? x.site;
+      by.set(k, [...(by.get(k) ?? []), x]);
+    }
+    return [...by.values()].map((g) => {
+      const x = g.find((y) => y.id === c?.id) ?? g.find((y) => y.state === "free") ?? g[0];
+      const state = g.some((y) => y.state === "free") ? "free" : g.some((y) => y.state === "busy") ? "busy" : "off";
+      return { id: x.id, lat: x.lat, lng: x.lng, state, count: g.length, label: g.length > 1 ? `${x.site}, ${g.length} chargers` : `${x.site}, ${x.label}` } as const;
+    });
+  }, [chosen, every, s.chargers, list, c?.id]);
   const browsing = step === "chargers";
   const all = React.useMemo(() => middle(look ? s.chargers : list), [look, s.chargers, list]);
   // the road distance of the charger on the card and the two either side of it (the ones on the screen), once per 500 m
@@ -596,8 +616,10 @@ export default function Home() {
         <DetailCard
           bare={tall ? inset.bottom : undefined}
           // page top, the gap, the price, the connectors heading and their first row, then the buttons at the bottom
-          photos={tall ? Math.round(Math.min(440, Math.max(176, height - (top + 56) - 32 - 16 - 76 - 16 - 136 - 20 - (52 + 12 + inset.bottom)))) : undefined}
+          photos={tall ? Math.round(Math.min(440, Math.max(176, height - (top + 56) - 12 - 16 - 76 - 16 - 136 - 20 - (52 + 12 + inset.bottom)))) : undefined}
           mins={s.drive(list[at])}
+          onScrolled={(away) => (fade.value = withTiming(away ? 1 : 0, { duration: 180 }))}
+          onSwipe={tall ? step1 : undefined}
           c={list[at]}
           place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site))}
           onPick={(x) => setAt(Math.max(0, list.findIndex((y) => y.id === x.id)))}
@@ -899,11 +921,13 @@ export default function Home() {
       <View style={StyleSheet.absoluteFill}>{map}</View>
       <BlurTarget.Provider value={null}>
         {page ? (
-          <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000", paddingTop: top + 48 + space.s }}>
+          <Animated.View entering={SlideInDown.springify().damping(26).stiffness(260).mass(0.9)} exiting={SlideOutDown.duration(240)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000", paddingTop: top + 48 + space.s }}>
             {body()}
           </Animated.View>
         ) : null}
-        <LinearGradient pointerEvents="none" colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }} />
+        <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }, fadeStyle]}>
+          <LinearGradient colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ flex: 1 }} />
+        </Animated.View>
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, km: kmText(s.km(c)) || undefined, sub: placeText(c), locked: !!c.private } : null} onDirections={() => c && directions(c)} />
         {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>

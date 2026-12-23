@@ -18,6 +18,8 @@ export interface Pin {
   lng: number;
   state: "free" | "busy" | "off";
   label: string;
+  /** chargers at this place: shown on the pin when more than one */
+  count?: number;
 }
 
 const TONE = { free: "#16a862", busy: "#f59e0b", off: "#7c8782" };
@@ -73,8 +75,8 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, facing, r
         const el = document.createElement("button");
         el.type = "button";
         el.setAttribute("aria-label", p.label);
-        el.style.cssText = "width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer";
-        el.innerHTML = `<span style="display:flex;width:32px;height:32px;margin:6px;border-radius:99px;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.9);box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.6);transition:transform .35s cubic-bezier(.2,.9,.3,1.2)"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>`;
+        el.style.cssText = "position:relative;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer";
+        el.innerHTML = `<span style="display:flex;width:32px;height:32px;margin:6px;border-radius:99px;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.9);box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.6);transition:transform .35s cubic-bezier(.2,.9,.3,1.2)"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span class="pin-n" style="position:absolute;top:0;right:0;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#fff;color:#000;font:700 11px/18px system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);display:none"></span>`;
         el.addEventListener("click", (e) => {
           e.stopPropagation();
           void tap.current(p.id);
@@ -83,6 +85,12 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, facing, r
         marks.current.set(p.id, x);
       }
       const dot = x.el.firstElementChild as HTMLElement;
+      const n = x.el.querySelector(".pin-n") as HTMLElement | null;
+      if (n) {
+        n.textContent = p.count && p.count > 1 ? String(p.count) : "";
+        n.style.display = p.count && p.count > 1 ? "block" : "none";
+      }
+      x.el.setAttribute("aria-label", p.label);
       dot.style.background = TONE[p.state];
       dot.style.transform = p.id === selected ? "scale(1.35)" : "scale(1)";
       // where two are close together, the chosen one is on top, then the ones that work

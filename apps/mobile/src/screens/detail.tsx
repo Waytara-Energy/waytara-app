@@ -44,6 +44,10 @@ interface Props {
   photos?: number;
   /** minutes by car, when known */
   mins?: number;
+  /** the page is scrolled away from its top (the header then fades the page under it) */
+  onScrolled?: (away: boolean) => void;
+  /** a swipe to the side on the page: the next place (1) or the one before (-1) */
+  onSwipe?: (by: 1 | -1) => void;
 }
 
 /** The swipes on the top part: up makes the card tall, down makes it half again and then small. */
@@ -63,7 +67,7 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ bare, photos, mins, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ bare, photos, mins, onScrolled, onSwipe, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
@@ -95,7 +99,7 @@ export function DetailCard({ bare, photos, mins, c, place, onPick, km, fav, onFa
           </View>
         </View>
       </GestureDetector> : null}
-      <Sheet c={c} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
+      <Sheet c={c} onSwipe={onSwipe} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
@@ -133,11 +137,22 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
+const Sheet = React.memo(function Sheet({ c, onSwipe, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; onSwipe?: (by: 1 | -1) => void; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
   const native = Gesture.Native();
+  // left and right under the photos: the next or the last place (the photos keep their own swipe)
+  const side = Gesture.Pan()
+    .enabled(!!onSwipe)
+    .activeOffsetX([-28, 28])
+    .failOffsetY([-14, 14])
+    .simultaneousWithExternalGesture(native)
+    .onEnd((e) => {
+      if (!onSwipe) return;
+      if (e.translationX < -60 || e.velocityX < -700) runOnJS(onSwipe)(1);
+      else if (e.translationX > 60 || e.velocityX > 700) runOnJS(onSwipe)(-1);
+    });
   const pull = Gesture.Pan()
     .activeOffsetY([-16, 16])
     .failOffsetX([-24, 24])
@@ -155,10 +170,15 @@ const Sheet = React.memo(function Sheet({ c, photos, mins, km, place, onPick, ch
   const notes = [c.back, c.update].filter(Boolean);
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pull, native)}>
-    <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => (top.value = e.nativeEvent.contentOffset.y <= 2)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: room }}>
-      {photos ? <View style={{ height: space.xxl }} /> : null}
+    <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => {
+      const at = e.nativeEvent.contentOffset.y <= 2;
+      if (at !== top.value) onScrolled?.(!at);
+      top.value = at;
+    }} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: room }}>
+      {photos ? <View style={{ height: space.m }} /> : null}
       <Photos c={c} tall={photos} />
-      <View style={{ paddingHorizontal: space.s }}>
+      <GestureDetector gesture={side}>
+      <View collapsable={false} style={{ paddingHorizontal: space.s }}>
         <View style={{ height: space.l }} />
         {photos ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
@@ -179,7 +199,7 @@ const Sheet = React.memo(function Sheet({ c, photos, mins, km, place, onPick, ch
               ) : null}
               {mins || kmText(km) ? (
                 <T s="footnote" c={color.text2} numberOfLines={1}>
-                  {[mins ? `${mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`} by car` : "", kmText(km)].filter(Boolean).join(" · ")}
+                  {[mins ? (mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`) : "", kmText(km)].filter(Boolean).join(" · ")}
                 </T>
               ) : null}
             </View>
@@ -230,11 +250,11 @@ const Sheet = React.memo(function Sheet({ c, photos, mins, km, place, onPick, ch
 
         {c.facilities.length ? (
           <>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.m, marginTop: space.xl }}>
+            <View style={{ flexDirection: "row", justifyContent: "center", marginTop: space.xl }}>
               {c.facilities.slice(0, 5).map((f) => {
                 const [Glyph, name] = FACILITY[f];
                 return (
-                  <View key={f} accessible accessibilityLabel={name} style={{ alignItems: "center", gap: 6, width: 64 }}>
+                  <View key={f} accessible accessibilityLabel={name} style={{ alignItems: "center", gap: 6, flex: 1, maxWidth: 76 }}>
                     <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.fill }}>
                       <Glyph size={19} strokeWidth={1.75} color={color.text} />
                     </View>
@@ -300,6 +320,7 @@ const Sheet = React.memo(function Sheet({ c, photos, mins, km, place, onPick, ch
           </View>
         ) : null}
       </View>
+      </GestureDetector>
     </ScrollView>
     </GestureDetector>
   );

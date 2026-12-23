@@ -17,7 +17,8 @@ import { useUnlockName } from "@/ui/unlock";
 // comes back after a few minutes away. The phone checks it and only says yes or no. On by default; the switch is in Profile.
 
 const AWAY = 3 * 60_000;
-export const LOCK_HERE = Platform.OS !== "web";
+// off in the test (development) build while the app is being tried out; on in every store build
+export const LOCK_HERE = Platform.OS !== "web" && !__DEV__;
 
 let on = LOCK_HERE && kept("lock", true);
 const listeners = new Set<(x: boolean) => void>();
