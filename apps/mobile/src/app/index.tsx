@@ -115,6 +115,8 @@ export default function Home() {
   const [tall, setTall] = React.useState(false);
   // a tap or a swipe up opens it over the whole screen; pulled down it is half high, then small again
   React.useEffect(() => setTall(open), [open]);
+  // the opened charger is a black page of its own, with no card around it
+  const page = open && tall && step === "chargers";
   const [key, setKey] = React.useState(0);
   /** the map shows where the phone is, until another charger is chosen */
   const [aim, setAim] = React.useState<{ here: Here; at: string | null; t: number } | null>(null);
@@ -592,6 +594,7 @@ export default function Home() {
     if (open && list.length)
       return (
         <DetailCard
+          bare={tall ? inset.bottom : undefined}
           c={list[at]}
           place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site))}
           onPick={(x) => setAt(Math.max(0, list.findIndex((y) => y.id === x.id)))}
@@ -892,6 +895,11 @@ export default function Home() {
           glass over it is a dark tint there, not a blur */}
       <View style={StyleSheet.absoluteFill}>{map}</View>
       <BlurTarget.Provider value={null}>
+        {page ? (
+          <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000", paddingTop: top + 48 + space.s }}>
+            {body()}
+          </Animated.View>
+        ) : null}
         <LinearGradient pointerEvents="none" colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={[0, 0.45, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: top + 96 }} />
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={open && tall && c ? { title: c.area || c.site, sub: "Charging details", locked: !!c.private } : null} onWallet={() => router.push("/wallet")} />
         {step === "chargers" && !open ? (
@@ -922,9 +930,9 @@ export default function Home() {
             <BookingPill b={s.soon} onPress={() => s.soon && see(s.soon.id)} />
           </Animated.View>
         ) : null}
-        <MorphCard step={open ? "detail" : step} bottom={bottom} fill={open || step === "vehicle" || step === "book"} max={open && !tall ? Math.min(height - top - 60 - bottom, Math.round(height * 0.55)) : height - top - 60 - bottom} onHeight={setCardH}>
+        {page ? null : <MorphCard step={open ? "detail" : step} bottom={bottom} fill={open || step === "vehicle" || step === "book"} max={open && !tall ? Math.min(height - top - 60 - bottom, Math.round(height * 0.55)) : height - top - 60 - bottom} onHeight={setCardH}>
           {body()}
-        </MorphCard>
+        </MorphCard>}
       </BlurTarget.Provider>
     </View>
   );

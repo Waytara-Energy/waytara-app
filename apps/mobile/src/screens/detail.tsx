@@ -1,15 +1,16 @@
 import * as React from "react";
 import { ScrollView, View } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
-import { Accessibility, Banknote, Blocks, CalendarPlus, Cctv, Clock3, Coffee, GlassWater, Heart, Info, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
+import { Accessibility, Banknote, Blocks, CalendarPlus, Cctv, Coffee, GlassWater, Heart, Info, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
 import { hoursText, kmText, placeText, stateText, type Charger, type Facility, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
 import { Circle, Press } from "@/ui/buttons";
-import { Fold } from "@/ui/fold";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
 import { ChargeButton, Price } from "./chargers";
+import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { Photos } from "./photos";
 
@@ -37,6 +38,8 @@ interface Props {
   /** open over the whole screen; otherwise over half of it, with the map above, like Apple Maps */
   tall: boolean;
   onTall: (tall: boolean) => void;
+  /** over the whole screen with no card around it: black, the buttons float over a fade at the bottom; how much the phone's own bar takes */
+  bare?: number;
 }
 
 /** The swipes on the top part: up makes the card tall, down makes it half again and then small. */
@@ -56,15 +59,17 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ bare, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
       <GestureDetector gesture={drag(tall, onTall, onClose)}>
         <View style={{ paddingTop: space.s, paddingHorizontal: pad, paddingBottom: space.m }}>
-          <Press label={tall ? "Make the card half as high" : "Open the card over the whole screen"} onPress={() => onTall(!tall)} buzz={false} style={{ alignSelf: "center", paddingVertical: space.xs, paddingHorizontal: space.xl }}>
-            <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.32)" }} />
-          </Press>
+          {bare === undefined ? (
+            <Press label="Open the charger over the whole screen" onPress={() => onTall(true)} buzz={false} style={{ alignSelf: "center", paddingVertical: space.xs, paddingHorizontal: space.xl }}>
+              <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.32)" }} />
+            </Press>
+          ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.s }}>
             <View style={{ flex: 1 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -86,11 +91,21 @@ export function DetailCard({ c, place, onPick, km, fav, onFav, onClose, onCharge
           </View>
         </View>
       </GestureDetector>
-      <Sheet c={c} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} />
-      <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
-        <ChargeButton c={c} kind told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
-        <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
-      </View>
+      <Sheet c={c} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} />
+      {bare === undefined ? (
+        <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
+          <ChargeButton c={c} kind told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+          <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
+        </View>
+      ) : (
+        <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.85)", "#000000"]} locations={[0, 0.45, 1]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+          <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: pad, paddingTop: space.xxl, paddingBottom: bare + space.m }}>
+            <ChargeButton c={c} kind told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+            <Circle icon={Navigation} label="Directions" onPress={onDirections} at={52} />
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -113,7 +128,7 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDown, onUp }: { c: Charger; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void }) {
+const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDown, onUp, room }: { c: Charger; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
@@ -129,14 +144,13 @@ const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDow
       if (began.value && (e.translationY > 70 || e.velocityY > 800)) runOnJS(onDown)();
       else if (!tall && (e.translationY < -50 || e.velocityY < -800)) runOnJS(onUp)();
     });
-  const today = new Date().getDay();
   const own = charges.filter((x) => x.c.id === c.id && x.stars).map((x): Review => ({ name: "You", stars: x.stars!, days: Math.floor((Date.now() - x.end) / 86_400_000), text: x.review ?? "" }));
   // the server's list has the own one in it, too
   const reviews = [...own, ...(c.reviews ?? []).filter((r) => !own.some((o) => o.text && o.text === r.text && o.stars === r.stars))];
   const notes = [c.back, c.update].filter(Boolean);
   return (
     <GestureDetector gesture={Gesture.Simultaneous(pull, native)}>
-    <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => (top.value = e.nativeEvent.contentOffset.y <= 2)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
+    <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => (top.value = e.nativeEvent.contentOffset.y <= 2)} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: room }}>
       <Photos c={c} />
       <View style={{ paddingHorizontal: space.s }}>
         <View style={{ height: space.l }} />
@@ -158,23 +172,21 @@ const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDow
         {place.length ? (
           <>
             <Heading>Available connectors</Heading>
-            <View style={{ gap: space.s }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
               {place.map((x) => {
                 const on = x.id === c.id;
                 const ink = x.state === "free" ? color.greenText : x.state === "busy" ? color.amber : color.text3;
                 return (
-                  <Press key={x.id} label={`${x.label}, ${[x.current, x.kw && `${x.kw} kilowatts`, x.plug].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? "rgba(74,222,128,0.10)" : "rgba(255,255,255,0.06)", borderWidth: on ? 1 : 0, borderColor: color.green }}>
-                      <KindIcon kind={kindOf(x)} at={26} ink={ink} />
-                      <View style={{ flex: 1 }}>
-                        <T s="subhead" numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
-                          {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
-                        </T>
-                        <T s="caption" c={color.text2} numberOfLines={1}>
-                          {[x.plug, x.connectors > 1 ? `${x.connectors} connectors` : "", x.mount === "Wall mount" ? "Wall-mounted" : x.mount === "Stand" ? "Standing" : ""].filter(Boolean).join(" · ")}
-                        </T>
-                      </View>
-                      <T s="footnote" c={ink} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
+                  <Press key={x.id} label={`${x.label}, ${[x.plug, x.current, x.kw && `${x.kw} kilowatts`].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
+                    <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? "rgba(74,222,128,0.10)" : "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: on ? color.green : "transparent" }}>
+                      {x.plug && isPlug(x.plug) ? <PlugIcon plug={x.plug} at={44} /> : <KindIcon kind={kindOf(x)} at={44} ink={color.text} />}
+                      <T s="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                        {x.plug || x.current}
+                      </T>
+                      <T s="caption" c={color.text2} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                        {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
+                      </T>
+                      <T s="caption" c={ink} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_500Medium" }}>
                         {stateText(x)}
                       </T>
                     </View>
@@ -226,8 +238,8 @@ const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDow
           </>
         ) : null}
 
-        <View style={{ marginTop: space.l }}>
-          <Fold icon={Clock3} title="Timings" value={`Today, ${hoursText(c, today).replace(/^O/, "o")}`} line>
+        <Heading>Timings</Heading>
+        <View style={{ gap: 2 }}>
             {Array.from({ length: 7 }, (_, i) => {
               const d = new Date();
               d.setDate(d.getDate() + i);
@@ -243,7 +255,6 @@ const Sheet = React.memo(function Sheet({ c, place, onPick, charges, tall, onDow
                 </View>
               );
             })}
-          </Fold>
         </View>
 
         <Heading>{c.rating ? `Reviews · ${c.rating.avg.toFixed(1)}` : "Reviews"}</Heading>
