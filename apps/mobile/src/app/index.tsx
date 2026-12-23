@@ -3,13 +3,13 @@ import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View }
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { ArrowLeft, ArrowRight, LocateFixed, Navigation2, ScanQrCode } from "lucide-react-native";
+import { LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
 import { AskLocation, AskNotify } from "@/screens/ask";
 import { BookedStep, BookingPill, BookingStep, BookStep, MissedStep } from "@/screens/book";
-import { ChargersStep, firstOf, places } from "@/screens/chargers";
+import { ChargersStep } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
 import { DetailCard } from "@/screens/detail";
 import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
@@ -112,12 +112,6 @@ export default function Home() {
   const setAt = (i: number) => {
     picked.current = true;
     setSel(list[i]?.id ?? null);
-  };
-  /** the arrows go from place to place, not from charger to charger */
-  const step1 = (by: 1 | -1) => {
-    const groups = places(list);
-    const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
-    setAt(firstOf(list, groups[(gi + by + groups.length) % groups.length]));
   };
   /** somebody chose a charger: it does not change to the nearest one any more */
   const picked = React.useRef(false);
@@ -948,17 +942,14 @@ export default function Home() {
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, sub: placeText(c), locked: !!c.private } : null} onBack={() => setOpen(false)} />
         {step === "chargers" && !open ? (
           <Animated.View entering={FadeIn.delay(200).duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[{ position: "absolute", right: side, alignItems: "flex-end", gap: space.m }, ride]}>
-            {/* like Google Maps: a compass while the map is turned (tap: north up), then the location button: off, on you, or turning with the phone */}
-            {turn > 1 && turn < 359 ? (
-              <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)} style={{ transform: [{ rotate: `${-turn}deg` }] }}>
-                <Circle icon={NeedleIcon} label="North up" onPress={() => { setCompass(false); setNorth((n) => n + 1); }} />
-              </Animated.View>
-            ) : null}
-            <Circle icon={compass ? Navigation2 : LocateFixed} on={compass} label={compass ? "Stop turning the map with the phone" : onMe && Platform.OS !== "web" ? "Turn the map with the phone" : "Show my location"} busy={locating} tint={compass || onMe ? color.me : undefined} onPress={() => (compass ? (setCompass(false), setNorth((n) => n + 1)) : onMe && s.here && Platform.OS !== "web" ? setCompass(true) : void findMe())} />
-            <View style={{ flexDirection: "row", gap: space.m }}>
-              <Circle icon={ArrowLeft} label="Previous place" onPress={() => step1(-1)} />
-              <Circle icon={ArrowRight} label="Next place" onPress={() => step1(1)} />
-            </View>
+            {/* one button, like Google Maps: white when the map is free, blue when it is on you, and while it turns with the phone a compass needle (red north) that turns with the map */}
+            {compass ? (
+              <View style={{ transform: [{ rotate: `${-turn}deg` }] }}>
+                <Circle icon={NeedleIcon} label="Stop turning the map with the phone, north up" onPress={() => { setCompass(false); setNorth((n) => n + 1); }} />
+              </View>
+            ) : (
+              <Circle icon={LocateFixed} label={onMe && Platform.OS !== "web" ? "Turn the map with the phone" : "Show my location"} busy={locating} tint={onMe ? color.me : undefined} onPress={() => (onMe && s.here && Platform.OS !== "web" ? setCompass(true) : void findMe())} />
+            )}
           </Animated.View>
         ) : null}
         {step === "chargers" && !open ? (
