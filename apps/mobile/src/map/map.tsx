@@ -257,6 +257,10 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
   // fit points between the header and the card, like Google Maps shows a route: maplibre adds the map's own padding (kept
   // from the last move) to the padding given here; together they were taller than the screen and the map then refused to
   // move. So give only what is missing, and shrink the margins if the room left would be too small.
+  // the driver moved the map by hand (drag, pinch, turn): like Google Maps it then stays where they left it, until they pick
+  // another place or press the location button; nothing else (new data, the card's height, a new road) pulls it back
+  const byHand = React.useRef(false);
+  const handSig = React.useRef("");
   const fitRef = React.useRef<(pts: [number, number][], maxZoom: number, duration: number) => void>(() => {});
   fitRef.current = (pts, maxZoom, duration) => {
     const m = map.current;
@@ -312,7 +316,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     if (m.isStyleLoaded() || m.getSource("road")) put();
     else m.once("load", put);
     roadPts.current = pts;
-    if (roadOn && !turned.current) fitRef.current(pts, 18, 700);
+    if (roadOn && !turned.current && !byHand.current) fitRef.current(pts, 18, 700);
     // the time and km, in a small box on the middle of the road
     tag.current?.remove();
     tag.current = null;
@@ -357,6 +361,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
         const c = m.getContainer();
         seen = p.x >= 16 && p.x <= c.clientWidth - 16 && p.y >= padTop && p.y <= c.clientHeight - padBottom;
       }
+      if (byHand.current) seen = false;
       if (seen === seenWas.current) return;
       seenWas.current = seen;
       void seenCb.current?.(seen);
@@ -388,7 +393,9 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     if (!m) return;
     // a finger on the map: it no longer follows the blue dot (like Google Maps)
     const drag = (e: { originalEvent?: unknown }) => {
-      if (e.originalEvent) void free.current?.();
+      if (!e.originalEvent) return;
+      byHand.current = true;
+      void free.current?.();
     };
     // the turn of the map, for the compass button (only when it changes by a degree or more)
     let last = 0;
@@ -400,9 +407,15 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
       }
     };
     m.on("dragstart", drag);
+    m.on("zoomstart", drag);
+    m.on("rotatestart", drag);
+    m.on("pitchstart", drag);
     m.on("rotate", rot);
     return () => {
       m.off("dragstart", drag);
+      m.off("zoomstart", drag);
+      m.off("rotatestart", drag);
+      m.off("pitchstart", drag);
       m.off("rotate", rot);
     };
   }, []);
@@ -472,6 +485,11 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     if (!ready) requestAnimationFrame(() => setReady(true));
     // in compass mode the map follows the blue dot by itself; another move here would stop the turn
     if (turned.current) return;
+    // moved by hand: stay, unless another place was picked or the location button pressed
+    const sig = `${focus.key}|${selected ?? ""}`;
+    if (byHand.current && sig === handSig.current) return;
+    byHand.current = false;
+    handSig.current = sig;
     if (roadPts.current.length > 1) return void fitRef.current(roadPts.current, 18, quick ? 0 : 500);
     // the charger and the driver near it: both on the screen, as close as they fit
     if (focus.both) {
