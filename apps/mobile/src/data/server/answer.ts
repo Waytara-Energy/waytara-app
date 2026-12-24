@@ -227,22 +227,20 @@ async function find(params: URLSearchParams): Promise<Res> {
   const q = params.get("q")?.trim().toLowerCase();
   let read = server().from("chargers").select(CHARGER).is("retired_at", null);
   if (q) read = read.eq("code", q);
-  const [{ data, error }, stars, offers, open, may] = await Promise.all([
+  // one call for the price and booked times of every charger this driver may see (was two calls per charger)
+  const [{ data, error }, stars, offers, open, quotes] = await Promise.all([
     read,
     ratings(),
     u ? offerTitles() : Promise.resolve(new Map<string, string>()),
     myOpen(u?.id),
-    u ? server().rpc("my_driver_chargers") : Promise.resolve({ data: null }),
+    u ? server().rpc("driver_quotes") : Promise.resolve({ data: null, error: null }),
   ]);
-  if (error) return no("The chargers could not be read. Try again.", 502);
+  if (error || quotes.error) return no("The chargers could not be read. Try again.", 502);
   // a team member also reads their site's private chargers; the driver map shows only those they may charge at
-  const allowed = may.data ? new Set((may.data as string[]).map(String)) : null;
-  const list = await Promise.all(
-    (data ?? []).filter((c: Row) => !allowed || allowed.has(c.id)).map(async (c: Row) => {
-      const [qq, taken] = u ? await Promise.all([quote(c.id), takenAt(c.id)]) : [null, []];
-      return found(c, qq, offers, stars.get(c.id) ?? null, taken, open.some((s) => s.charger_id === c.id), at);
-    }),
-  );
+  const per = (quotes.data ?? null) as Record<string, { quote: Row | null; taken: Taken[] }> | null;
+  const list = (data ?? [])
+    .filter((c: Row) => !per || c.id in per)
+    .map((c: Row) => found(c, per?.[c.id]?.quote ?? null, offers, stars.get(c.id) ?? null, per?.[c.id]?.taken ?? [], open.some((s) => s.charger_id === c.id), at));
   list.sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity));
   return ok({ chargers: list });
 }

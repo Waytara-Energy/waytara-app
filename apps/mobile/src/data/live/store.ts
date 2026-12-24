@@ -17,6 +17,7 @@ import { carName, type Vehicle } from "../vehicles";
 import { wait } from "../wait";
 import { call, errorOf, type Answer } from "./api";
 import { keep, kept } from "./keep";
+import { dropList, readList, saveList } from "./last-list";
 import {
   autoOf,
   hhmm,
@@ -94,7 +95,8 @@ export function useLiveAccount(): Account {
   // ---- what the server said
   const [session, setSession] = React.useState<"?" | "in" | "out">("?");
   const [trouble, setTrouble] = React.useState(false);
-  const [found, setFound] = React.useState<{ list: WireFound[]; at: number } | null>(null);
+  // the list from the last time shows at once; the fresh one from the server replaces it
+  const [found, setFound] = React.useState<{ list: WireFound[]; at: number } | null>(() => readList());
   const [views, setViews] = React.useState<Record<string, { v: WireView; at: number }>>({});
   const [reviews, setReviews] = React.useState<Record<string, Review[]>>({});
   const [times, setTimes] = React.useState<Record<string, Span[]>>({});
@@ -130,6 +132,7 @@ export function useLiveAccount(): Account {
   React.useEffect(() => keep("explained", explained), [explained]);
 
   const forget = () => {
+    dropList();
     setSession("out");
     setProfile(null);
     setHistory(NO_HISTORY);
@@ -176,7 +179,11 @@ export function useLiveAccount(): Account {
   const loadChargers = async (at: Here | null = here) => {
     // about 100 m is exact enough to put the nearest first; the distances are worked out here
     const r = await call<{ chargers: WireFound[] }>(`find${at ? `?lat=${at.lat.toFixed(3)}&lng=${at.lng.toFixed(3)}` : ""}`);
-    if (r.ok) setFound({ list: r.data.chargers, at: Date.now() });
+    if (r.ok) {
+      const v = { list: r.data.chargers, at: Date.now() };
+      setFound(v);
+      saveList(v);
+    }
     return r.ok;
   };
   const see = async (id: string) => {
@@ -210,19 +217,21 @@ export function useLiveAccount(): Account {
   };
   /** Everything of this driver; false when it could not be read. Signed out is an answer, too. */
   const loadMine = async () => {
-    const p = await call<WireProfile>("profile");
+    // all at once: what the first screen needs is waited for, the rest (bookings, ratings, reports, wallet) comes in behind it
+    const later = Promise.all([loadBookings(), loadRatings(), loadReports(), loadMoney()]);
+    const [p, cars, fam, past] = await Promise.all([call<WireProfile>("profile"), send<{ cars: WireCar[] }>("cars"), send<WireFamily>("family"), loadHistory()]);
     if (p.status === 401) {
       forget();
       return true;
     }
     if (!p.ok) return false;
-    const [cars, fam, past] = await Promise.all([send<{ cars: WireCar[] }>("cars"), send<WireFamily>("family"), loadHistory(), loadBookings(), loadRatings(), loadReports(), loadMoney()]);
     if (cars.ok) setCarList(cars.data.cars);
     if (fam.ok) setFamily(fam.data);
     const open = past?.charges.find((x) => !x.ended_at);
     if (open) await see(open.equipment_id);
     setProfile(p.data);
     setSession("in");
+    void later;
     return true;
   };
   const reload = async () => {
