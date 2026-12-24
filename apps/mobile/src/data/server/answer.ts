@@ -687,7 +687,8 @@ async function cars(body?: Data): Promise<Res> {
     if (error) return no(said(error, "The number plate could not be saved. Try again."));
   } else if (body) {
     const [brand, ...rest] = String(body.name ?? "").trim().split(/\s+/);
-    const { error } = await db.from("vehicles").insert({ user_id: u.id, brand, model: rest.join(" ") || brand, battery_kwh: num(body.battery_kwh) });
+    const plate = typeof body.plate === "string" && /^[A-Z0-9 -]{4,13}$/.test(body.plate) ? body.plate : null;
+    const { error } = await db.from("vehicles").insert({ user_id: u.id, brand, model: rest.join(" ") || brand, battery_kwh: num(body.battery_kwh), plate });
     if (error) return no(said(error, "The car could not be saved. Try again."));
   }
   return ok({ cars: await myCars(u.id) });

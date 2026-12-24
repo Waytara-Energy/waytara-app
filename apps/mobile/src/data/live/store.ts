@@ -586,9 +586,13 @@ export function useLiveAccount(): Account {
       const there = cars.find((x) => carName(x).toLowerCase() === name.toLowerCase());
       if (there) {
         setCarAt(there.id ?? "");
+        if (v.plate && v.plate !== there.plate) {
+          const p = await saveCars({ id: there.id, plate: v.plate });
+          if (!p.ok) return errorOf(p, "The number plate could not be saved. Try again.");
+        }
         return null;
       }
-      const r = await saveCars({ name, battery_kwh: v.kwh });
+      const r = await saveCars({ name, battery_kwh: v.kwh, plate: v.plate ?? null });
       if (!r.ok) return errorOf(r, "The car could not be saved. Try again.");
       setCarAt(r.data.cars.findLast((x) => x.name === name)?.id ?? "");
       return null;
