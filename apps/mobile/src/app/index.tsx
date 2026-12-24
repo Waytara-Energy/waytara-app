@@ -595,6 +595,12 @@ export default function Home() {
   // shown only after the direction button of that place was pressed; the button then reads Start (Google Maps)
   const [routeSite, setRouteSite] = React.useState<string | null>(null);
   const siteOf = (x: Charger) => x.siteId ?? x.site;
+  // like Google Maps: the route belongs to the place it was asked for; going to another place clears it, so coming back
+  // shows the plain direction button again
+  const cSite = c ? siteOf(c) : null;
+  React.useEffect(() => {
+    setRouteSite((r) => (r && r !== cSite ? null : r));
+  }, [cSite]);
   const routeKey = step === "chargers" && !open && s.here && c && onMap(c) && routeSite === siteOf(c) ? `${siteOf(c)}@${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : null;
   React.useEffect(() => {
     if (!routeKey || !s.here || !c || !LIVE) return;
