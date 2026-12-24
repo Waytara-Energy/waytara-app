@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View } from "react-native";
-import { X, Zap } from "lucide-react-native";
+import { ArrowLeftRight, X, Zap } from "lucide-react-native";
 import { Button, Circle, Link, Press } from "@/ui/buttons";
 import { Keypad, useShort } from "@/ui/keypad";
 import { Bar, CarLine, PlugIn } from "@/ui/parts";
@@ -62,18 +62,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
     <View style={{ padding: pad, paddingBottom: space.l }}>
       <Top c={c} />
       {car ? <CarLine car={car} onPress={onCar} /> : null}
-      <View style={{ alignSelf: "center", flexDirection: "row", marginTop: gap, padding: 3, borderRadius: 18, backgroundColor: color.fill }}>
-        {([false, true] as const).map((k) => (
-          <Press key={String(k)} label={k ? "Enter kWh" : "Enter rupees"} buzz={false} onPress={() => flip(k)}>
-            <View style={{ minWidth: 64, height: 30, paddingHorizontal: space.m, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: byKwh === k ? "rgba(255,255,255,0.16)" : "transparent" }}>
-              <T s="subhead" c={byKwh === k ? color.text : color.text2} style={{ fontFamily: "Poppins_600SemiBold" }}>
-                {k ? "kWh" : "₹"}
-              </T>
-            </View>
-          </Press>
-        ))}
-      </View>
-      <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${amount} rupees, about ${kwh} kilowatt hours`} style={{ marginTop: space.m, marginBottom: gap }}>
+      <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${amount} rupees, about ${kwh} kilowatt hours`} style={{ marginTop: gap + space.m, marginBottom: gap }}>
         {byKwh ? (
           <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={units ? color.text : color.text3}>
             {units || "0"}
@@ -116,6 +105,15 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
       />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: gap, marginHorizontal: space.l - pad }}>
         <Circle icon={X} label="Close" onPress={onClose} inCard at={52} />
+        {/* the other way to enter it: shows kWh while rupees are typed, ₹ while kWh are */}
+        <Press label={byKwh ? "Enter rupees instead" : "Enter kWh instead"} onPress={() => flip(!byKwh)}>
+          <View style={{ height: 52, minWidth: 52, paddingHorizontal: space.m, borderRadius: 26, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: color.fill }}>
+            <ArrowLeftRight size={15} strokeWidth={2} color={color.text2} />
+            <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+              {byKwh ? "₹" : "kWh"}
+            </T>
+          </View>
+        </Press>
         {ask ? (
           <Button title={ask.busy ? "Sending" : amount < 10 ? "At least ₹10" : kwh < 1 ? "At least 1 kWh" : kwh > 200 ? "At most 200 kWh" : "Send request"} disabled={ask.busy || amount < 10 || kwh < 1 || kwh > 200} onPress={onNext} style={{ flex: 1 }} />
         ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : amount < 10 ? <Button title="At least ₹10" disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(amount)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}

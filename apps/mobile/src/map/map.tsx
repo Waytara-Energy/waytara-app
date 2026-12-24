@@ -148,15 +148,13 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
           // a bubble: zoom in on its pins until they come apart
           const mm = map.current;
           if (!mm) return;
-          const lats = now.pins.map((q) => q.lat);
-          const lngs = now.pins.map((q) => q.lng);
-          const { top, bottom } = pads.current;
-          mm.fitBounds(
-            [
-              [Math.min(...lngs), Math.min(...lats)],
-              [Math.max(...lngs), Math.max(...lats)],
-            ],
-            { padding: { top: top + 40, bottom: Math.min(bottom + 40, mm.getContainer().clientHeight - top - 140), left: 60, right: 60 }, maxZoom: Math.max(mm.getZoom() + 2, 13), duration: 650 },
+          // through the same fit as the route: plain fitBounds adds the map's kept padding and then, the sum taller than the
+          // screen, silently does nothing (the bubble seemed dead); and the map now stays there, as if moved by hand
+          byHand.current = true;
+          fitRef.current(
+            now.pins.map((q) => [q.lng, q.lat] as [number, number]),
+            Math.max(mm.getZoom() + 2, 13),
+            650,
           );
         });
         x = { m: new ml.Marker({ element: el }).setLngLat([g.lng, g.lat]).addTo(m), el };

@@ -921,7 +921,7 @@ export default function Home() {
             }}
             told={s.tell}
             onTell={s.tellMe}
-            routed={(x) => routeSite === siteOf(x)}
+            routed={(x) => (routeSite === siteOf(x) ? (roadNow && roadNow.line.length > 1 ? "ready" : "loading") : null)}
             onDirections={(x) => {
               // first press: the road, time and km on the map; second (Start): Google Maps drives there
               if (routeSite === siteOf(x) || !s.here || !onMap(x)) directions(x);

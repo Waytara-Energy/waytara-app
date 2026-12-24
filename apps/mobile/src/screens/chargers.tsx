@@ -1,4 +1,4 @@
-import { ScrollView, View } from "react-native";
+import { ActivityIndicator, ScrollView, View } from "react-native";
 import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, Clock3, CloudOff, Info, Lock, Navigation, Star, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { FACILITY } from "@/ui/facility";
@@ -259,7 +259,7 @@ export function toneOf(c: Charger): Tone | undefined {
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
-export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharge, told, onTell, onDirections, routed }: { /** the road to this place is on the map: the direction button reads Start */ routed?: (c: Charger) => boolean; list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
+export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharge, told, onTell, onDirections, routed }: { /** the road to this place: being fetched (a spinner in the direction button) or on the map (the button reads Start) */ routed?: (c: Charger) => "loading" | "ready" | null; list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   // one card for each place; its chargers are picked inside the card
   const groups = places(list);
   const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
@@ -275,7 +275,8 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
           const mins = drive(x);
           const below = belowOf(x);
           // room for the direction button beside the name: wider once it reads Start
-          const room = routed?.(x) ? 104 : right;
+          const way = routed?.(x) ?? null;
+          const room = way === "ready" ? 104 : right;
           return (
             <View style={{ width }}>
             <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)}>
@@ -298,7 +299,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
             </Press>
               {/* the way there: only the icon. It is part of the place, so it slides with it and stays still when a charger is slid */}
               <View style={{ position: "absolute", top: pad - 6, right: pad - 6 }}>
-                {routed?.(x) ? (
+                {way === "ready" ? (
                   <Press label={`Start driving to ${x.site} in Google Maps`} onPress={() => onDirections(x)}>
                     <View style={{ height: size.tap, paddingHorizontal: 16, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
                       <Navigation size={19} strokeWidth={1.75} color={color.text} />
@@ -310,7 +311,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
                 ) : (
                   <Press label={`Show the way to ${x.site}${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(x)}>
                     <View style={{ width: size.tap, height: size.tap, borderRadius: size.tap / 2, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
-                      <Navigation size={19} strokeWidth={2} color={color.text} />
+                      {way === "loading" ? <ActivityIndicator size="small" color={color.text} /> : <Navigation size={19} strokeWidth={2} color={color.text} />}
                     </View>
                   </Press>
                 )}
