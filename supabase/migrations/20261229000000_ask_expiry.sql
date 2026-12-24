@@ -56,6 +56,14 @@ revoke all on function public.cancel_ask(uuid) from public, anon;
 grant execute on function public.cancel_ask(uuid) to authenticated;
 revoke all on function private.expire_asks() from public, anon, authenticated;
 
-select cron.schedule('charge-asks', '* * * * *', 'select private.expire_asks()');
+do $outer$
+begin
+  if not exists (select 1 from pg_extension where extname = 'pg_cron') then
+    raise notice 'pg_cron is not here: ask expiry job not scheduled';
+    return;
+  end if;
+  perform cron.schedule('charge-asks', '* * * * *', $$select private.expire_asks()$$);
+end
+$outer$;
 
 commit;

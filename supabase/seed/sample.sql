@@ -161,7 +161,9 @@ select pg_temp.sid(u), pg_temp.sid(c) from (values
   ('u-cafe', 'm5'), ('u-cafe', 'm6'), ('u-trend', 'm4'), ('u-cine', 'm3'), ('u-cine', 'm4'), ('u-nimbus', 'm4'), ('u-nimbus', 'm5'), ('u-nimbus', 'm6'),
   ('f1a', 'a1'), ('f2c', 'a2'), ('f4b', 'a2'), ('f4b', 'a3'), ('f5d', 'a3'),
   ('r204', 'h1'), ('r204', 'h2'), ('r204', 'h3'), ('r311', 'h2'), ('r311', 'h3'), ('rban', 'h1'), ('rban', 'h2'),
-  ('tm-eng', 'w1'), ('tm-sales', 'w1')) x(u, c);
+  ('tm-eng', 'w1'), ('tm-sales', 'w1')) x(u, c)
+-- w1 is the real ZEV Point: only on the live server, not in a fresh database
+where exists (select 1 from public.chargers ch where ch.id = pg_temp.sid(c));
 
 insert into public.site_members (id, site_id, phone, name, role, unit_id, all_chargers) values
   (pg_temp.sid('t-kavya'), pg_temp.sid('lakeview'), pg_temp.ph('kavya'), 'Kavya S', 'manager', null, true),
