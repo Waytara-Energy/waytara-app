@@ -291,6 +291,8 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
   // from the blue dot to the charger on the card, like Google Maps: the road there, thick and blue, with the drive time and km on
   // it; nothing until the road is known. When it comes, the map frames the whole road with the driver and the charger.
   const tag = React.useRef<ml.Marker | null>(null);
+  // the road on the map, if any: while it is there the map keeps framing it (a new card height must not pull it back to the charger)
+  const roadPts = React.useRef<[number, number][]>([]);
   React.useEffect(() => {
     const m = map.current;
     if (!m) return;
@@ -309,6 +311,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     };
     if (m.isStyleLoaded() || m.getSource("road")) put();
     else m.once("load", put);
+    roadPts.current = pts;
     if (roadOn && !turned.current) fitRef.current(pts, 18, 700);
     // the time and km, in a small box on the middle of the road
     tag.current?.remove();
@@ -469,6 +472,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     if (!ready) requestAnimationFrame(() => setReady(true));
     // in compass mode the map follows the blue dot by itself; another move here would stop the turn
     if (turned.current) return;
+    if (roadPts.current.length > 1) return void fitRef.current(roadPts.current, 18, quick ? 0 : 500);
     // the charger and the driver near it: both on the screen, as close as they fit
     if (focus.both) {
       const b = focus.both;

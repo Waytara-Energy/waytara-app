@@ -79,7 +79,8 @@ const WIDEN_MS = 1200;
 // the map draws 512-pixel tiles: 78271.5 m per pixel at zoom 0 on the equator
 const zoomForKm = (km: number, lat: number, width: number) => Math.log2((78271.52 * Math.cos((lat * Math.PI) / 180) * width * 0.8) / (2000 * km));
 
-const directions = (c: Charger) => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${onMap(c) ? `${c.lat},${c.lng}` : encodeURIComponent(`${c.site} ${c.area}`)}&travelmode=driving`);
+// Google Maps, straight into driving directions to the charger
+const directions = (c: Charger) => void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${onMap(c) ? `${c.lat},${c.lng}` : encodeURIComponent(`${c.site} ${c.area}`)}&travelmode=driving&dir_action=navigate`);
 
 /** the charger page pops up from a little smaller and fades in, and pops back the same way */
 const popIn = () => {
@@ -539,7 +540,7 @@ export default function Home() {
   const near = chosen && lat !== null && s.here && c && s.km(c) <= 60 ? { lat: s.here.lat, lng: s.here.lng } : undefined;
   const nearKey = near ? `${near.lat.toFixed(3)},${near.lng.toFixed(3)}` : "";
   const focus = React.useMemo(
-    () => (privStep && priv && priv.lat !== null && priv.lng !== null ? { lat: priv.lat, lng: priv.lng, zoom: CLOSE_ZOOM, key } : widening ? { lat: widening.lat, lng: widening.lng, zoom: zoomForKm(widening.km, widening.lat, width), key: reach } : onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: near } : look || chosen ? all : null),
+    () => (privStep && priv && priv.lat !== null && priv.lng !== null ? { lat: priv.lat, lng: priv.lng, zoom: CLOSE_ZOOM, key } : widening ? { lat: widening.lat, lng: widening.lng, zoom: zoomForKm(widening.km, widening.lat, width), key: reach } : onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: byHand.current ? undefined : near } : look || chosen ? all : null),
     // near changes with every step of the driver: only a move of about 100 m counts
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [widening?.km, onMe, chosen, look, lat, lng, all, key, nearKey, privStep, priv?.id],
@@ -575,7 +576,10 @@ export default function Home() {
   const roadsKept = React.useRef(new Map<string, Road | null>());
   const [road, setRoad] = React.useState<{ key: string; r: Road | null } | null>(null);
   // per site, not per charger: sliding the chargers of one site keeps the same road
-  const routeKey = step === "chargers" && !open && s.here && c && onMap(c) ? `${c.siteId ?? c.site}@${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : null;
+  // shown only after the direction button of that place was pressed; the button then reads Start (Google Maps)
+  const [routeSite, setRouteSite] = React.useState<string | null>(null);
+  const siteOf = (x: Charger) => x.siteId ?? x.site;
+  const routeKey = step === "chargers" && !open && s.here && c && onMap(c) && routeSite === siteOf(c) ? `${siteOf(c)}@${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : null;
   React.useEffect(() => {
     if (!routeKey || !s.here || !c || !LIVE) return;
     if (roadsKept.current.has(routeKey)) return void setRoad({ key: routeKey, r: roadsKept.current.get(routeKey) ?? null });
@@ -901,7 +905,12 @@ export default function Home() {
             }}
             told={s.tell}
             onTell={s.tellMe}
-            onDirections={directions}
+            routed={(x) => routeSite === siteOf(x)}
+            onDirections={(x) => {
+              // first press: the road, time and km on the map; second (Start): Google Maps drives there
+              if (routeSite === siteOf(x) || !s.here || !onMap(x)) directions(x);
+              else setRouteSite(siteOf(x));
+            }}
           />
         );
       case "tap": {

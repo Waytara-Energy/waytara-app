@@ -259,7 +259,7 @@ export function toneOf(c: Charger): Tone | undefined {
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
-export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharge, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
+export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharge, told, onTell, onDirections, routed }: { /** the road to this place is on the map: the direction button reads Start */ routed?: (c: Charger) => boolean; list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
   // one card for each place; its chargers are picked inside the card
   const groups = places(list);
   const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
@@ -274,17 +274,19 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
           const away = kmText(km(x));
           const mins = drive(x);
           const below = belowOf(x);
+          // room for the direction button beside the name: wider once it reads Start
+          const room = routed?.(x) ? 104 : right;
           return (
             <View style={{ width }}>
             <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)}>
               <View style={{ padding: pad, paddingBottom: space.l }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: right }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: room }}>
                   {x.private ? <Lock size={16} color={color.text2} /> : null}
                   <T s="title3" numberOfLines={1} style={{ flexShrink: 1 }}>
                     {x.site}
                   </T>
                 </View>
-                <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: right }}>
+                <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: room }}>
                   {many ? [x.area, countText(g.map((j) => list[j]))].filter(Boolean).join(" · ") : placeText(x)}
                 </T>
                 {/* the price, and one line under it; with nothing to say the price stands in the middle of the same space */}
@@ -296,11 +298,22 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
             </Press>
               {/* the way there: only the icon. It is part of the place, so it slides with it and stays still when a charger is slid */}
               <View style={{ position: "absolute", top: pad - 6, right: pad - 6 }}>
-                <Press label={`Directions to ${x.site}${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(x)}>
-                  <View style={{ width: size.tap, height: size.tap, borderRadius: size.tap / 2, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
-                    <Navigation size={19} strokeWidth={2} color={color.text} />
-                  </View>
-                </Press>
+                {routed?.(x) ? (
+                  <Press label={`Start driving to ${x.site} in Google Maps`} onPress={() => onDirections(x)}>
+                    <View style={{ height: size.tap, paddingHorizontal: 16, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.me }}>
+                      <Navigation size={17} strokeWidth={2.2} color="#fff" />
+                      <T s="headline" c="#fff">
+                        Start
+                      </T>
+                    </View>
+                  </Press>
+                ) : (
+                  <Press label={`Show the way to ${x.site}${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(x)}>
+                    <View style={{ width: size.tap, height: size.tap, borderRadius: size.tap / 2, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
+                      <Navigation size={19} strokeWidth={2} color={color.text} />
+                    </View>
+                  </Press>
+                )}
               </View>
             </View>
           );
