@@ -5,7 +5,7 @@ import { CameraView, scanFromURLAsync, useCameraPermissions } from "expo-camera"
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
-import { ArrowLeft, Camera, CameraOff, Flashlight, FlashlightOff, Hash, Images, ScanQrCode, SmartphoneNfc, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, Camera, CameraOff, Flashlight, FlashlightOff, Hash, Images, Nfc, PlugZap, ScanQrCode, SmartphoneNfc, ToggleRight, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CHARGERS } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
@@ -20,7 +20,7 @@ import { haptic } from "@/ui/haptics";
 import { Group, Page, Row } from "@/ui/page";
 import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, margin, pad, space } from "@/ui/tokens";
+import { color, edge, margin, pad, radius, space, widest } from "@/ui/tokens";
 
 if (LIVE) readerFromHere();
 const WEB = Platform.OS === "web";
@@ -36,6 +36,8 @@ export default function Scan() {
   const [text, setText] = React.useState("");
   const [bad, setBad] = React.useState<keyof typeof SCAN_TEXT | null>(null);
   const [light, setLight] = React.useState(false);
+  // the height of the tap steps card, so the frame and buttons sit in the middle of what is left above it
+  const [cardH, setCardH] = React.useState(0);
   // the camera reports the same code many times a second
   const last = React.useRef("");
 
@@ -150,7 +152,7 @@ export default function Scan() {
       {/* the camera fills the screen; only the edges are darker, for the buttons */}
       <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0.65)", "rgba(0,0,0,0)"]} style={{ position: "absolute", top: 0, left: 0, right: 0, height: inset.top + 120 }} />
       <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.85)"]} style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: height - top - at }} />
-      <View style={{ position: "absolute", top, left: 0, right: 0, alignItems: "center" }}>
+      <View style={{ position: "absolute", top: Math.max(inset.top, margin) + 56, bottom: (TAP_STEPS ? cardH + Math.max(inset.bottom + space.xs, edge) : inset.bottom) + space.m, left: 0, right: 0, alignItems: "center", justifyContent: "center" }}>
         <View pointerEvents="none" accessibilityLabel="Hold the QR code on the charger inside the frame">
           <Frame at={at} tint={bad ? color.amber : "#FFFFFF"} />
         </View>
@@ -166,8 +168,8 @@ export default function Scan() {
           <Way icon={Images} title="Upload" label="Upload a picture of the code" onPress={() => void upload()} />
           <Way icon={Hash} title="Number" label="Type the number on the charger" onPress={() => setTyping(true)} />
         </View>
-        {TAP_STEPS ? <TapSteps onOpen={() => router.push("/tap")} /> : null}
       </View>
+      {TAP_STEPS ? <TapSteps bottom={Math.max(inset.bottom + space.xs, edge)} onHeight={setCardH} onOpen={() => router.push("/tap")} /> : null}
       <View style={{ position: "absolute", top: Math.max(inset.top, margin), left: margin }}>
         <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router)} />
       </View>
@@ -178,35 +180,38 @@ export default function Scan() {
 /** Tap to charge is not in the store app yet (no NFC reading): the steps show only in test builds, like its row in Profile. */
 const TAP_STEPS = !LIVE || __DEV__;
 
-/** Three short steps for charging by holding the phone to the charger, under the scanner's buttons. */
-function TapSteps({ onOpen }: { onOpen: () => void }) {
-  const steps = ["Turn on Tap to charge in Profile.", "Choose your car and how much to charge, once.", "Hold the back of your phone to the charger."];
+/** Three short steps for charging by holding the phone to the charger, under the scanner's buttons: an icon, a bold line and a quiet one under it. */
+function TapSteps({ onOpen, bottom, onHeight }: { onOpen: () => void; /** the same gap under it as under the home screen's card */ bottom: number; onHeight: (h: number) => void }) {
+  const steps: [LucideIcon, string, string][] = [
+    // the same steps as on the Tap to charge page
+    [ToggleRight, "Turn it on", "Once, with the button below or in Profile."],
+    [PlugZap, "Plug in your car", "Put the charger's plug in your car first."],
+    [Nfc, "Tap and confirm", "Hold the top of your phone to the WayTara sign on the charger, then confirm with your fingerprint."],
+  ];
   return (
-    <Press label="Tap to charge: turn it on" onPress={onOpen}>
-      <View style={{ marginTop: space.xl, width: 300, padding: space.l, gap: space.m, borderRadius: 20, borderCurve: "continuous", backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 0.5, borderColor: "rgba(255,255,255,0.14)" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
-          <SmartphoneNfc size={18} strokeWidth={1.9} color={color.text} />
-          <T s="headline" style={{ flex: 1 }}>
-            Or tap to charge
-          </T>
-          <T s="footnote" c={color.text2}>
-            Turn on
-          </T>
-        </View>
-        {steps.map((x, i) => (
-          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
-            <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" }}>
-              <T s="caption" style={{ fontFamily: "Poppins_600SemiBold" }}>
-                {i + 1}
+    // the home screen's bottom card: the same glass, corners, side and bottom gaps and padding
+    <View onLayout={(e) => onHeight(Math.ceil(e.nativeEvent.layout.height))} style={{ position: "absolute", left: edge, right: edge, bottom, alignItems: "center" }}>
+      <Glass radius={radius.card} style={{ width: "100%", maxWidth: widest.card }}>
+        <View style={{ padding: pad, paddingBottom: space.l, gap: space.l }}>
+        {steps.map(([Icon, title, sub], i) => (
+          <View key={i} style={{ flexDirection: "row", alignItems: "flex-start", gap: space.m }}>
+            <View style={{ paddingTop: 2 }}>
+              <Icon size={20} strokeWidth={1.75} color={color.text} />
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+                {title}
+              </T>
+              <T s="footnote" c={color.text2}>
+                {sub}
               </T>
             </View>
-            <T s="subhead" c={color.text2} style={{ flex: 1 }}>
-              {x}
-            </T>
           </View>
         ))}
-      </View>
-    </Press>
+        <Button title="Turn on Tap to charge" icon={SmartphoneNfc} quiet onPress={onOpen} />
+        </View>
+      </Glass>
+    </View>
   );
 }
 
@@ -215,7 +220,7 @@ function Way({ icon: Icon, title, label, on, onPress }: { icon: LucideIcon; titl
   return (
     <Press label={label} onPress={onPress}>
       <View style={{ width: 76, alignItems: "center", gap: space.s }}>
-        <Glass radius={30} interactive style={{ width: 60, height: 60, alignItems: "center", justifyContent: "center", backgroundColor: on ? "rgba(255,255,255,0.9)" : undefined }}>
+        <Glass radius={30} interactive style={[{ width: 60, height: 60, alignItems: "center", justifyContent: "center" }, on && { backgroundColor: "rgba(255,255,255,0.9)" }]}>
           <View>
             <Icon size={24} strokeWidth={1.75} color={on ? "#000" : color.text} />
           </View>
