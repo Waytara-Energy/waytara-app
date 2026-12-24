@@ -14,7 +14,7 @@ const MIDDLE = { width: "100%", maxWidth: widest.page, alignSelf: "center" } as 
 
 /** A page that is pushed over the map: back, a title, and what scrolls. `foot` stays at the bottom. */
 /** `back`: where Back goes when the page was opened by its address (nothing to go back to). */
-export function Page({ title, right, foot, head, back, children }: { title: string; right?: React.ReactNode; foot?: React.ReactNode; head?: React.ReactNode; back?: Href; children?: React.ReactNode }) {
+export function Page({ title, right, foot, head, back, plain, children }: { title: string; right?: React.ReactNode; foot?: React.ReactNode; head?: React.ReactNode; back?: Href; /** the page brings its own list (a long one, drawn as it scrolls) in place of the scrolling body */ plain?: boolean; children?: React.ReactNode }) {
   const router = useRouter();
   const inset = useSafeAreaInsets();
   const bottom = Math.max(inset.bottom, margin);
@@ -28,9 +28,13 @@ export function Page({ title, right, foot, head, back, children }: { title: stri
         {right}
       </View>
       {head ? <View style={MIDDLE}>{head}</View> : null}
+      {plain ? (
+        <View style={{ flex: 1 }}>{children}</View>
+      ) : (
       <ScrollView indicatorStyle="white" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ ...MIDDLE, padding: margin, paddingTop: space.l, paddingBottom: foot ? space.l : bottom, gap: pad }}>
         {children}
       </ScrollView>
+      )}
       {foot ? <View style={{ ...MIDDLE, paddingHorizontal: margin, paddingTop: space.m, paddingBottom: bottom }}>{foot}</View> : null}
     </View>
   );
