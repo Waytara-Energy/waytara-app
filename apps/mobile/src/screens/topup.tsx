@@ -1,6 +1,7 @@
 import * as React from "react";
-import { View } from "react-native";
-import { Wallet, X } from "lucide-react-native";
+import { StyleSheet, View } from "react-native";
+import { router } from "expo-router";
+import { History, Wallet, X } from "lucide-react-native";
 import { rupees } from "@/data/money";
 import { useStore, type PayKey } from "@/data/store";
 import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
@@ -9,7 +10,7 @@ import { haptic } from "@/ui/haptics";
 import { Keypad, useShort } from "@/ui/keypad";
 import { Chip } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, pad, space } from "@/ui/tokens";
+import { color, pad, size, space } from "@/ui/tokens";
 
 /** Adding money to the wallet inside the bottom card, while paying for a charge: the same look as the amount step, then the
  *  usual way to pay. Done, the card goes back to paying for the charge, with the new balance. */
@@ -62,15 +63,20 @@ export function TopUpStep({ need, onDone, onClose }: { /** what is missing for t
   if (step === "paying") return <PayingStep text={payingText(n, by)} view={s.payView} onCancel={() => setStep("pay")} />;
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
-      {/* the wallet icon and the title on the left, what is in the wallet now on the right */}
-      <View style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.s }}>
-        <Wallet size={22} strokeWidth={1.8} color={color.text} />
-        <T s="title3" style={{ flex: 1 }}>
+      {/* like the Pay card: a round wallet badge (not a button) and the title at the same size; on the right the history button and the balance in a pill */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+        <View accessible={false} style={{ width: size.circle, height: size.circle, borderRadius: size.circle / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line }}>
+          <Wallet size={20} strokeWidth={1.75} color={color.text} />
+        </View>
+        <T s="title2" style={{ flex: 1 }}>
           Add money
         </T>
-        <T s="headline" c={color.text2} accessibilityLabel={`${rupees(s.balance)} in your wallet now`}>
-          {rupees(s.balance)}
-        </T>
+        <Circle icon={History} label="Wallet transactions" onPress={() => router.push("/wallet")} inCard />
+        <View accessible accessibilityLabel={`${rupees(s.balance)} in your wallet now`} style={{ height: size.circle, minWidth: size.circle, paddingHorizontal: space.m, borderRadius: size.circle / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line }}>
+          <T s="headline" maxFontSizeMultiplier={1.2}>
+            {rupees(s.balance)}
+          </T>
+        </View>
       </View>
       <View style={{ marginTop: gap, marginBottom: space.m }}>
         <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={text ? color.text : color.text3}>
