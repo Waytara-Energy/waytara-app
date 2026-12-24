@@ -3,7 +3,7 @@ import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View }
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { ArrowLeft, ArrowRight, Clock, LocateFixed, ScanQrCode } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Car, Clock, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
@@ -628,6 +628,8 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
   const roadNow = road && road.key === routeKey ? road.r : null;
+  // the drive time and length of that road, shown above the arrows; under 1 km in metres (rounded to 10 m), like Google Maps
+  const roadTime = roadNow && roadNow.line.length > 1 ? { min: roadNow.min, far: roadFar(roadNow) } : null;
   // the my-location button, like Google Maps: only once the driver has moved the map away from the blue dot (or to turn the map with the phone when on it)
   const [meSeen, setMeSeen] = React.useState(false);
 
@@ -1162,6 +1164,22 @@ export default function Home() {
                 </Animated.View>
               ) : null
             )}
+            {roadTime ? (
+              <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(140)} accessible accessibilityRole="text" accessibilityLabel={`${roadTime.min ? `${roadTime.min} min drive, ` : ""}${roadTime.far}`}>
+                {/* like the weather on a lock screen: an icon, the big number, the small line under it */}
+                <Glass radius={18} style={{ width: size.circle * 2 + space.m, flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.m, paddingVertical: space.s }}>
+                  <Car size={22} color={color.greenText} />
+                  <View style={{ flex: 1 }}>
+                    <T s="headline" numberOfLines={1}>{roadTime.min ? `${roadTime.min} min` : roadTime.far}</T>
+                    {roadTime.min ? (
+                      <T s="footnote" c={color.text2} numberOfLines={1}>
+                        {roadTime.far}
+                      </T>
+                    ) : null}
+                  </View>
+                </Glass>
+              </Animated.View>
+            ) : null}
             <View style={{ flexDirection: "row", gap: space.m }}>
               <Circle icon={ArrowLeft} label="Previous place" onPress={() => step1(-1)} />
               <Circle icon={ArrowRight} label="Next place" onPress={() => step1(1)} />
@@ -1211,4 +1229,19 @@ export default function Home() {
       </BlurTarget.Provider>
     </View>
   );
+}
+
+/** The length of a road: "850 m" under 1 km (rounded to 10 m), else "2.8 km"; measured along the line when the server sent no metres. */
+function roadFar(road: { line: [number, number][]; km: number; m: number | null }) {
+  const meters =
+    road.m ??
+    road.line.reduce((sum, p, i) => {
+      if (!i) return sum;
+      const q = road.line[i - 1];
+      const rad = Math.PI / 180;
+      const x = (p[0] - q[0]) * rad * Math.cos(((p[1] + q[1]) / 2) * rad);
+      const y = (p[1] - q[1]) * rad;
+      return sum + Math.hypot(x, y) * 6371000;
+    }, 0);
+  return meters < 1000 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${road.km} km`;
 }

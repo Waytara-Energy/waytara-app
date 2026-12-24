@@ -290,9 +290,8 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     );
   };
 
-  // from the blue dot to the charger on the card, like Google Maps: the road there, thick and in WayTara green, with the drive time and km on
-  // it; nothing until the road is known. When it comes, the map frames the whole road with the driver and the charger.
-  const tag = React.useRef<ml.Marker | null>(null);
+  // from the blue dot to the charger on the card, like Google Maps: the road there, thick and in WayTara green (the app shows the drive time and
+  // km above its arrows); nothing until the road is known. When it comes, the map frames the whole road with the driver and the charger.
   // the road on the map, if any: while it is there the map keeps framing it (a new card height must not pull it back to the charger)
   const roadPts = React.useRef<[number, number][]>([]);
   React.useEffect(() => {
@@ -315,31 +314,6 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     else m.once("load", put);
     roadPts.current = pts;
     if (roadOn && !turned.current && !byHand.current) fitRef.current(pts, 18, 700);
-    // the time and km, in a small box on the middle of the road
-    tag.current?.remove();
-    tag.current = null;
-    if (roadOn && road) {
-      const mid = road.line[Math.floor(road.line.length / 2)];
-      // under 1 km in metres, like Google Maps (rounded to 10 m)
-      // the length of the road, measured along the line when the server did not send it
-      const meters =
-        road.m ??
-        road.line.reduce((sum, p, i) => {
-          if (!i) return sum;
-          const q = road.line[i - 1];
-          const rad = Math.PI / 180;
-          const x = (p[0] - q[0]) * rad * Math.cos(((p[1] + q[1]) / 2) * rad);
-          const y = (p[1] - q[1]) * rad;
-          return sum + Math.hypot(x, y) * 6371000;
-        }, 0);
-      const far = meters < 1000 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${road.km} km`;
-      const el = document.createElement("div");
-      el.setAttribute("role", "img");
-      el.setAttribute("aria-label", `${road.min ? `${road.min} min drive, ` : ""}${far}`);
-      el.style.cssText = `pointer-events:none;z-index:55;background:${color.green};color:#fff;border:1.5px solid rgba(255,255,255,.85);border-radius:14px;padding:8px 13px;font:700 15px/1.25 -apple-system,system-ui,sans-serif;box-shadow:0 3px 12px rgba(0,0,0,.5);display:flex;align-items:center;gap:8px;white-space:nowrap;animation:pin-in .25s ease-out`;
-      el.innerHTML = `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>${road.min ? `${road.min} min<br/>` : ""}<span style="font-weight:500;font-size:13px;opacity:.9">${far}</span></span>`;
-      tag.current = new ml.Marker({ element: el, anchor: "bottom-left", offset: [6, -6] }).setLngLat(mid).addTo(m);
-    }
     return () => void m.off("load", put);
   }, [me?.lat, me?.lng, way?.lat, way?.lng, road]);
 
