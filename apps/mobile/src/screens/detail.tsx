@@ -3,7 +3,8 @@ import { Dimensions, Keyboard, ScrollView, TextInput, View } from "react-native"
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
-import { CalendarPlus, Heart, Info, MapPin, Navigation, Star, Tag, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, Heart, Info, LifeBuoy, MapPin, Navigation, SquarePen, Star, Tag, type LucideIcon } from "lucide-react-native";
+import { router } from "expo-router";
 import { FACILITY } from "@/ui/facility";
 import { hoursText, kmText, placeText, stateText, type Charger, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
@@ -340,81 +341,42 @@ const ago = (days: number) => (days < 1 ? "Today" : days === 1 ? "Yesterday" : d
 function Reviews({ c, list, mine, onRate, onReview, box, onWrite }: { /** the box and the button, so the page can bring them above the keyboard */ box?: React.RefObject<React.ComponentRef<typeof View> | null>; onWrite?: () => void; c: Charger; list: Review[]; /** the driver's last charge here, if any */ mine: Charge | null; onRate?: (charge: string, stars: number, text?: string) => void; onReview?: (charger: string, stars: number, text?: string) => Promise<boolean> }) {
   const [busy, setBusy] = React.useState(false);
   // the whole place's reviews when they are there (the card's charger may have none of its own), else the charger's numbers
-  const rating = list.length
-    ? { avg: Math.round((list.reduce((a, r) => a + r.stars, 0) / list.length) * 10) / 10, count: list.length, stars: [5, 4, 3, 2, 1].map((n) => list.filter((r) => Math.round(r.stars) === n).length) }
-    : c.rating;
+  const rating = list.length ? { avg: Math.round((list.reduce((a, r) => a + r.stars, 0) / list.length) * 10) / 10, count: list.length } : c.rating;
   const [writing, setWriting] = React.useState("");
   const [stars, setStars] = React.useState(mine?.stars ?? 0);
+  const [open, setOpen] = React.useState(false);
   const [sent, setSent] = React.useState(false);
+  const save = async () => {
+    // with a charge here the review goes with it; otherwise it is a review of the place
+    if (mine && onRate) {
+      onRate(mine.id, stars, writing.trim() || undefined);
+      return setSent(true);
+    }
+    setBusy(true);
+    const done = await onReview?.(c.id, stars, writing.trim() || undefined);
+    setBusy(false);
+    if (done) setSent(true);
+  };
+  // like a store's ratings: the number big on the left, the stars and how many on the right; the reviews; then tap to rate, write a review and support
   return (
     <View style={{ gap: space.m }}>
       {rating ? (
-        <View accessible accessibilityLabel={`${rating.avg} out of 5, ${rating.count} ratings`} style={{ flexDirection: "row", alignItems: "center", gap: space.l }}>
-          <View style={{ alignItems: "center" }}>
-            <T s="hero" maxFontSizeMultiplier={1} style={{ fontSize: 48, lineHeight: 54 }}>
-              {rating.avg.toFixed(1)}
+        <View accessible accessibilityLabel={`${rating.avg} out of 5, ${rating.count} ${rating.count === 1 ? "rating" : "ratings"}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <T s="hero" maxFontSizeMultiplier={1} style={{ fontSize: 56, lineHeight: 62 }}>
+            {rating.avg.toFixed(1)}
+          </T>
+          <View style={{ alignItems: "flex-end", gap: 2 }}>
+            <View style={{ flexDirection: "row", gap: 3 }}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star key={n} size={20} strokeWidth={1.5} color={color.amber} fill={n <= Math.round(rating.avg) ? color.amber : "transparent"} />
+              ))}
+            </View>
+            <T s="subhead" c={color.text2}>
+              {rating.count} {rating.count === 1 ? "Rating" : "Ratings"}
             </T>
-            <T s="caption" c={color.text2}>
-              out of 5
-            </T>
-          </View>
-          <View style={{ flex: 1, gap: 5 }}>
-            {(rating.stars ?? []).map((n, i) => (
-              <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
-                <T s="caption" c={color.text3} maxFontSizeMultiplier={1} style={{ width: 8, fontSize: 10, lineHeight: 12 }}>
-                  {5 - i}
-                </T>
-                <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: color.fill }}>
-                  <View style={{ width: `${(n / rating.count) * 100}%`, height: 4, borderRadius: 2, backgroundColor: color.text2 }} />
-                </View>
-              </View>
-            ))}
           </View>
         </View>
       ) : null}
-      {/* write a review: stars and a text box any signed-in driver can fill in and save */}
-      <View ref={box} collapsable={false} style={{ gap: space.m }}>
-        {sent ? (
-          <T s="subhead" c={color.greenText} center>
-            Thank you for your review
-          </T>
-        ) : null}
-        <View accessibilityLabel="Your stars" style={{ flexDirection: "row", justifyContent: "center", gap: space.m }}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Press key={n} label={`${n} ${n === 1 ? "star" : "stars"}`} disabled={sent} onPress={() => setStars(n)}>
-              <Star size={34} strokeWidth={1.5} color={n <= stars ? color.amber : color.text3} fill={n <= stars ? color.amber : "transparent"} />
-            </Press>
-          ))}
-        </View>
-        <TextInput
-          onFocus={() => setTimeout(() => onWrite?.(), 350)}
-          value={writing}
-          onChangeText={setWriting}
-          editable={!sent}
-          placeholder={list.length ? "Write a review" : "Be the first to write a review"}
-          placeholderTextColor={color.text3}
-          multiline
-          maxLength={500}
-          style={{ minHeight: 88, padding: space.m, borderRadius: radius.inner, backgroundColor: color.fill, color: color.text, fontFamily: "Poppins_400Regular", fontSize: 15, textAlignVertical: "top" }}
-        />
-        {sent ? null : (
-          <Button
-            title={busy ? "Saving" : stars ? "Save review" : "Pick the stars first"}
-            disabled={!stars || busy || (!mine && !onReview)}
-            onPress={async () => {
-              // with a charge here the review goes with it; otherwise it is a review of the place
-              if (mine && onRate) {
-                onRate(mine.id, stars, writing.trim() || undefined);
-                return setSent(true);
-              }
-              setBusy(true);
-              const done = await onReview?.(c.id, stars, writing.trim() || undefined);
-              setBusy(false);
-              if (done) setSent(true);
-            }}
-          />
-        )}
-      </View>
       {list.map((r, i) => (
         <View key={i} accessible style={{ padding: space.m, gap: 4, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
@@ -440,7 +402,61 @@ function Reviews({ c, list, mine, onRate, onReview, box, onWrite }: { /** the bo
           ) : null}
         </View>
       ))}
+      <View ref={box} collapsable={false} style={{ gap: space.m, marginTop: space.m }}>
+        <T s="headline" center c={sent ? color.greenText : color.text}>
+          {sent ? "Thank you for your review" : "Tap to Rate"}
+        </T>
+        <View accessibilityLabel="Your stars" style={{ flexDirection: "row", justifyContent: "center", gap: space.l }}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Press
+              key={n}
+              label={`${n} ${n === 1 ? "star" : "stars"}`}
+              disabled={sent}
+              onPress={() => {
+                setStars(n);
+                setOpen(true);
+              }}
+            >
+              <Star size={32} strokeWidth={1.5} color={n <= stars ? color.amber : color.text3} fill={n <= stars ? color.amber : "transparent"} />
+            </Press>
+          ))}
+        </View>
+        {open && !sent ? (
+          <>
+            <TextInput
+              autoFocus={!stars}
+              onFocus={() => setTimeout(() => onWrite?.(), 350)}
+              value={writing}
+              onChangeText={setWriting}
+              placeholder={list.length ? "How was charging here?" : "Be the first to say how charging here was"}
+              placeholderTextColor={color.text3}
+              multiline
+              maxLength={500}
+              style={{ minHeight: 88, padding: space.m, borderRadius: radius.inner, backgroundColor: color.fill, color: color.text, fontFamily: "Poppins_400Regular", fontSize: 15, textAlignVertical: "top" }}
+            />
+            <Button title={busy ? "Saving" : stars ? "Save review" : "Pick the stars first"} disabled={!stars || busy || (!mine && !onReview)} onPress={save} />
+          </>
+        ) : null}
+        <View style={{ flexDirection: "row", gap: space.m }}>
+          <Choice icon={SquarePen} title="Write a Review" disabled={sent} onPress={() => setOpen(true)} />
+          <Choice icon={LifeBuoy} title="Support" onPress={() => router.push("/help")} />
+        </View>
+      </View>
     </View>
+  );
+}
+
+/** One of the two choices under the ratings, side by side */
+function Choice({ icon: Icon, title, onPress, disabled }: { icon: LucideIcon; title: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Press label={title} onPress={onPress} disabled={disabled} style={{ flex: 1 }}>
+      <View style={{ height: 52, borderRadius: radius.inner, borderCurve: "continuous", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, backgroundColor: "rgba(255,255,255,0.06)", opacity: disabled ? 0.5 : 1 }}>
+        <Icon size={18} strokeWidth={1.75} color={color.greenText} />
+        <T s="subhead" c={color.greenText} style={{ fontFamily: "Poppins_600SemiBold" }}>
+          {title}
+        </T>
+      </View>
+    </Press>
   );
 }
 
