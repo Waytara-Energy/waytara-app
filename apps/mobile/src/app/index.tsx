@@ -628,7 +628,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
   const roadNow = road && road.key === routeKey ? road.r : null;
-  // the drive time and length of that road, shown above the arrows; under 1 km in metres (rounded to 10 m), like Google Maps
+  // the drive time and length of that road, shown in turn with Start on the card's button; under 1 km in metres (rounded to 10 m), like Google Maps
   const roadTime = roadNow && roadNow.line.length > 1 ? { min: roadNow.min, far: roadFar(roadNow) } : null;
   // the my-location button, like Google Maps: only once the driver has moved the map away from the blue dot (or to turn the map with the phone when on it)
   const [meSeen, setMeSeen] = React.useState(false);
@@ -938,6 +938,7 @@ export default function Home() {
             told={s.tell}
             onTell={s.tellMe}
             routed={(x) => (routeSite === siteOf(x) ? (roadNow && roadNow.line.length > 1 ? "ready" : "loading") : null)}
+            roadText={roadTime ? [roadTime.min ? `${roadTime.min} min` : null, roadTime.far].filter((t): t is string => !!t) : []}
             onDirections={(x) => {
               // first press: the road, time and km on the map; second (Start): Google Maps drives there
               if (routeSite === siteOf(x) || !s.here || !onMap(x)) directions(x);
@@ -1164,19 +1165,6 @@ export default function Home() {
                 </Animated.View>
               ) : null
             )}
-            {roadTime ? (
-              <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(140)} accessible accessibilityRole="text" accessibilityLabel={`${roadTime.min ? `${roadTime.min} min drive, ` : ""}${roadTime.far}`}>
-                {/* one quiet pill, as tall and as wide as the two arrows under it: the time, then the length, nothing else */}
-                <Glass radius={size.circle / 2} style={{ width: size.circle * 2 + space.m, height: size.circle, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
-                  <T s="headline" numberOfLines={1}>{roadTime.min ? `${roadTime.min} min` : roadTime.far}</T>
-                  {roadTime.min ? (
-                    <T s="subhead" c={color.text2} numberOfLines={1}>
-                      {roadTime.far}
-                    </T>
-                  ) : null}
-                </Glass>
-              </Animated.View>
-            ) : null}
             <View style={{ flexDirection: "row", gap: space.m }}>
               <Circle icon={ArrowLeft} label="Previous place" onPress={() => step1(-1)} />
               <Circle icon={ArrowRight} label="Next place" onPress={() => step1(1)} />

@@ -1,3 +1,5 @@
+import * as React from "react";
+import Animated, { FadeInDown, FadeOutUp } from "react-native-reanimated";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, Clock3, CloudOff, Info, Lock, Navigation, Star, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
@@ -259,7 +261,43 @@ export function toneOf(c: Charger): Tone | undefined {
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
-export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharge, told, onTell, onDirections, routed }: { /** the road to this place: being fetched (a spinner in the direction button) or on the map (the button reads Start) */ routed?: (c: Charger) => "loading" | "ready" | null; list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
+/** Words shown one after another in the same place, each sliding up into view, every 2 s (Start, the time, the length). */
+function Turns({ words }: { words: string[] }) {
+  const [i, setI] = React.useState(0);
+  const key = words.join("|");
+  React.useEffect(() => {
+    setI(0);
+    if (words.length < 2) return;
+    const t = setInterval(() => setI((n) => (n + 1) % words.length), 2000);
+    return () => clearInterval(t);
+    // the words, not the array, decide it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const word = words[i % words.length] ?? words[0];
+  // as wide as the widest word on screen, so the button keeps one width while the words change: every word is laid out, unseen,
+  // one under the other, and the box clips to one line
+  const style = { fontFamily: "Poppins_600SemiBold", textAlign: "center" as const };
+  return (
+    <View style={{ height: 22, overflow: "hidden" }}>
+      <View style={{ opacity: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {words.map((w) => (
+          <T key={w} s="subhead" numberOfLines={1} maxFontSizeMultiplier={1.2} style={[style, { lineHeight: 22 }]}>
+            {w}
+          </T>
+        ))}
+      </View>
+      <Animated.View key={`${key}-${i}`} entering={FadeInDown.duration(260)} exiting={FadeOutUp.duration(200)} style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+        <T s="subhead" numberOfLines={1} maxFontSizeMultiplier={1.2} style={[style, { lineHeight: 22 }]}>
+          {word}
+        </T>
+      </Animated.View>
+    </View>
+  );
+}
+
+export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharge, told, onTell, onDirections, routed, roadText = [] }: { /** the road to this place: being fetched (a spinner in the direction button) or on the map (the button reads Start) */ routed?: (c: Charger) => "loading" | "ready" | null; /** the road's time and length ("17 min", "2.8 km"): the Start button shows them in turn with Start */ roadText?: string[]; list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
+  // the width of the Start button, to keep the name and place clear of it
+  const [startW, setStartW] = React.useState(104);
   // one card for each place; its chargers are picked inside the card
   const groups = places(list);
   const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
@@ -276,7 +314,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
           const below = belowOf(x);
           // room for the direction button beside the name: wider once it reads Start
           const way = routed?.(x) ?? null;
-          const room = way === "ready" ? 104 : right;
+          const room = way === "ready" ? startW + space.s : right;
           return (
             <View style={{ width }}>
             <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)}>
@@ -301,11 +339,9 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
               <View style={{ position: "absolute", top: pad - 6, right: pad - 6 }}>
                 {way === "ready" ? (
                   <Press label={`Start driving to ${x.site} in Google Maps`} onPress={() => onDirections(x)}>
-                    <View style={{ height: size.tap, paddingHorizontal: 16, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
+                    <View onLayout={(e) => setStartW(Math.ceil(e.nativeEvent.layout.width))} style={{ height: size.tap, paddingHorizontal: 14, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
                       <Navigation size={19} strokeWidth={1.75} color={color.text} />
-                      <T s="subhead" maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
-                        Start
-                      </T>
+                      <Turns words={["Start", ...roadText]} />
                     </View>
                   </Press>
                 ) : (
