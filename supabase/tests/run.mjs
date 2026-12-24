@@ -4,6 +4,18 @@ import { join } from "node:path";
 import { makeDb, as, sid, run, root } from "./db.mjs";
 
 const db = await makeDb();
+// The checks below were written for the small sample world (Lakeview, Marina, Palm Court, WayTara Office) as real
+// customers that everyone may see. Sample sites are now hidden from all but test accounts and staff, so here those four
+// are made ordinary customers and their people ordinary accounts. The Tamil Nadu sample world stays hidden from them;
+// "sample sites are only for test accounts" is checked on its own further down.
+const SMALL_WORLD = ["c-lakeview", "c-marina", "c-palm", "c-waytara"];
+await db.query("update public.customers set is_sample = false where id = any($1::uuid[])", [SMALL_WORLD.map(sid)]);
+await db.query("update public.profiles set is_sample = false");
+/** Puts the small world back as sample data, for the checks of the sample hub and of removing the sample data. */
+const asSample = async (on) => {
+  await db.query("update public.customers set is_sample = $2 where id = any($1::uuid[])", [SMALL_WORLD.map(sid), on]);
+  await db.query("update public.profiles p set is_sample = $1 from auth.users u where u.id = p.id and u.raw_user_meta_data->>'sample' = 'true'", [on]);
+};
 let passed = 0;
 const failed = [];
 const group = (name) => console.log(`\n${name}`);
@@ -41,7 +53,7 @@ const keep = async (who, sql, params) => {
 const tick = () => db.query("select private.sample_hub_tick()");
 
 const site = (k) => sid(k);
-const ALL_PUBLIC = 9; // m1-m5, a4, h1, h2, w2
+const ALL_PUBLIC = 11; // m1-m5, the Lakeview socket, a4, the Marina visitors' socket, h1, h2, w2
 
 // ─────────────────────────────────────────────────────────────────────────────
 group("Setup");
@@ -367,9 +379,10 @@ await check("a paused number cannot charge at a private charger", async () => {
   await db.query("update public.access_entries set paused = false where id = $1", [sid("q3")]);
 });
 await check("a removed number loses the private charger at once", async () => {
-  await db.query("update public.access_entries set removed_at = now() where id = $1", [sid("q6")]);
-  await refused("gayathri", "select public.charger_quote($1)", [sid("a2")], "registered numbers");
-  await db.query("update public.access_entries set removed_at = null where id = $1", [sid("q6")]);
+  // Lalitha (Flat 1A's family) is only on the list; Gayathri would keep it, as Flat 2C's admin is on the site's team
+  await db.query("update public.access_entries set removed_at = now() where id = $1", [sid("q2")]);
+  await refused("lalitha", "select public.charger_quote($1)", [sid("a1")], "registered numbers");
+  await db.query("update public.access_entries set removed_at = null where id = $1", [sid("q2")]);
 });
 await check("someone whose number is added later is linked when they sign in", async () => {
   await db.query("insert into auth.users (id, phone) values (gen_random_uuid(), '919999900104')");
@@ -408,12 +421,14 @@ await check("a charger signs in with its password, not with a wrong one", async 
   eq((await one("service", "select public.hub_charger_auth('SAMPLE-LV-DC2', 'wrong') ok")).ok, false);
 });
 await check("a charger the hub stops hearing from goes offline", async () => {
-  await db.query("update public.chargers set last_heard_at = now() - interval '10 minutes' where code = '440101'");
+  await asSample(true); // the pretend car plugs in only at sample sites
+  await db.query("update public.chargers set last_heard_at = now() - interval '10 minutes' where code = '420102'");
   await db.query("select private.mark_offline()");
-  eq((await db.query("select status from public.chargers where code = '440101'")).rows[0].status, "offline");
+  eq((await db.query("select status from public.chargers where code = '420102'")).rows[0].status, "offline");
   await tick();
-  // back online, with the pretend car of the sample hub plugged in again
-  eq((await db.query("select status from public.chargers where code = '440101'")).rows[0].status, "preparing");
+  // back online, with the pretend car of the sample hub plugged in again (Bay 2 is on its list)
+  eq((await db.query("select status from public.chargers where code = '420102'")).rows[0].status, "preparing");
+  await asSample(false);
 });
 await check("a charge paid by UPI stops when the money is used and the rest goes back", async () => {
   await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
@@ -561,15 +576,19 @@ await check("the hub's own sign-in calls only the hub functions", async () => {
   eq(await q("select bool_or(has_function_privilege('charge_hub', p.oid, 'execute')) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.proname in ('start_charge', 'stop_charge', 'check_charger')"), false);
 });
 await check("the driver map lists only chargers the person may charge at", async () => {
-  // Sanjay runs Lakeview's chargers, private ones included; as a driver he may charge only at public ones and where his number is listed
+  // Sanjay owns Lakeview, Marina and Palm Court and is on WayTara Office's team: there he may charge at all the chargers,
+  // private ones included; anywhere else only at public ones and where his number is listed
   const runs = await count("sanjay", "select id from public.chargers where retired_at is null");
   const map = await count("sanjay", "select public.my_driver_chargers()");
-  eq(map < runs, true, "fewer on his driver map than he runs");
+  eq(map, runs, "his driver map is the chargers he runs:");
   const stray = (
     await db.query(
       `select c.name from public.chargers c join auth.users u on u.phone = '919999900010'
         where c.id in (select x from unnest($1::uuid[]) x) and not c.is_public
-          and not exists (select 1 from public.access_entries e where e.phone = '+919999900010' and e.removed_at is null and e.site_id = c.site_id)`,
+          and not exists (select 1 from public.access_entries e where e.phone = '+919999900010' and e.removed_at is null and e.site_id = c.site_id)
+          and not exists (select 1 from public.sites s join public.customer_owners o on o.customer_id = s.customer_id
+                           where s.id = c.site_id and o.phone = '+919999900010')
+          and not exists (select 1 from public.site_members m where m.site_id = c.site_id and m.phone = '+919999900010' and m.active)`,
       [(await rows("sanjay", "select public.my_driver_chargers() as id")).map((r) => r.id)],
     )
   ).rows;
@@ -583,10 +602,21 @@ await check("charges show the offer they used", async () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+await check("sample sites are only for test accounts and staff: not for visitors or real drivers", async () => {
+  const ea = "select id from public.chargers where site_id = $1";
+  const at = [sid("tn:ch-ea")]; // Express Avenue Mall, a Tamil Nadu sample site
+  eq(await count("anon", ea, at), 0, "visitor:");
+  eq(await count("priyan", ea, at), 0, "a real driver:");
+  await db.query("update public.profiles set is_sample = true where id = $1", [sid("priyan")]);
+  eq((await count("priyan", ea, at)) > 0, true, "a test account sees it");
+  await db.query("update public.profiles set is_sample = false where id = $1", [sid("priyan")]);
+});
 await check("the sample hub keeps a pretend car plugged in at free sample chargers, and never touches a real charger", async () => {
+  await asSample(true);
   await tick();
   const q = async (code) => (await db.query("select c.status, bool_and(co.plugged) plugged from public.chargers c join public.connectors co on co.charger_id = c.id where c.code = $1 group by 1", [code])).rows[0];
-  eq(await q("410102"), { status: "preparing", plugged: true }, "SAMPLE-LV-DC2:");
+  eq(await q("420102"), { status: "preparing", plugged: true }, "SAMPLE-MH-BAY2 (on the hub's list):");
+  eq(await q("410102"), { status: "available", plugged: false }, "SAMPLE-LV-DC2 (not on it):");
   eq((await db.query("select count(*)::int n from public.chargers c join public.connectors co on co.charger_id = c.id where c.ocpp_id not like 'SAMPLE-%' and co.plugged")).rows[0].n, 0, "real chargers plugged:");
 });
 
@@ -658,6 +688,7 @@ await check("a new phone replaces the old phone's address, sign-out forgets it, 
 
 group("Removing the sample data");
 await check("leaves nothing behind", async () => {
+  await asSample(true);
   await db.query("delete from public.customers where name = 'Test Hospital'").catch(() => {});
   await db.exec("set charge.allow_delete = 'on'; delete from public.customers where name = 'Test Hospital'; reset charge.allow_delete;");
   await run(db, join(root, "seed", "remove-sample.sql"));

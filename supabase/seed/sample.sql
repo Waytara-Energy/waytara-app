@@ -122,8 +122,9 @@ insert into sample_chargers values
   ('h3', 'palm', '430103', 'Basement · AC 2', 'SAMPLE-PC-AC2', 'ac', 22, 17, false, false, null, null, 'available', null, null, null, null, 'Statiq', 'AC 22'),
   ('w1', 'waytara', '440101', 'ZEV Point', 'SAMPLE-WT-AC', 'ac', 7.4, 15, false, false, null, null, 'available', null, null, null, null, 'ZEV', 'Point 7.4'),
   ('w2', 'waytara', '440102', 'Gate DC', 'SAMPLE-WT-DC', 'dc', 30, 20, true, true, null, null, 'charging', null, null, null, null, 'Exicom', 'Harmony Boost 30');
--- WayTara Office is the real site: its real ZEV Point charger (the id of w1) stays as it is, and there is no sample Gate DC
-delete from sample_chargers where k in ('w1', 'w2');
+-- On the live server WayTara Office is the real site: its real ZEV Point charger (the id of w1) stays as it is,
+-- and there is no sample Gate DC. A fresh database (the tests) has no real ZEV Point, so it gets both sample ones.
+delete from sample_chargers where k in ('w1', 'w2') and exists (select 1 from public.chargers where id = pg_temp.sid('w1'));
 
 insert into public.chargers (id, site_id, code, name, ocpp_id, make, model, serial_no, firmware, current, power_kw, mount, price_per_kwh, booking_enabled,
                              is_public, open_from, open_to, status, down, down_note, back_text, error_code, last_heard_at)
@@ -1466,8 +1467,9 @@ insert into public.notifications (user_id, kind, title, body, data, read_at, cre
 
 -- WayTara Office is a real site with the real ZEV Point charger: no sample team, units or access there,
 -- so no test account (or store reviewer) can start or manage the real charger
-delete from public.access_entries where site_id = pg_temp.sid('waytara');
-delete from public.site_members where site_id = pg_temp.sid('waytara');
-delete from public.units where site_id = pg_temp.sid('waytara');
+-- (only where the real ZEV Point is there: a fresh test database keeps the sample office)
+delete from public.access_entries where site_id = pg_temp.sid('waytara') and exists (select 1 from public.chargers where id = pg_temp.sid('w1') and ocpp_id not like 'SAMPLE-%');
+delete from public.site_members where site_id = pg_temp.sid('waytara') and exists (select 1 from public.chargers where id = pg_temp.sid('w1') and ocpp_id not like 'SAMPLE-%');
+delete from public.units where site_id = pg_temp.sid('waytara') and exists (select 1 from public.chargers where id = pg_temp.sid('w1') and ocpp_id not like 'SAMPLE-%');
 
 commit;
