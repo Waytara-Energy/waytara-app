@@ -1,21 +1,21 @@
 import { ScrollView, View } from "react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
 import Svg, { Circle as Ring } from "react-native-svg";
-import { Ban, Bell, BellRing, CarFront, Clock3, CloudOff, Lock, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { Ban, Bell, BellRing, Clock3, CloudOff, Info, Lock, Navigation, Star, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
+import { FACILITY } from "@/ui/facility";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { Button, Press, type Tone } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
-import { color, pad, radius, space } from "@/ui/tokens";
-import { kmText, placeText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
+import { color, pad, radius, size, space } from "@/ui/tokens";
+import { hoursText, kmText, placeText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
 
 const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
 /** "21 minutes", "1 hour 5 minutes", for screen readers */
 const minWords = (m: number) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""}${m % 60 ? ` ${m % 60} minutes` : ""}`);
-/** the width of the directions square at the top right */
-const TILE = 76;
+/** the space for the price and the line under it, the same on every place so the card does not jump */
+const BODY = 76 + 8 + 36 + 24;
 
 /** The chargers grouped by place, each place where its first (nearest) charger is in the list. Every group holds indexes into the list. */
 export function places(list: Charger[]): number[][] {
@@ -153,35 +153,80 @@ export function Price({ c, left }: { c: Charger; /** at the left edge, with room
   );
 }
 
-/** One line under the price: when it is free again or why it is not working, otherwise the stars and the offer. */
+/** The one thing under the price, the most useful first: a notice about the place, an offer, the rating, what is there, the hours. */
+export function belowOf(c: Charger): "notice" | "offer" | "rating" | "facilities" | "hours" | null {
+  if (c.update || (c.state === "off" && c.back) || (c.state === "busy" && c.freeInMin)) return "notice";
+  if (c.allowance || c.offer || c.offers?.length) return "offer";
+  if (c.rating && c.rating.count > 0) return "rating";
+  if (c.facilities.length) return "facilities";
+  if (c.open || c.weekend) return "hours";
+  return null;
+}
+
+/** The line under the price; nothing when there is nothing to say (the price then stands in the middle). */
 export function Extras({ c }: { c: Charger }) {
-  const text = c.allowance ?? c.offer;
-  if (c.state !== "free") {
-    const Icon = c.state === "busy" ? Clock3 : DOWN[c.down ?? "offline"];
+  const what = belowOf(c);
+  const row = { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, minHeight: 36 } as const;
+  if (what === "notice") {
+    const text = c.update ?? (c.state === "busy" ? `Free in about ${c.freeInMin} min` : c.back);
+    const warn = !!c.update || c.state === "off";
     return (
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 20 }}>
-        <Icon size={15} color={c.state === "busy" ? color.amber : color.text2} />
-        <T s="footnote" c={c.state === "busy" ? color.amber : color.text2} style={{ fontFamily: "Poppins_500Medium" }}>
-          {c.state === "busy" ? stateText(c) : (c.back ?? (c.down === "maintenance" || c.down === "broken" ? stateText(c) : "No signal from the charger"))}
+      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: warn ? "rgba(251,191,36,0.10)" : "rgba(255,255,255,0.06)" }}>
+        {c.state === "busy" && !c.update ? <Clock3 size={16} color={color.amber} /> : <Info size={16} color={color.amber} />}
+        <T s="footnote" c={color.amber} numberOfLines={2} style={{ flexShrink: 1, fontFamily: "Poppins_500Medium" }}>
+          {text}
         </T>
       </View>
     );
   }
-  // an offer, or who may charge here, in the same green card as in the opened card
-  const offer = c.offers?.[0] ?? (text ? { title: text, text: "" } : null);
-  return (
-    <View style={{ gap: space.s }}>
-      {offer ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(74,222,128,0.10)" }}>
-          <Tag size={16} color={color.greenText} />
-          <T s="footnote" c={color.greenText} numberOfLines={1} style={{ flex: 1, fontFamily: "Poppins_600SemiBold" }}>
-            {offer.title}
-            {offer.text ? <T s="footnote" c={color.text2} style={{ fontFamily: "Poppins_400Regular" }}>{` · ${offer.text}`}</T> : null}
-          </T>
+  if (what === "offer") {
+    const offer = c.offers?.[0] ?? { title: (c.allowance ?? c.offer) as string, text: "" };
+    return (
+      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(74,222,128,0.10)" }}>
+        <Tag size={16} color={color.greenText} />
+        <T s="footnote" c={color.greenText} numberOfLines={1} style={{ flexShrink: 1, fontFamily: "Poppins_600SemiBold" }}>
+          {offer.title}
+          {offer.text ? <T s="footnote" c={color.text2} style={{ fontFamily: "Poppins_400Regular" }}>{` · ${offer.text}`}</T> : null}
+        </T>
+      </View>
+    );
+  }
+  if (what === "rating" && c.rating) {
+    const avg = c.rating.avg;
+    return (
+      <View accessible accessibilityLabel={`Rated ${avg.toFixed(1)} of 5`} style={row}>
+        <View style={{ flexDirection: "row", gap: 2 }}>
+          {[1, 2, 3, 4, 5].map((k) => (
+            <Star key={k} size={15} color={color.amber} fill={avg >= k - 0.25 ? color.amber : "none"} strokeWidth={1.8} />
+          ))}
         </View>
-      ) : null}
-    </View>
-  );
+        <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+          {avg.toFixed(1)}
+        </T>
+      </View>
+    );
+  }
+  if (what === "facilities")
+    return (
+      <View accessible accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ ...row, gap: space.l }}>
+        {c.facilities.slice(0, 5).map((f) => {
+          const [Glyph] = FACILITY[f];
+          return <Glyph key={f} size={20} strokeWidth={1.7} color={color.text2} />;
+        })}
+      </View>
+    );
+  if (what === "hours") {
+    const today = new Date().getDay();
+    return (
+      <View style={row}>
+        <Clock3 size={15} color={color.text2} />
+        <T s="footnote" c={color.text2}>
+          Today {hoursText(c, today)}
+        </T>
+      </View>
+    );
+  }
+  return null;
 }
 
 /** What can be done with this charger now: charge, be told when it is free, or nothing while it does not work. The button says the state, too. */
@@ -215,14 +260,10 @@ export function toneOf(c: Charger): Tone | undefined {
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */
 export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharge, told, onTell, onDirections }: { list: Charger[]; at: number; onAt: (i: number) => void; km: (c: Charger) => number; /** minutes by car, when the road distance is known */ drive: (c: Charger) => number | undefined; width: number; onOpen: (c: Charger) => void; /** charge at this charger of the list */ onCharge: (i: number) => void; told: string[]; onTell: (id: string) => void; onDirections: (c: Charger) => void }) {
-  const c = list[at];
   // one card for each place; its chargers are picked inside the card
   const groups = places(list);
   const gi = Math.max(0, groups.findIndex((g) => g.includes(at)));
-  // how far, by car when the road is known, sits in the directions button at the top right; booking is in the opened card
-  const away = kmText(km(c));
-  const mins = drive(c);
-  const right = TILE + 12;
+  const right = size.tap + space.s;
   return (
     <View style={{ paddingBottom: space.l }}>
       <Pager count={groups.length} at={gi} onAt={(i) => onAt(firstOf(list, groups[i]))} width={width}>
@@ -230,8 +271,12 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
           const g = groups[i];
           const x = list[i === gi ? at : firstOf(list, g)];
           const many = g.length > 1;
+          const away = kmText(km(x));
+          const mins = drive(x);
+          const below = belowOf(x);
           return (
-            <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)} style={{ width }}>
+            <View style={{ width }}>
+            <Press label={`${x.site}, ${x.label}, ${stateText(x)}. Open`} buzz={false} onPress={() => onOpen(x)}>
               <View style={{ padding: pad, paddingBottom: space.l }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: right }}>
                   {x.private ? <Lock size={16} color={color.text2} /> : null}
@@ -242,30 +287,25 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
                 <T s="footnote" c={color.text2} numberOfLines={1} style={{ marginTop: 2, paddingRight: right }}>
                   {many ? [x.area, countText(g.map((j) => list[j]))].filter(Boolean).join(" · ") : placeText(x)}
                 </T>
-                <View style={{ height: space.l }} />
-                <Price c={x} />
-                <View style={{ height: space.s }} />
-                <Extras c={x} />
+                {/* the price, and one line under it; with nothing to say the price stands in the middle of the same space */}
+                <View style={{ height: BODY, justifyContent: "center", gap: space.s }}>
+                  <Price c={x} />
+                  {below ? <Extras c={x} /> : null}
+                </View>
               </View>
             </Press>
+              {/* the way there: only the icon. It is part of the place, so it slides with it and stays still when a charger is slid */}
+              <View style={{ position: "absolute", top: pad - 6, right: pad - 6 }}>
+                <Press label={`Directions to ${x.site}${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(x)}>
+                  <View style={{ width: size.tap, height: size.tap, borderRadius: size.tap / 2, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
+                    <Navigation size={19} strokeWidth={2} color={color.text} />
+                  </View>
+                </Press>
+              </View>
+            </View>
           );
         }}
       </Pager>
-      <View style={{ position: "absolute", top: pad - 10, right: pad - 12, flexDirection: "row" }}>
-        <Press label={`Directions${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(c)}>
-          {/* the way there: the distance on a soft green tile with a car, which reads as "directions" */}
-          <Animated.View key={c.id} entering={FadeInDown.duration(260)} style={{ minWidth: TILE, paddingVertical: 5, paddingLeft: 5, paddingRight: space.m, borderRadius: radius.inner, borderCurve: "continuous", flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: "rgba(74,222,128,0.10)", borderWidth: 0.5, borderColor: "rgba(74,222,128,0.28)" }}>
-            <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(74,222,128,0.16)" }}>
-              <CarFront size={15} strokeWidth={2} color={color.greenText} />
-            </View>
-            {away ? (
-              <T s="headline" maxFontSizeMultiplier={1.1} numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
-                {away}
-              </T>
-            ) : null}
-          </Animated.View>
-        </Press>
-      </View>
       <Buttons key={gi} g={groups[gi]} list={list} at={at} onAt={onAt} width={width} told={told} onTell={onTell} onCharge={onCharge} />
       <View accessible accessibilityLabel={`Place ${gi + 1} of ${groups.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>
         {groups.length > 12 ? (

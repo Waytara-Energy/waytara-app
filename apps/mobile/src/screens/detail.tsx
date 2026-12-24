@@ -3,8 +3,9 @@ import { ScrollView, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
-import { Accessibility, Banknote, Blocks, CalendarPlus, Cctv, Coffee, GlassWater, Heart, Info, MapPin, Navigation, ShieldCheck, ShoppingBag, Sofa, SquareParking, Star, Tag, Toilet, Utensils, Wifi, Wind, type LucideIcon } from "lucide-react-native";
-import { hoursText, kmText, placeText, stateText, type Charger, type Facility, type Review } from "@/data/chargers";
+import { CalendarPlus, Heart, Info, MapPin, Navigation, Star, Tag, type LucideIcon } from "lucide-react-native";
+import { FACILITY } from "@/ui/facility";
+import { hoursText, kmText, placeText, stateText, type Charger, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
 import { Circle, Press } from "@/ui/buttons";
 import { T } from "@/ui/text";
@@ -14,7 +15,6 @@ import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { Photos } from "./photos";
 
-const FACILITY: Record<Facility, [LucideIcon, string]> = { restroom: [Toilet, "Restroom"], cafe: [Coffee, "Cafe"], shop: [ShoppingBag, "Shop"], food: [Utensils, "Food"], wifi: [Wifi, "Wi-Fi"], parking: [SquareParking, "Parking"], drinking_water: [GlassWater, "Water"], rest_area: [Sofa, "Rest area"], air: [Wind, "Air"], cctv: [Cctv, "CCTV"], security: [ShieldCheck, "Security"], wheelchair: [Accessibility, "Wheelchair"], play_area: [Blocks, "Play area"], atm: [Banknote, "ATM"] };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 interface Props {

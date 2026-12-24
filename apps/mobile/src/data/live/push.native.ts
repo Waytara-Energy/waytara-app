@@ -61,6 +61,17 @@ export async function pushAgain(): Promise<void> {
   if (await pushAllowed().catch(() => false)) await register().catch(() => false);
 }
 
+/** Calls back with the kind of each notification that comes while the app is open, or that is pressed. */
+export function onNotice(cb: (kind: string) => void): () => void {
+  const kind = (n: Notifications.Notification) => String((n.request.content.data as { kind?: unknown } | undefined)?.kind ?? "");
+  const a = Notifications.addNotificationReceivedListener((n) => cb(kind(n)));
+  const b = Notifications.addNotificationResponseReceivedListener((r) => cb(kind(r.notification)));
+  return () => {
+    a.remove();
+    b.remove();
+  };
+}
+
 /** Before signing out: this phone gets no more of this person's notifications. */
 export async function pushOff(): Promise<void> {
   const token = kept<string>("push-token", "");

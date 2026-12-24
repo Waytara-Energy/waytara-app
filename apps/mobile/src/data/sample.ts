@@ -10,7 +10,7 @@ import { SAMPLE_ANSWER, SAMPLE_FOLLOW_UP, type Problem, type Report } from "./he
 import { leftOf, NO_EXTRAS, NO_LIMITS, usedOf, type Limits } from "./limits";
 import { billedKwh, billOf } from "./money";
 import { ALL_ON, type Notice } from "./notices";
-import { readScan, type PrivateCharger, type Scanned } from "./scan";
+import { readScan, type MyAsk, type PrivateCharger, type Scanned } from "./scan";
 import { TAP_OFF, type TapSet } from "./tap";
 import { carName, type Vehicle } from "./vehicles";
 import { wait } from "./wait";
@@ -361,9 +361,14 @@ export function useSampleAccount() {
     look: async (id: string): Promise<Charger | string> => CHARGERS.find((x) => x.id === id) ?? "We do not know this charger.",
     scan: async (text: string): Promise<Scanned> => readScan(text),
     /** A private charger this number may not use, to ask its owner (none in the sample world). */
-    privateCharger: async (_id: string): Promise<PrivateCharger | null> => null,
-    /** Asks the owner for access, for this many kWh; what went wrong, or null. */
-    askAccess: async (_id: string, _kwh: number, _amount: number | null, _note: string): Promise<string | null> => "This is the design preview: requests go to the owner in the real app.",
+    privateCharger: async (_id: string): Promise<PrivateCharger | "allowed" | null> => null,
+    /** Asks the owner for access, for this many kWh: the request, or what went wrong. */
+    askAccess: async (_id: string, _kwh: number, _amount: number | null, _note: string): Promise<{ id: string } | { error: string }> => ({ error: "This is the design preview: requests go to the owner in the real app." }),
+    /** Takes back a request that still waits; what went wrong, or null. */
+    cancelAsk: async (_id: string): Promise<string | null> => null,
+    /** the requests that wait for an owner, and a number that grows when an owner answered one */
+    asks: [] as MyAsk[],
+    answered: 0,
     /** Reads the taken times and the reviews of a charger, for the card that opens. */
     loadTimes: (id: string) => void id, loadReviews: (id: string) => void id,
     here, setHere, km: (c: Charger) => kmTo(here, c), drive: (_c: Charger): number | undefined => undefined, roadsFor: (_list: Charger[]) => {}, favs, fav: flip(setFavs), tell, tellMe: flip(setTell),

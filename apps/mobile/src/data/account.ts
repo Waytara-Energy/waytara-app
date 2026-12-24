@@ -5,7 +5,7 @@ import type { Vehicle } from "./vehicles";
 
 // What an account holds, as the screens show it: the same for the sample account (sample.ts) and the real one (live/store.ts).
 
-export const STEPS = ["phone", "code", "you", "vehicle", "asklocation", "finding", "chargers", "ready", "tap", "tapnew", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed", "nolocation", "nointernet", "empty"] as const;
+export const STEPS = ["phone", "code", "you", "vehicle", "asklocation", "finding", "chargers", "ready", "tap", "tapnew", "amount", "allowance", "pay", "paying", "starting", "nostart", "asknotify", "charging", "done", "book", "booked", "booking", "missed", "nolocation", "nointernet", "empty", "private", "askamount", "askwait"] as const;
 export type Step = (typeof STEPS)[number];
 
 /** "bill": the site writes it on the monthly bill; "family": the wallet or the free kWh of the family owner; "upi": a UPI app we do not know by name. */
@@ -94,6 +94,8 @@ export interface Ask {
   order?: string;
   booking?: string;
   step?: Step;
+  /** a private charger this number may not use: the card says so and offers to ask the owner */
+  private?: string;
 }
 
 const D = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" });

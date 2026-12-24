@@ -10,7 +10,7 @@ import type { Problem } from "../help";
 import { kmBetween, kmTo, nearest, type Here } from "../here";
 import { leftOf, NO_LIMITS, type Limits } from "../limits";
 import { ALL_ON } from "../notices";
-import { readCode, type PrivateCharger, type Scanned } from "../scan";
+import { readCode, type MyAsk, type PrivateCharger, type Scanned } from "../scan";
 import type { Account } from "../store";
 import { TAP_OFF } from "../tap";
 import { carName, type Vehicle } from "../vehicles";
@@ -49,7 +49,7 @@ import {
 import { approved, onPhone, openApp, openPayment, settled, type Apps, type Mode } from "./pay";
 import { sendSms, signIn } from "./phone";
 import { SERVER } from "./on";
-import { pushAgain, pushOff, pushOn, worker } from "./push";
+import { onNotice, pushAgain, pushOff, pushOn, worker } from "./push";
 
 // The real account, for the website: the same fields as the sample account (sample.ts), read from WayTara's server and kept up to date while the
 // page is open. What the server sends stays here as it came; what the screens show is worked out from it.
@@ -151,6 +151,21 @@ export function useLiveAccount(): Account {
   React.useEffect(() => {
     if (Platform.OS !== "web" && session === "in") void pushAgain();
   }, [session]);
+  // requests for access to private chargers that wait for an owner (the pill on the map), and a number that grows with each answer
+  const [asks, setAsks] = React.useState<MyAsk[]>([]);
+  const [answered, setAnswered] = React.useState(0);
+  const loadAsks = async () => {
+    const r = await send<{ asks: MyAsk[] }>("asks");
+    if (r.ok) setAsks(r.data.asks);
+  };
+  // an owner answered (or the request ran out) while the app is open: the chargers and the requests are read again
+  const heard = React.useEffectEvent((kind: string) => {
+    if (kind !== "access_answer" && kind !== "access_given") return;
+    setAnswered((n) => n + 1);
+    void loadAsks();
+    void loadChargers();
+  });
+  React.useEffect(() => (session === "in" ? onNotice(heard) : undefined), [session]);
   // one phone at a time: whenever the app comes back, the server is asked whether this phone's sign-in still counts
   React.useEffect(() => {
     if (!SERVER || Platform.OS === "web" || session !== "in") return;
@@ -218,7 +233,7 @@ export function useLiveAccount(): Account {
   /** Everything of this driver; false when it could not be read. Signed out is an answer, too. */
   const loadMine = async () => {
     // all at once: what the first screen needs is waited for, the rest (bookings, ratings, reports, wallet) comes in behind it
-    const later = Promise.all([loadBookings(), loadRatings(), loadReports(), loadMoney()]);
+    const later = Promise.all([loadBookings(), loadRatings(), loadReports(), loadMoney(), loadAsks()]);
     const [p, cars, fam, past] = await Promise.all([call<WireProfile>("profile"), send<{ cars: WireCar[] }>("cars"), send<WireFamily>("family"), loadHistory()]);
     if (p.status === 401) {
       forget();
@@ -489,15 +504,25 @@ export function useLiveAccount(): Account {
     return known ? withView(known, r.data, now) : viewCharger(r.data, now, PHOTOS);
   };
   /** A private charger this number may not use, read from the server. */
-  const privateCharger = async (id: string): Promise<PrivateCharger | null> => {
-    const r = await send<{ charger: (Omit<PrivateCharger, "asked"> & { allowed: boolean; asked: { kwh: number; amount: number | null; at: string } | null }) | null }>(`private?key=${encodeURIComponent(id)}`);
+  /** A private charger this number may not use; "allowed" once it may, null when it is not known. */
+  const privateCharger = async (id: string): Promise<PrivateCharger | "allowed" | null> => {
+    const r = await send<{ charger: (Omit<PrivateCharger, "asked"> & { allowed: boolean; asked: { id: string; kwh: number; amount: number | null; at: string } | null }) | null }>(`private?key=${encodeURIComponent(id)}`);
     const c = r.ok ? r.data.charger : null;
-    if (!c || c.allowed) return null;
-    return { id: c.id, name: c.name, site: c.site, area: c.area, current: c.current, kw: Number(c.kw), price: Number(c.price), asked: c.asked ? { kwh: Number(c.asked.kwh), amount: c.asked.amount == null ? null : Number(c.asked.amount), at: Date.parse(c.asked.at) } : null };
+    if (!c) return null;
+    if (c.allowed) return "allowed";
+    const n = (v: unknown) => (v == null ? null : Number(v));
+    return { id: c.id, name: c.name, site: c.site, area: c.area, current: c.current, kw: Number(c.kw), price: Number(c.price), lat: n(c.lat), lng: n(c.lng), asked: c.asked ? { id: c.asked.id, kwh: Number(c.asked.kwh), amount: n(c.asked.amount), at: Date.parse(c.asked.at) } : null, last: c.last ?? null };
   };
-  const askAccess = async (id: string, kwh: number, amount: number | null, note: string): Promise<string | null> => {
-    const r = await send("ask", { id, kwh, amount, note });
-    return r.ok ? null : errorOf(r, "The request could not be sent. Try again.");
+  const askAccess = async (id: string, kwh: number, amount: number | null, note: string): Promise<{ id: string } | { error: string }> => {
+    const r = await send<{ id: string }>("ask", { id, kwh, amount, note });
+    if (!r.ok) return { error: errorOf(r, "The request could not be sent. Try again.") };
+    void loadAsks();
+    return { id: r.data.id };
+  };
+  const cancelAsk = async (id: string): Promise<string | null> => {
+    const r = await send("cancelask", { id });
+    void loadAsks();
+    return r.ok ? null : errorOf(r);
   };
   const scan = async (text: string): Promise<Scanned> => {
     const code = readCode(text);
@@ -508,7 +533,7 @@ export function useLiveAccount(): Account {
     const no = async (): Promise<Scanned> => {
       if (session !== "in") return unknown;
       const p = await privateCharger(key);
-      return p ? { kind: "private", id: p.id } : unknown;
+      return p && p !== "allowed" ? { kind: "private", id: p.id } : unknown;
     };
     if (code.site) {
       const list = chargers.filter((c) => c.siteId === key);
@@ -591,6 +616,9 @@ export function useLiveAccount(): Account {
     scan,
     privateCharger,
     askAccess,
+    cancelAsk,
+    asks,
+    answered,
     loadTimes: (id) => void loadTimes(id),
     loadReviews: (id) => {
       const site = chargers.find((c) => c.id === id)?.siteId;

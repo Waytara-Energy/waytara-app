@@ -42,7 +42,7 @@ export function Top({ c, children }: { c: Charger; children?: React.ReactNode })
   );
 }
 
-export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose, onNext }: { c: Charger; car: Vehicle | null; cap: Cap | null; onCar: () => void; text: string; setText: (v: string) => void; plugged: boolean; onClose: () => void; onNext: () => void }) {
+export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose, onNext, ask }: { c: Charger; car: Vehicle | null; cap: Cap | null; onCar: () => void; text: string; setText: (v: string) => void; plugged: boolean; onClose: () => void; onNext: () => void; /** asking a private charger's owner: the button sends the request instead of paying */ ask?: { busy: boolean; error: string | null } }) {
   const [fresh, setFresh] = React.useState(true);
   // the driver types rupees, or the kWh they want; the payment is always whole rupees
   const [byKwh, setByKwh] = React.useState(false);
@@ -87,6 +87,15 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
         <T s="subhead" center c={color.text2}>
           {byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
         </T>
+        {ask?.error ? (
+          <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
+            {ask.error}
+          </T>
+        ) : ask ? (
+          <T s="footnote" center c={color.text3} style={{ marginTop: space.xs }}>
+            The owner decides. Allowed, it is yours for 7 days.
+          </T>
+        ) : null}
         {cap && cap.kwh < kwh ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
             {cap.text} {cap.kwh >= MIN_KWH && !over ? "The rest goes back to you." : ""}
@@ -107,7 +116,9 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
       />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: gap, marginHorizontal: space.l - pad }}>
         <Circle icon={X} label="Close" onPress={onClose} inCard at={52} />
-        {cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : amount < 10 ? <Button title="At least ₹10" disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(amount)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
+        {ask ? (
+          <Button title={ask.busy ? "Sending" : amount < 10 ? "At least ₹10" : kwh < 1 ? "At least 1 kWh" : kwh > 200 ? "At most 200 kWh" : "Send request"} disabled={ask.busy || amount < 10 || kwh < 1 || kwh > 200} onPress={onNext} style={{ flex: 1 }} />
+        ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : amount < 10 ? <Button title="At least ₹10" disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(amount)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
       </View>
     </View>
   );

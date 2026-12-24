@@ -34,3 +34,8 @@ export const pushAllowed = async () => canPush() && Notification.permission === 
 // the phone keeps its address fresh and forgets it at sign-out (push.native.ts); a browser's subscription stays with the browser
 export const pushAgain = async () => {};
 export const pushOff = async () => {};
+
+/** In a browser the service worker shows them; the page is not told. */
+export function onNotice(_cb: (kind: string) => void): () => void {
+  return () => undefined;
+}

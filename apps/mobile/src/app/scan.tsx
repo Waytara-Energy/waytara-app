@@ -48,7 +48,11 @@ export default function Scan() {
     last.current = code;
     const r = await s.scan(code);
     // a private charger this number is not on the list of: say so, and offer to ask the owner
-    if (r.kind === "private") return router.replace(`/private/${r.id}`);
+    if (r.kind === "private") {
+      haptic.good();
+      s.setAsk({ private: r.id });
+      return goBack(router);
+    }
     if (r.kind !== "charger" && r.kind !== "site") return fail(r.kind);
     haptic.good();
     // a site with several chargers: which one is it?

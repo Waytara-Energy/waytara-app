@@ -3,7 +3,7 @@ import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View }
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { ArrowLeft, ArrowRight, LocateFixed, ScanQrCode } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Clock, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
@@ -21,7 +21,9 @@ import { bearing, useHeading } from "@/ui/heading";
 import { NeedleIcon } from "@/ui/needle";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
-import { placeText, type Charger } from "@/data/chargers";
+import { kwhFor, placeText, type Charger } from "@/data/chargers";
+import type { PrivateCharger } from "@/data/scan";
+import { AskWaitStep, asCharger, PrivateStep } from "@/screens/private";
 import { CLOSE_ZOOM, kmBetween, ROUGH, zoomFor, type Here } from "@/data/here";
 import { LIVE } from "@/data/live/on";
 import { SAMPLE_CAR } from "@/data/sample";
@@ -55,7 +57,7 @@ const IN_PAY: Step[] = ["paying", "starting", "nostart"];
 /** Steps under the reminder of the next booking. */
 const REMIND: Step[] = ["chargers", "amount", "allowance", "pay"];
 const TROUBLE: Step[] = ["nolocation", "nointernet", "empty"];
-const BACK: Partial<Record<Step, Step>> = { code: "phone", tap: "chargers", tapnew: "chargers", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers", book: "chargers", booked: "chargers", booking: "chargers", missed: "chargers" };
+const BACK: Partial<Record<Step, Step>> = { private: "chargers", askamount: "private", askwait: "chargers", code: "phone", tap: "chargers", tapnew: "chargers", amount: "chargers", allowance: "chargers", pay: "amount", paying: "pay", done: "chargers", book: "chargers", booked: "chargers", booking: "chargers", missed: "chargers" };
 
 /** Looking for chargers takes at least this long, so the radar does not only flash up. */
 const LOOKING = LIVE ? 3000 : 2600;
@@ -113,8 +115,14 @@ export default function Home() {
     return s.chargers.filter((x) => (onMap(x) && kmBetween(h, x) <= listKm) || x.id === kept).sort((x, y) => (onMap(x) ? kmBetween(h, x) : 0) - (onMap(y) ? kmBetween(h, y) : 0));
   }, [s.chargers, s.here, listKm, kept]);
   const at = Math.max(0, list.findIndex((x) => x.id === sel));
+  /** the driver went to another place by hand: the map flies there instead of fitting the driver and the charger */
+  const byHand = React.useRef(false);
+  React.useEffect(() => {
+    if (step === "finding") byHand.current = false;
+  }, [step]);
   const setAt = (i: number) => {
     picked.current = true;
+    byHand.current = true;
     setSel(list[i]?.id ?? null);
   };
   /** the arrows go from place to place, not from charger to charger */
@@ -175,6 +183,12 @@ export default function Home() {
   const c = s.live && step === "charging" ? s.live.c : s.last && step === "done" ? s.last.c : booking && (["booked", "booking", "missed"].includes(step) || (step === "book" && moving)) ? booking.c : (list[at] as Charger | undefined);
   /** where closing something leads: to the charge while one runs */
   const home: Step = s.live ? "charging" : "chargers";
+  // a private charger this number may not use: the card says so, takes the amount for a request, and waits for the owner
+  const [priv, setPriv] = React.useState<PrivateCharger | null>(null);
+  const privStep = (step === "private" || step === "askamount" || step === "askwait") && !!priv;
+  const [askBusy, setAskBusy] = React.useState(false);
+  const [askErr, setAskErr] = React.useState<string | null>(null);
+  const [askNow, setAskNow] = React.useState(() => Date.now());
   const chosen = CHOSEN.includes(step);
   const paying = Number(amount) || 0;
 
@@ -345,6 +359,22 @@ export default function Home() {
     if (!a || !s.ready) return;
     s.setAsk(null);
     setOpen(false);
+    if (a.private) {
+      const id = a.private;
+      void (async () => {
+        const p = await s.privateCharger(id);
+        // allowed meanwhile: it is one of this driver's chargers now
+        if (p === "allowed") {
+          await s.reload();
+          return s.setAsk({ charger: id, charge: true });
+        }
+        if (!p) return;
+        setPriv(p);
+        setAskErr(null);
+        setStep(p.asked ? "askwait" : "private");
+      })();
+      return;
+    }
     if (a.charger) {
       const x = s.chargers.find((y) => y.id === a.charger);
       if (!x) return first();
@@ -370,6 +400,63 @@ export default function Home() {
     } else if (a.step) setStep(a.step);
   });
   React.useEffect(() => asked(), [s.ask, s.ready]);
+
+  // the private charger's card: the nearest charger instead, the request, and the wait for the owner's answer
+  const leavePrivate = () => {
+    setPriv(null);
+    setStep(home);
+  };
+  const nearest = () => {
+    setPriv(null);
+    byHand.current = false;
+    if (s.here) setSel(s.near(s.here) || sel);
+    setKey((k) => k + 1);
+    setStep("chargers");
+  };
+  const sendAsk = async () => {
+    if (!priv) return;
+    const rupee = Number(amount) || 0;
+    const kwh = kwhFor(rupee, priv.price);
+    setAskBusy(true);
+    setAskErr(null);
+    const r = await s.askAccess(priv.id, kwh, rupee, "");
+    setAskBusy(false);
+    if ("error" in r) return setAskErr(r.error);
+    haptic.good();
+    setAskNow(Date.now());
+    setPriv({ ...priv, asked: { id: r.id, kwh, amount: rupee, at: Date.now() }, last: null });
+    setStep("askwait");
+  };
+  const cancelAsk = async () => {
+    if (!priv?.asked) return;
+    await s.cancelAsk(priv.asked.id);
+    setPriv({ ...priv, asked: null });
+    setStep("private");
+  };
+  // while waiting: asked again every 10 seconds, and at once when a notification about it came; allowed, the charge goes on
+  const askCheck = React.useEffectEvent(async () => {
+    if (!priv || step !== "askwait") return;
+    setAskNow(Date.now());
+    const p = await s.privateCharger(priv.id);
+    if (p === "allowed") {
+      haptic.good();
+      await s.reload();
+      setPriv(null);
+      return s.setAsk({ charger: priv.id, charge: true });
+    }
+    if (p && !p.asked) {
+      setPriv(p);
+      setStep("private");
+    }
+  });
+  React.useEffect(() => {
+    if (step !== "askwait") return;
+    const t = setInterval(() => void askCheck(), 10_000);
+    return () => clearInterval(t);
+  }, [step]);
+  React.useEffect(() => {
+    if (step === "askwait") void askCheck();
+  }, [s.answered]);
 
   // set up from the card: go on with it
   const set = step === "tapnew" && s.tap.on;
@@ -422,6 +509,7 @@ export default function Home() {
   const every = look || step === "empty";
   // one pin per place: the number on it says how many chargers it has; its colour is the best of their states
   const pins = React.useMemo(() => {
+    if (privStep && priv && priv.lat !== null && priv.lng !== null) return [{ id: priv.id, lat: priv.lat, lng: priv.lng, state: "off", count: 1, label: `${priv.site}, private charger` } as const];
     if (!chosen && !every) return [];
     const by = new Map<string, Charger[]>();
     for (const x of (every ? s.chargers : list).filter(onMap)) {
@@ -433,7 +521,7 @@ export default function Home() {
       const state = g.some((y) => y.state === "free") ? "free" : g.some((y) => y.state === "busy") ? "busy" : "off";
       return { id: x.id, lat: x.lat, lng: x.lng, state, count: g.length, label: g.length > 1 ? `${x.site}, ${g.length} chargers` : `${x.site}, ${x.label}` } as const;
     });
-  }, [chosen, every, s.chargers, list, c?.id]);
+  }, [chosen, every, s.chargers, list, c?.id, privStep, priv]);
   const browsing = step === "chargers";
   const all = React.useMemo(() => middle(look ? s.chargers : list), [look, s.chargers, list]);
   // the road distance of the charger on the card and the two either side of it (the ones on the screen), once per 500 m
@@ -445,14 +533,15 @@ export default function Home() {
   }, [roadKey, hereKey]);
   const onMe = browsing && aim?.at === sel ? aim.here : null;
   const [lat, lng] = c && onMap(c) ? [c.lat, c.lng] : [null, null];
-  // a charger within 25 km of the driver: the map shows both, the driver's dot and the charger
+  // a charger within 25 km of the driver: the map first shows both, the driver's dot and the charger; once the driver goes to
+  // another place (swipe, arrows, a pin) the map flies to that place
   const near = chosen && lat !== null && s.here && c && s.km(c) <= 25 ? { lat: s.here.lat, lng: s.here.lng } : undefined;
   const nearKey = near ? `${near.lat.toFixed(3)},${near.lng.toFixed(3)}` : "";
   const focus = React.useMemo(
-    () => (widening ? { lat: widening.lat, lng: widening.lng, zoom: zoomForKm(widening.km, widening.lat, width), key: reach } : onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: near } : look || chosen ? all : null),
+    () => (privStep && priv && priv.lat !== null && priv.lng !== null ? { lat: priv.lat, lng: priv.lng, zoom: CLOSE_ZOOM, key } : widening ? { lat: widening.lat, lng: widening.lng, zoom: zoomForKm(widening.km, widening.lat, width), key: reach } : onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: byHand.current ? undefined : near } : look || chosen ? all : null),
     // near changes with every step of the driver: only a move of about 100 m counts
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [widening?.km, onMe, chosen, look, lat, lng, all, key, nearKey],
+    [widening?.km, onMe, chosen, look, lat, lng, all, key, nearKey, privStep, priv?.id],
   );
   const onPin = React.useCallback(
     async (id: string) => {
@@ -467,6 +556,7 @@ export default function Home() {
       if (!browsing) return;
       setAim(null);
       picked.current = true;
+      byHand.current = true;
       setSel(id);
       setKey((k) => k + 1);
     },
@@ -480,7 +570,7 @@ export default function Home() {
   const [north, setNorth] = React.useState(0);
   const facing = useHeading(compass && step === "chargers" && !open);
   React.useEffect(() => setCompass(false), [at, open]);
-  const mapNeedsMe = chosen || step === "finding" || step === "nolocation" || step === "empty";
+  const mapNeedsMe = chosen || privStep || step === "finding" || step === "nolocation" || step === "empty";
   useFollow(mapNeedsMe, again, s.setHere);
   const show = (here: Here) => {
     setAim({ here, at: sel, t: Date.now() });
@@ -743,6 +833,12 @@ export default function Home() {
             }}
           />
         );
+      case "private":
+        return priv ? <PrivateStep p={priv} onNearest={nearest} onAsk={() => { setAmount(""); setAskErr(null); setStep("askamount"); }} onClose={leavePrivate} /> : null;
+      case "askamount":
+        return priv ? <AmountStep c={asCharger(priv)} car={s.car} cap={null} onCar={toCars} text={amount} setText={setAmount} plugged onClose={() => setStep("private")} onNext={() => void sendAsk()} ask={{ busy: askBusy, error: askErr }} /> : null;
+      case "askwait":
+        return priv ? <AskWaitStep p={priv} now={askNow} onCancel={() => void cancelAsk()} onNearest={nearest} onClose={leavePrivate} /> : null;
       case "finding":
         return null;
       case "ready":
@@ -957,7 +1053,7 @@ export default function Home() {
     return null;
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={privStep ? (priv?.id ?? null) : chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {/* the map is a web view: Android must never draw it into a blur layer (Android 17's WebView crashes the app doing that), so the
@@ -1006,6 +1102,24 @@ export default function Home() {
         {s.soon && s.signedIn && !open && REMIND.includes(step) && !(step === "amount" && height < 740) ? (
           <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={{ position: "absolute", top: top + 48 + space.m, left: margin + 36, right: margin, alignItems: "flex-end" }}>
             <BookingPill b={s.soon} onPress={() => s.soon && see(s.soon.id)} />
+          </Animated.View>
+        ) : null}
+        {s.asks.length && s.signedIn && !open && !privStep && REMIND.includes(step) ? (
+          <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={{ position: "absolute", top: top + 48 + space.m + (s.soon ? size.tap + space.s : 0), left: margin + 36, right: margin, alignItems: "flex-end" }}>
+            {/* a request for a private charger waits for its owner: like a booking, it stays on the map until it is answered */}
+            <Press label={`Waiting for approval at ${s.asks[0].site}`} onPress={() => s.setAsk({ private: s.asks[0].chargerId })}>
+              <Glass radius={size.tap / 2} interactive style={{ height: size.tap, flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.l }}>
+                <View>
+                  <Clock size={18} color={color.amber} />
+                </View>
+                <T s="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} c={color.amber} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                  Waiting for approval
+                </T>
+                <T s="footnote" c={color.text2} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ flexShrink: 1 }}>
+                  {s.asks[0].site}
+                </T>
+              </Glass>
+            </Press>
           </Animated.View>
         ) : null}
         {page ? null : <MorphCard step={open ? "detail" : step} bottom={bottom} fill={open || step === "vehicle" || step === "book"} max={open && !tall ? Math.min(height - top - 60 - bottom, Math.round(height * 0.55)) : height - top - 60 - bottom} onHeight={setCardH}>

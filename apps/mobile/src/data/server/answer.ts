@@ -299,14 +299,28 @@ async function privateOf(params: URLSearchParams): Promise<Res> {
 /** Asks a private charger's owner for access, for this many kWh. */
 async function ask(body?: Data): Promise<Res> {
   if (!(await me())) return OUT();
-  const { error } = await server().rpc("ask_access", {
+  const { data, error } = await server().rpc("ask_access", {
     p_charger: String(body?.id ?? ""),
     p_kwh: Number(body?.kwh),
     p_amount: body?.amount == null ? null : Number(body.amount),
     p_note: typeof body?.note === "string" ? body.note : null,
   });
   if (error) return no(error.code === "P0001" && error.message ? error.message : "The request could not be sent. Try again.");
-  return ok({});
+  return ok({ id: data });
+}
+/** Takes back a request that still waits for the owner. */
+async function cancelAsk(body?: Data): Promise<Res> {
+  if (!(await me())) return OUT();
+  const { error } = await server().rpc("cancel_ask", { p_ask: String(body?.id ?? "") });
+  return error ? no("That did not work. Please try again.") : ok({});
+}
+/** The driver's requests that wait for an owner. */
+async function myAsks(): Promise<Res> {
+  const u = await me();
+  if (!u) return OUT();
+  const { data, error } = await server().from("access_asks").select("id, charger_id, kwh, amount, created_at, sites(name)").eq("user_id", u.id).eq("status", "pending").order("created_at", { ascending: false });
+  if (error) return no("WayTara cannot be reached. Try again.", 502);
+  return ok({ asks: (data ?? []).map((a: Row) => ({ id: a.id, chargerId: a.charger_id, site: a.sites?.name ?? "", kwh: Number(a.kwh), amount: a.amount == null ? null : Number(a.amount), at: Date.parse(a.created_at) })) });
 }
 
 async function view(id: string | null): Promise<Res> {
@@ -796,6 +810,10 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
         return await privateOf(params);
       case "ask":
         return await ask(b);
+      case "cancelask":
+        return await cancelAsk(b);
+      case "asks":
+        return await myAsks();
       case "pay":
         return await pay(b ?? {});
       case "start":

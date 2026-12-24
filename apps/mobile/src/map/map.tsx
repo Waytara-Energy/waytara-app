@@ -23,6 +23,59 @@ export interface Pin {
 }
 
 const TONE = { free: "#16a862", busy: "#f59e0b", off: "#7c8782" };
+const RANK = { free: 0, busy: 1, off: 2 };
+
+/** One mark on the map: a single place, or a bubble of places that would touch at this zoom. */
+type Spot = { key: string; lat: number; lng: number; one?: Pin; pins: Pin[]; chargers: number; state: Pin["state"] };
+
+/** How close (in screen points) two pins may come before they are one bubble. */
+const NEAR = 54;
+
+/**
+ * The pins in groups for this zoom, worked out on the whole zoom level so they do not change while the map is moved. From zoom 14
+ * every place stands on its own. The chosen pin is never in a group.
+ */
+function group(pins: Pin[], zoom: number, keep: string | null): Spot[] {
+  const z = Math.floor(zoom);
+  const single = (p: Pin): Spot => ({ key: p.id, lat: p.lat, lng: p.lng, one: p, pins: [p], chargers: p.count ?? 1, state: p.state });
+  if (z >= 14) return pins.map(single);
+  const size = 512 * 2 ** z;
+  const xy = (p: Pin) => {
+    const s = Math.sin((p.lat * Math.PI) / 180);
+    return [((p.lng + 180) / 360) * size, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * size] as const;
+  };
+  // the chosen one first, then the ones that work and the bigger places: they are what a bubble starts from
+  const order = [...pins].sort((a, b) => (a.id === keep ? -1 : b.id === keep ? 1 : 0) || RANK[a.state] - RANK[b.state] || (b.count ?? 1) - (a.count ?? 1));
+  const at = new Map(order.map((p) => [p.id, xy(p)]));
+  const used = new Set<string>();
+  const out: Spot[] = [];
+  for (const p of order) {
+    if (used.has(p.id)) continue;
+    used.add(p.id);
+    if (p.id === keep) {
+      out.push(single(p));
+      continue;
+    }
+    const [x, y] = at.get(p.id)!;
+    const near = [p];
+    for (const q of order) {
+      if (used.has(q.id) || q.id === keep) continue;
+      const [qx, qy] = at.get(q.id)!;
+      if (Math.hypot(qx - x, qy - y) < NEAR) {
+        used.add(q.id);
+        near.push(q);
+      }
+    }
+    if (near.length === 1) {
+      out.push(single(p));
+      continue;
+    }
+    const chargers = near.reduce((n, q) => n + (q.count ?? 1), 0);
+    const best = near.reduce((b, q) => (RANK[q.state] < RANK[b] ? q.state : b), "off" as Pin["state"]);
+    out.push({ key: `g:${near.map((q) => q.id).sort().join(",")}`, lat: near.reduce((n, q) => n + q.lat, 0) / near.length, lng: near.reduce((n, q) => n + q.lng, 0) / near.length, pins: near, chargers, state: best });
+  }
+  return out;
+}
 
 /** A ring of `km` around a place, for the map. */
 function circle(at: { lat: number; lng: number }, km: number) {
@@ -61,45 +114,101 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
     };
   }, []);
 
-  React.useEffect(() => {
+  // the pins, grouped like on a real map: pins that would touch at this zoom become one bubble with the number of chargers in it.
+  // The groups are worked out per whole zoom level (like supercluster), so they stay put while the map is moved and only change
+  // when it is zoomed. The chosen charger is never put in a group. A bubble pressed zooms in until its pins come apart.
+  const pads = React.useRef({ top: padTop, bottom: padBottom });
+  pads.current = { top: padTop, bottom: padBottom };
+  const draw = React.useRef<() => void>(() => undefined);
+  draw.current = () => {
     const m = map.current;
     if (!m) return;
+    const want = new Map<string, Spot>();
+    for (const g of group(pins, m.getZoom(), selected)) want.set(g.key, g);
     for (const [id, x] of marks.current)
-      if (!pins.some((p) => p.id === id)) {
+      if (!want.has(id)) {
         x.m.remove();
         marks.current.delete(id);
       }
-    for (const p of pins) {
-      let x = marks.current.get(p.id);
+    for (const g of want.values()) {
+      let x = marks.current.get(g.key);
       if (!x) {
         const el = document.createElement("button");
         el.type = "button";
-        el.setAttribute("aria-label", p.label);
-        el.style.cssText = "position:relative;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer";
-        el.innerHTML = `<span style="display:flex;width:32px;height:32px;margin:6px;border-radius:99px;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.9);box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.6);transition:transform .35s cubic-bezier(.2,.9,.3,1.2)"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span class="pin-n" style="position:absolute;top:0;right:0;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#fff;color:#000;font:700 11px/18px system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);display:none"></span>`;
+        // absolute: the map places each pin with a transform; in the page's flow they would stand next to each other
+        el.style.cssText = "position:absolute;top:0;left:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent";
+        el.innerHTML = g.one
+          ? `<span class="pin-dot" style="display:flex;width:32px;height:32px;margin:6px;border-radius:99px;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.9);box-sizing:border-box;box-shadow:0 4px 14px rgba(0,0,0,.6);transition:transform .35s cubic-bezier(.2,.9,.3,1.2);animation:pin-in .28s cubic-bezier(.2,.9,.3,1.2)"><svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span><span class="pin-n" style="position:absolute;top:0;right:0;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#fff;color:#000;font:700 11px/18px system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.5);display:none"></span>`
+          : `<span class="pin-dot" style="display:flex;margin:4px;border-radius:99px;align-items:center;justify-content:center;border:2px solid rgba(255,255,255,.92);box-sizing:border-box;box-shadow:0 0 0 6px rgba(22,168,98,.18),0 4px 14px rgba(0,0,0,.6);color:#fff;font:700 15px system-ui,sans-serif;animation:pin-in .28s cubic-bezier(.2,.9,.3,1.2)"></span>`;
         el.addEventListener("click", (e) => {
           e.stopPropagation();
-          void tap.current(p.id);
+          const now = spots.current.get(g.key);
+          if (!now) return;
+          if (now.one) return void tap.current(now.one.id);
+          // a bubble: zoom in on its pins until they come apart
+          const mm = map.current;
+          if (!mm) return;
+          const lats = now.pins.map((q) => q.lat);
+          const lngs = now.pins.map((q) => q.lng);
+          const { top, bottom } = pads.current;
+          mm.fitBounds(
+            [
+              [Math.min(...lngs), Math.min(...lats)],
+              [Math.max(...lngs), Math.max(...lats)],
+            ],
+            { padding: { top: top + 40, bottom: Math.min(bottom + 40, mm.getContainer().clientHeight - top - 140), left: 60, right: 60 }, maxZoom: Math.max(mm.getZoom() + 2, 13), duration: 650 },
+          );
         });
-        x = { m: new ml.Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(m), el };
-        marks.current.set(p.id, x);
-      }
-      const dot = x.el.firstElementChild as HTMLElement;
+        x = { m: new ml.Marker({ element: el }).setLngLat([g.lng, g.lat]).addTo(m), el };
+        marks.current.set(g.key, x);
+      } else x.m.setLngLat([g.lng, g.lat]);
+      const dot = x.el.querySelector(".pin-dot") as HTMLElement;
       const n = x.el.querySelector(".pin-n") as HTMLElement | null;
-      if (n) {
-        n.textContent = p.count && p.count > 1 ? String(p.count) : "";
-        n.style.display = p.count && p.count > 1 ? "block" : "none";
+      if (g.one) {
+        const p = g.one;
+        if (n) {
+          n.textContent = p.count && p.count > 1 ? String(p.count) : "";
+          n.style.display = p.count && p.count > 1 ? "block" : "none";
+        }
+        x.el.setAttribute("aria-label", p.label);
+        x.el.style.width = x.el.style.height = "44px";
+        dot.style.background = TONE[p.state];
+        dot.style.transform = p.id === selected ? "scale(1.35)" : "scale(1)";
+        // the chosen one is on top, then the ones that work
+        x.el.style.zIndex = p.id === selected ? "4" : p.state === "free" ? "2" : p.state === "busy" ? "1" : "0";
+      } else {
+        // a bubble grows a little with the number of chargers in it
+        const at = Math.round(Math.min(56, 36 + Math.log2(g.chargers) * 4));
+        x.el.style.width = x.el.style.height = `${at + 8}px`;
+        dot.style.width = dot.style.height = `${at}px`;
+        dot.style.background = TONE[g.state];
+        dot.style.boxShadow = `0 0 0 6px ${TONE[g.state]}33,0 4px 14px rgba(0,0,0,.6)`;
+        dot.textContent = String(g.chargers);
+        x.el.setAttribute("aria-label", `${g.chargers} chargers at ${g.pins.length} places here. Zoom in`);
+        x.el.style.zIndex = "3";
       }
-      x.el.setAttribute("aria-label", p.label);
-      dot.style.background = TONE[p.state];
-      dot.style.transform = p.id === selected ? "scale(1.35)" : "scale(1)";
-      // where two are close together, the chosen one is on top, then the ones that work
-      x.el.style.zIndex = p.id === selected ? "3" : p.state === "free" ? "2" : p.state === "busy" ? "1" : "0";
       // a finger that starts on it moves the map
       x.el.style.pointerEvents = quiet ? "none" : "auto";
       (x.el as HTMLButtonElement).disabled = !!quiet;
     }
-  }, [pins, quiet, selected]);
+    spots.current = want;
+  };
+  const spots = React.useRef(new Map<string, Spot>());
+  React.useEffect(() => draw.current(), [pins, quiet, selected]);
+  // grouped again only when the zoom passes a whole level
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    let level = Math.floor(m.getZoom());
+    const zoom = () => {
+      const z = Math.floor(m.getZoom());
+      if (z === level) return;
+      level = z;
+      draw.current();
+    };
+    m.on("zoom", zoom);
+    return () => void m.off("zoom", zoom);
+  }, []);
 
   // where the phone is: a blue dot, and a circle as large as the phone is unsure
   const dot = React.useRef<ml.Marker | null>(null);
@@ -271,13 +380,22 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
       return;
     }
     // outside compass mode the map is always flat, north up
-    map.current?.easeTo({ center: [focus.lng, focus.lat], zoom: focus.zoom, bearing: 0, pitch: 0, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 }, duration: quick ? 0 : 800 });
+    // like Apple and Google maps: a short move glides, a long one flies (out, across, and in again on the place)
+    const m = map.current;
+    if (!m) return;
+    const to = { center: [focus.lng, focus.lat] as [number, number], zoom: focus.zoom, bearing: 0, pitch: 0, padding: { top: padTop, bottom: padBottom, left: 0, right: 0 } };
+    if (quick) return void m.jumpTo(to);
+    const here = m.project([focus.lng, focus.lat]);
+    const c = m.getContainer();
+    const far = Math.hypot(here.x - c.clientWidth / 2, here.y - c.clientHeight / 2) > Math.max(c.clientWidth, c.clientHeight) * 0.6 || Math.abs(m.getZoom() - focus.zoom) > 2.5;
+    if (far) m.flyTo({ ...to, curve: 1.42, speed: 1.6, maxDuration: 1800, essential: true });
+    else m.easeTo({ ...to, duration: 650 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, padTop, padBottom, still]);
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "#0a0f0c" }}>
-      <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}.me-halo{position:absolute;inset:-7px;border-radius:99px;background:${color.me};opacity:.18}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
+      <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}.me-halo{position:absolute;inset:-7px;border-radius:99px;background:${color.me};opacity:.18}@keyframes pin-in{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
       <div ref={box} style={{ width: "100%", height: "100%", opacity: ready ? 1 : 0, transition: "opacity .35s ease-out" }} />
       <div role="status" style={{ position: "absolute", top: padTop + 8, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
         {waiting ? <span style={{ padding: "8px 14px", borderRadius: 99, background: "rgba(16,24,20,.92)", border: "1px solid rgba(255,255,255,.12)", color: "#e8f0ec", font: "500 13px -apple-system, system-ui, sans-serif" }}>No internet for the map. Trying again…</span> : null}

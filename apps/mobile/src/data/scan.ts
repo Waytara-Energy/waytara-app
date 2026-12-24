@@ -20,9 +20,20 @@ export type PrivateCharger = {
   current: "ac" | "dc";
   kw: number;
   price: number;
+  /** where the place is, for the map; null when not known */
+  lat: number | null;
+  lng: number | null;
   /** asked already, waiting for the owner */
-  asked: { kwh: number; amount: number | null; at: number } | null;
+  asked: { id: string; kwh: number; amount: number | null; at: number } | null;
+  /** the last request of the past two hours: the owner said no, or did not answer within 30 minutes */
+  last: "declined" | "expired" | null;
 };
+
+/** A request for access that waits for the owner, for the pill on the map (like a booking). */
+export type MyAsk = { id: string; chargerId: string; site: string; kwh: number; amount: number | null; at: number };
+
+/** A request runs out when the owner has not answered in this time (the server does it: supabase/migrations/…_ask_expiry.sql). */
+export const ASK_MINUTES = 30;
 
 const CODE = /^https:\/\/charge\.waytaraenergy\.com\/([cs])\/([\w-]+)\/?(?:[?#].*)?$/i;
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
