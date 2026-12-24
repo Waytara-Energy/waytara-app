@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.waytaraenergy.app",
+      "sha256_cert_fingerprints": [
+        "F1:94:CF:66:53:97:A2:34:D4:D1:7F:2F:97:58:98:AF:90:2F:D4:DA:4E:6C:76:8C:A8:E8:86:80:15:99:86:9E"
+      ]
+    }
+  }
+]
