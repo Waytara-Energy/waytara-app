@@ -3,7 +3,7 @@ import { BackHandler, Linking, Platform, StyleSheet, useWindowDimensions, View }
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { ArrowLeft, ArrowRight, Car, Clock, LocateFixed, ScanQrCode } from "lucide-react-native";
+import { ArrowLeft, ArrowRight, Clock, LocateFixed, ScanQrCode } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
@@ -1166,17 +1166,14 @@ export default function Home() {
             )}
             {roadTime ? (
               <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(140)} accessible accessibilityRole="text" accessibilityLabel={`${roadTime.min ? `${roadTime.min} min drive, ` : ""}${roadTime.far}`}>
-                {/* like the weather on a lock screen: an icon, the big number, the small line under it */}
-                <Glass radius={18} style={{ width: size.circle * 2 + space.m, flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: space.m, paddingVertical: space.s }}>
-                  <Car size={22} color={color.greenText} />
-                  <View style={{ flex: 1 }}>
-                    <T s="headline" numberOfLines={1}>{roadTime.min ? `${roadTime.min} min` : roadTime.far}</T>
-                    {roadTime.min ? (
-                      <T s="footnote" c={color.text2} numberOfLines={1}>
-                        {roadTime.far}
-                      </T>
-                    ) : null}
-                  </View>
+                {/* one quiet pill, as tall and as wide as the two arrows under it: the time, then the length, nothing else */}
+                <Glass radius={size.circle / 2} style={{ width: size.circle * 2 + space.m, height: size.circle, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                  <T s="headline" numberOfLines={1}>{roadTime.min ? `${roadTime.min} min` : roadTime.far}</T>
+                  {roadTime.min ? (
+                    <T s="subhead" c={color.text2} numberOfLines={1}>
+                      {roadTime.far}
+                    </T>
+                  ) : null}
                 </Glass>
               </Animated.View>
             ) : null}
