@@ -25,6 +25,12 @@ export const UNIT_NAME: Record<Kind, { one: string; many: string }> = {
 
 export type Status = "free" | "charging" | "booked" | "offline" | "fault" | "maintenance";
 export type Session = { who: string; phone: string; car: string; start: number; kw: number; by: "UPI" | "Wallet" | "Free" | "Monthly bill"; staff?: boolean };
+/** A peak or off-peak price: on these days, between these times (minutes after midnight; from > to runs past midnight), ₹/kWh before GST. */
+export type Band = { days: "all" | "weekdays" | "weekends"; hours: [number, number]; price: number };
+/** What the site's owner or manager tells drivers: a notice, the way in, up to 5 amenities, the opening hours. */
+export type SiteInfo = { notice: string | null; note: string | null; facilities: string[]; hours: [number, number] | null; weekend: [number, number] | null };
+export const NO_INFO: SiteInfo = { notice: null, note: null, facilities: [], hours: null, weekend: null };
+
 export type MCharger = {
   id: string;
   name: string;
@@ -36,6 +42,8 @@ export type MCharger = {
   booking: boolean;
   /** opening hours, minutes after midnight; null: always open */
   hours: [number, number] | null;
+  /** peak and off-peak prices; outside them the usual price */
+  bands?: Band[];
   session?: Session;
   /** what went wrong, or when it was last heard from */
   note?: string;
@@ -102,6 +110,8 @@ export type Site = {
   area: string;
   kind: Kind;
   gst: string | null;
+  /** what drivers see about the site, set by its owner or manager */
+  info?: SiteInfo;
   chargers: MCharger[];
   units: Unit[];
   people: Person[];
@@ -142,6 +152,25 @@ export const STATUS: Record<Status, { title: string; tint: "green" | "blue" | "a
 
 export const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 export const hoursText = (h: [number, number] | null, none = "Any time") => (h ? `${hhmm(h[0])} to ${hhmm(h[1])}` : none);
+/** "6 pm", "6:30 am", "midnight": a time as drivers read it. */
+export const clockText = (m: number) => {
+  const h = Math.floor(m / 60) % 24;
+  const min = m % 60;
+  if (h === 0 && min === 0) return "midnight";
+  if (h === 12 && min === 0) return "noon";
+  return `${h % 12 || 12}${min ? `:${String(min).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+};
+export const DAY_NAME: Record<Band["days"], string> = { all: "Every day", weekdays: "Mon to Fri", weekends: "Sat and Sun" };
+/** "Mon to Fri, 6 pm to 10 pm": when a band applies. */
+export const bandWhen = (b: Band) => `${DAY_NAME[b.days]}, ${clockText(b.hours[0])} to ${clockText(b.hours[1])}`;
+/** Whether two bands share a minute (on a weekday or a weekend day). */
+export function bandsOverlap(a: Band, b: Band) {
+  const days = (x: Band) => (x.days === "all" ? ["wd", "we"] : x.days === "weekdays" ? ["wd"] : ["we"]);
+  if (!days(a).some((d) => days(b).includes(d))) return false;
+  const inside = (x: Band, m: number) => (x.hours[0] < x.hours[1] ? m >= x.hours[0] && m < x.hours[1] : m >= x.hours[0] || m < x.hours[1]);
+  for (let m = 0; m < 1440; m += 15) if (inside(a, m) && inside(b, m)) return true;
+  return false;
+}
 
 /** The number for people who may see it; others see only its end. */
 export const phoneFor = (phone: string, full: boolean) => (full ? `+91 ${phone.slice(0, 5)} ${phone.slice(5)}` : `+91 ••••• ${phone.slice(-5)}`);
@@ -234,7 +263,7 @@ export function sampleSites(now = Date.now()): Site[] {
     kind: "mall",
     gst: "33ABCDE1234F1Z5",
     chargers: [
-      ch("m1", "B2 · DC 1", 60, 22, "charging", { booking: true, hours: [600, 1380], session: { who: "Karthik S", phone: "9999900021", car: "Tata Nexon EV", start: ago(26), kw: 48, by: "UPI" }, today: { kwh: 96.4, money: 2121, charges: 4 } }),
+      ch("m1", "B2 · DC 1", 60, 22, "charging", { booking: true, hours: [600, 1380], bands: [{ days: "weekdays", hours: [1080, 1320], price: 26 }], session: { who: "Karthik S", phone: "9999900021", car: "Tata Nexon EV", start: ago(26), kw: 48, by: "UPI" }, today: { kwh: 96.4, money: 2121, charges: 4 } }),
       ch("m2", "B2 · DC 2", 60, 22, "free", { booking: true, hours: [600, 1380], today: { kwh: 61.0, money: 1342, charges: 3 } }),
       ch("m3", "B2 · AC 3", 22, 16, "booked", { booking: true, hours: [600, 1380], note: "Booked for 25 min from now", today: { kwh: 18.2, money: 291, charges: 1 } }),
       ch("m4", "B2 · AC 4", 22, 16, "fault", { hours: [600, 1380], note: "Earth fault since 09:40. WayTara is told.", today: { kwh: 6.1, money: 98, charges: 1 } }),

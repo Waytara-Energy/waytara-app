@@ -3,8 +3,9 @@ import { Dimensions, Keyboard, ScrollView, TextInput, View } from "react-native"
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
-import { CalendarPlus, Heart, Info, LifeBuoy, MapPin, Navigation, SquarePen, Star, Tag, type LucideIcon } from "lucide-react-native";
+import { CalendarPlus, Clock, Heart, Info, LifeBuoy, MapPin, Navigation, SquarePen, Star, Tag, type LucideIcon } from "lucide-react-native";
 import { router } from "expo-router";
+import { clockText, DAY_NAME } from "@/data/manage";
 import { FACILITY } from "@/ui/facility";
 import { hoursText, kmText, placeText, stateText, type Charger, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
@@ -236,6 +237,33 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
               })}
             </View>
           </>
+        ) : null}
+
+        {c.bands?.length && !c.allowance && !c.noPrice ? (
+          // peak and off-peak: the price of each time of day, and the usual one outside them (all before GST)
+          <View accessibilityRole="summary" style={{ marginTop: space.xxl, padding: space.l, gap: space.s, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.well, borderWidth: 0.5, borderColor: color.line }}>
+            <T s="footnote" c={color.text2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+              Price by time of day
+            </T>
+            {c.bands.map((b, i) => (
+              <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+                <Clock size={15} color={b.price > (c.usualPrice ?? c.price) ? color.amber : color.greenText} />
+                <T s="footnote" style={{ flex: 1 }} numberOfLines={1}>
+                  {`${DAY_NAME[b.days]}, ${clockText(b.from)} to ${clockText(b.to)}`}
+                </T>
+                <T s="footnote" style={{ fontFamily: "Poppins_600SemiBold", fontVariant: ["tabular-nums"] }}>{`₹${b.price}/kWh`}</T>
+              </View>
+            ))}
+            {c.usualPrice ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+                <Clock size={15} color={color.text3} />
+                <T s="footnote" c={color.text2} style={{ flex: 1 }}>
+                  Other times
+                </T>
+                <T s="footnote" c={color.text2} style={{ fontVariant: ["tabular-nums"] }}>{`₹${c.usualPrice}/kWh`}</T>
+              </View>
+            ) : null}
+          </View>
         ) : null}
 
         {c.facilities.length ? (

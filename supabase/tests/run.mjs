@@ -221,6 +221,35 @@ await check("support chat: photos from the own folder only, closed chats are rat
   await refused("karthik", "select public.rate_report($1, 1)", [r], "a chat of yours");
 });
 
+await check("site details, peak prices and receipt numbers: only the owner or manager sets them, receipts run in a series", async () => {
+  // the site's details are the owner's or manager's, not WayTara's and not a driver's
+  await refused("test", "select public.save_site_info($1, '{\"update_text\": \"Hi\"}')", [site("marina")], "only the owner or manager");
+  await keep("sanjay", "select public.save_site_info($1, $2)", [site("marina"), { update_text: "Visitors parking, gate 2", note: "Basement B2, follow the green signs", facilities: ["restroom", "cafe", "cctv"], open_from: 420, open_to: 1380, weekend_from: null, weekend_to: null }]);
+  const m = await one("service", "select update_text, note, facilities, open_from, open_to from public.sites where id = $1", [site("marina")]);
+  eq([m.update_text, m.note, m.open_from, m.open_to], ["Visitors parking, gate 2", "Basement B2, follow the green signs", 420, 1380]);
+  await refused("sanjay", "select public.save_site_info($1, $2)", [site("marina"), { facilities: ["restroom", "cafe", "cctv", "wifi", "atm", "shop"] }], "up to 5");
+  await refused("sanjay", "select public.save_site_info($1, $2)", [site("marina"), { open_from: 420 }], "both the opening and the closing");
+  await keep("sanjay", "select public.save_site_info($1, $2)", [site("marina"), { open_from: null, open_to: null }]);
+  // price bands: the band of the moment sets the price; overlaps are refused; drivers cannot set them
+  await refused("test", "select public.set_price_bands($1, '[]')", [sid("m1")], "not given");
+  await refused("sanjay", "select public.set_price_bands($1, $2)", [sid("m1"), [{ days: "all", hours_from: 360, hours_to: 600, price_per_kwh: 18 }, { days: "weekdays", hours_from: 540, hours_to: 720, price_per_kwh: 12 }]], "overlap");
+  await keep("sanjay", "select public.set_price_bands($1, $2)", [sid("m1"), [{ days: "all", hours_from: 0, hours_to: 1440, price_per_kwh: 25 }]]);
+  eq(Number((await one("service", "select private.band_price($1, 20, 'Asia/Kolkata') p", [sid("m1")])).p), 25, "the band's price:");
+  eq(await count("test", "select id from public.price_bands where charger_id = $1", [sid("m1")]), 1, "drivers see the bands:");
+  await keep("sanjay", "select public.set_price_bands($1, '[]')", [sid("m1")]);
+  eq(Number((await one("service", "select private.band_price($1, 20, 'Asia/Kolkata') p", [sid("m1")])).p), 20, "back to the usual price:");
+  // receipts: CODE/26-27/000001 per seller and year, no gaps, at most 16 characters; nothing else can change the series
+  eq((await one("service", "select private.fy_of('2027-03-31 23:00+05:30') a, private.fy_of('2027-04-01 00:10+05:30') b")), { a: "26-27", b: "27-28" });
+  const nos = await rows("service", "select se.receipt_no, s.customer_id from public.sessions se join public.chargers c on c.id = se.charger_id join public.sites s on s.id = c.site_id where se.settled_at is not null and se.kwh > 0");
+  eq(nos.length > 0, true, "settled charges in the sample:");
+  eq(nos.every((x) => /^[A-Z0-9]{3}\/(\d{2}-\d{2}|TEST)\/\d{6}$/.test(x.receipt_no) && x.receipt_no.length <= 16), true, "the pattern:");
+  const series = new Map();
+  for (const x of nos) { const k = x.receipt_no.replace(/\/\d{6}$/, ""); series.set(k, [...(series.get(k) ?? []), Number(x.receipt_no.slice(-6))]); }
+  for (const [k, n] of series) eq(n.sort((a, b) => a - b), n.map((_, i) => i + 1), `no gaps in ${k}:`);
+  eq((await one("service", "select receipt_code from public.customers where id = $1", [sid("c-waytara")])).receipt_code, "WTO");
+  await refused("sanjay", "select private.next_receipt($1, '26-27')", [sid("c-lakeview")], "permission denied");
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 group("Owner (Sanjay R: Lakeview, Marina, Palm; viewer at WayTara Office)");
 await check("sees the lists of their three sites with numbers, and none at WayTara Office", async () => {

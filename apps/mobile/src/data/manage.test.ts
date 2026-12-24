@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { can, chargersOf, mayEdit, mayEditOffer, mayEditUnit, mayOpen, offersOf, PERSONAS, peopleOf, personText, plural, ROLES, sampleSites, seesCharger, seesOffer, seesPerson, seesUnit, sessionNow, type PageName } from "./manage";
+import { can, chargersOf, mayEdit, mayEditOffer, mayEditUnit, mayOpen, offersOf, PERSONAS, peopleOf, personText, plural, ROLES, sampleSites, seesCharger, seesOffer, seesPerson, seesUnit, sessionNow, type PageName, bandsOverlap, bandWhen, clockText } from "./manage";
 
 const sites = sampleSites(Date.UTC(2026, 11, 18, 6, 0));
 const mall = sites.find((s) => s.id === "lakeview")!;
@@ -138,4 +138,16 @@ it("the sample is consistent: people's units and chargers exist, numbers are uni
     // a unit's use is what its people used
     for (const u of s.units) expect(u.used).toBeCloseTo(s.people.filter((p) => p.unitId === u.id).reduce((a, p) => a + p.used.month, 0), 1);
   }
+});
+
+describe("peak and off-peak prices", () => {
+  it("reads times as drivers do and finds bands that share hours", () => {
+    expect([0, 360, 720, 1080, 1110, 1440].map(clockText)).toEqual(["midnight", "6 am", "noon", "6 pm", "6:30 pm", "midnight"]);
+    const peak = { days: "weekdays", hours: [1080, 1320], price: 20 } as const;
+    expect(bandsOverlap(peak, { days: "weekends", hours: [1080, 1320], price: 12 })).toBe(false);
+    expect(bandsOverlap(peak, { days: "all", hours: [1380, 360], price: 12 })).toBe(false);
+    expect(bandsOverlap(peak, { days: "all", hours: [1260, 1380], price: 12 })).toBe(true);
+    expect(bandsOverlap({ days: "all", hours: [1320, 360], price: 12 }, { days: "weekdays", hours: [300, 420], price: 18 })).toBe(true);
+    expect(bandWhen(peak)).toBe("Mon to Fri, 6 pm to 10 pm");
+  });
 });

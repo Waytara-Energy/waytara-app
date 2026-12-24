@@ -53,6 +53,9 @@ export interface WireFound {
   offer: string | null;
   free_kwh_day: number | null;
   price_now: number | null;
+  /** peak and off-peak prices, and the usual price outside them */
+  bands?: { days: "all" | "weekdays" | "weekends"; hours_from: number; hours_to: number; price_per_kwh: number }[] | null;
+  price_usual?: number | null;
   busy: boolean;
   distance_km: number | null;
   availability?: Availability;
@@ -164,6 +167,9 @@ export function toCharger(w: WireFound, now: number, photos: string): Charger {
   const allowance = !r || bill ? undefined : r.family ? "On your family owner's account" : limits ? `${limits} free${more && price !== null ? `, then ${rupees(price)}/kWh` : ""}` : "Your number is registered here";
   return {
     id: w.id,
+    ...(w.bands?.length
+      ? { bands: w.bands.map((b) => ({ days: b.days, from: Number(b.hours_from), to: Number(b.hours_to), price: Number(b.price_per_kwh) })).sort((a, b) => a.from - b.from), usualPrice: num(w.price_usual) ?? undefined }
+      : {}),
     code: w.info?.code ?? "",
     ...(p?.photos?.length ? { photos: p.photos.map((x) => ({ uri: `${photos}/${x}` })) } : {}),
     siteId: w.site_id,

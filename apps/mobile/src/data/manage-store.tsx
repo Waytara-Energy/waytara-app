@@ -7,7 +7,7 @@ import { useServerManage } from "./server/manage";
 import { Empty } from "@/ui/page";
 import { Button } from "@/ui/buttons";
 import { color, space } from "@/ui/tokens";
-import { PERSONAS, sampleSites, type MBooking, type MCharger, type Offer, type Person, type Persona, type Seat, type Site, type TeamMember, type Unit } from "./manage";
+import { PERSONAS, sampleSites, type Band, type SiteInfo, type MBooking, type MCharger, type Offer, type Person, type Persona, type Seat, type Site, type TeamMember, type Unit } from "./manage";
 
 // The management mode's sample state: which person is looking, which site, and what they changed. DESIGN ONLY: nothing is sent anywhere and it is
 // gone when the app is closed.
@@ -62,6 +62,14 @@ function useManageState() {
     answerJoin: (id: string, _allow: boolean, _free = false) => edit((s) => ({ ...s, joins: (s.joins ?? []).filter((j) => j.id !== id) })),
     removePerson: (id: string) => edit((s) => ({ ...s, people: s.people.filter((p) => p.id !== id) })),
     saveOffer: (o: Offer) => edit((s) => ({ ...s, offers: put(s.offers, o) })),
+    saveSiteInfo: async (info: SiteInfo): Promise<string | null> => {
+      edit((s) => ({ ...s, info }));
+      return null;
+    },
+    setBands: async (id: string, bands: Band[]): Promise<string | null> => {
+      edit((s) => ({ ...s, chargers: s.chargers.map((c) => (c.id === id ? { ...c, bands } : c)) }));
+      return null;
+    },
     removeOffer: (id: string) => edit((s) => ({ ...s, offers: s.offers.filter((o) => o.id !== id) })),
     saveUnit: (u: Unit) => edit((s) => ({ ...s, units: put(s.units, u) })),
     removeUnit: (id: string) => edit((s) => ({ ...s, units: s.units.filter((u) => u.id !== id), people: s.people.map((p) => (p.unitId === id ? { ...p, unitId: null, paused: true } : p)) })),

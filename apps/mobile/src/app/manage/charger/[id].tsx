@@ -1,9 +1,9 @@
 import { SERVER } from "@/data/live/on";
 import * as React from "react";
 import { View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Building2, CalendarClock, Clock, Globe, IndianRupee, Power, RotateCcw, Wifi, Wrench, Zap } from "lucide-react-native";
-import { can, hoursText, phoneFor, sessionNow } from "@/data/manage";
+import { bandWhen, can, hoursText, phoneFor, sessionNow } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { rupees } from "@/data/money";
 import { Button } from "@/ui/buttons";
@@ -18,6 +18,7 @@ import { color, space } from "@/ui/tokens";
 /** One charger: what it does now, start and stop, and its settings for those who may change them. */
 export default function ChargerPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const m = useManage();
   const [checking, setChecking] = React.useState(false);
   const { site, seat } = m;
@@ -128,6 +129,12 @@ export default function ChargerPage() {
         ) : (
           <Row icon={IndianRupee} title="Price" sub="Before GST: 9% CGST and 9% SGST are added on top" value={`₹${c.price}/kWh`} onPress={setting ? () => setPrice(String(c.price)) : undefined} />
         )}
+        <Row
+          icon={Clock}
+          title="Peak and off-peak prices"
+          sub={c.bands?.length ? c.bands.map((b) => `${bandWhen(b)}: ₹${b.price}`).join("\n") : setting ? "Higher or lower prices at some hours" : "The usual price all day"}
+          onPress={setting ? () => router.push(`/manage/prices/${c.id}`) : undefined}
+        />
         {setting ? <Row icon={CalendarClock} title="Drivers may book it" toggle={c.booking} onToggle={(on) => m.setCharger(c.id, { booking: on })} /> : <Row icon={CalendarClock} title="Booking" value={c.booking ? "On" : "Off"} />}
         {setting ? <Row icon={Globe} title="Public, on the map" toggle={c.public} onToggle={(on) => (on && !SERVER ? say("WayTara checks first", "Design only. In the real app the request goes to WayTara with the site's papers.") : m.setCharger(c.id, { public: on }))} /> : <Row icon={Globe} title="On the map" value={c.public ? "Public" : "Private"} />}
         <Row icon={Clock} title="Open" value={hoursText(c.hours, "Always")} />

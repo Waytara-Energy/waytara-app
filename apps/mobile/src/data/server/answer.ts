@@ -104,7 +104,7 @@ async function me() {
 
 const CHARGER = `id, site_id, code, name, current, power_kw, mount, price_per_kwh, booking_enabled, is_public, open_from, open_to, status, down, back_text,
   sites(name, area, address, lat, lng, facilities, update_text, note, open_from, open_to, weekend_from, weekend_to, seller_name, seller_gstin, gst_rate, test_mode, listing, site_photos(path, position)),
-  connectors(number, type, status, plugged)`;
+  connectors(number, type, status, plugged), price_bands(days, hours_from, hours_to, price_per_kwh)`;
 const PLUG: Record<string, string> = { type2: "type2", ccs2: "ccs2", chademo: "chademo", gbt: "gbt", bharat_ac001: "bharat_ac", bharat_dc001: "bharat_dc", socket_16a: "socket_16a" };
 const BUSY = new Set(["charging", "suspended", "finishing", "reserved"]);
 const DOWN = new Set(["offline", "unavailable", "faulted"]);
@@ -191,6 +191,8 @@ function found(c: Row, q: Row | null, offers: Map<string, string>, rating: WireF
     offer: q?.offer_id ? (offers.get(q.offer_id) ?? null) : null,
     free_kwh_day: null,
     price_now: q ? num(q.price) : num(c.price_per_kwh),
+    bands: c.price_bands?.length ? c.price_bands : null,
+    price_usual: num(c.price_per_kwh),
     busy: BUSY.has(c.status),
     distance_km: at && lat !== null && lng !== null ? Math.round(kmBetween(at, { lat, lng }) * 10) / 10 : null,
     availability: availabilityOf(c, mine),

@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { PROBLEMS } from "../help";
-import type { Billing, Join, Kind, MBooking, MCharger, Offer, Payment, Payout, Person, Persona, Report, Review, Role, Seat, Session, Site, Status, TeamMember, Unit } from "../manage";
+import type { Band, Billing, Join, Kind, MBooking, MCharger, SiteInfo, Offer, Payment, Payout, Person, Persona, Report, Review, Role, Seat, Session, Site, Status, TeamMember, Unit } from "../manage";
 import { say } from "@/ui/say";
 import { server } from "./client";
 
@@ -31,6 +31,12 @@ const tenOf = (p: unknown) => {
 const daysLeft = (t: unknown, now: number) => (t ? Math.max(0, Math.floor((ms(t) - dayStart(now)) / DAY)) : null);
 const endOfDay = (days: number | null, now: number) => (days === null ? null : new Date(dayStart(now) + (days + 1) * DAY - 1000).toISOString());
 const hoursOf = (from: unknown, to: unknown): [number, number] | null => (num(from) === null || num(to) === null ? null : [Number(from), Number(to)]);
+
+/** A charger's peak and off-peak prices, in the order of the day. */
+const bandsOf = (rows: unknown): Band[] =>
+  ((rows as Row[] | null) ?? [])
+    .map((b) => ({ days: b.days as Band["days"], hours: [Number(b.hours_from), Number(b.hours_to)] as [number, number], price: Number(b.price_per_kwh) }))
+    .sort((a, b) => a.hours[0] - b.hours[0]);
 
 const ROLE: Record<string, Role> = { owner: "owner", manager: "manager", operator: "operator", viewer: "viewer", unit_admin: "unit" };
 const KIND: Record<string, Kind> = { mall: "mall", apartment: "apartment", hotel: "hotel", office: "office", it_park: "office" };
@@ -89,10 +95,10 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
 
   const month = new Date(monthStart(now)).toISOString();
   const [sites, chargers, units, people, offers, bookings, sessions, team, payouts, reports, settings, joins, reviews] = await Promise.all([
-    db.from("sites").select("id, name, area, kind, seller_gstin").in("id", ids),
+    db.from("sites").select("id, name, area, kind, seller_gstin, update_text, note, facilities, open_from, open_to, weekend_from, weekend_to").in("id", ids),
     db
       .from("chargers")
-      .select("id, site_id, name, power_kw, price_per_kwh, status, is_public, booking_enabled, open_from, open_to, down, down_note, back_text, error_code, last_heard_at, connectors(type)")
+      .select("id, site_id, name, power_kw, price_per_kwh, status, is_public, booking_enabled, open_from, open_to, down, down_note, back_text, error_code, last_heard_at, connectors(type), price_bands(days, hours_from, hours_to, price_per_kwh)")
       .in("site_id", ids)
       .is("retired_at", null)
       .order("name"),
@@ -136,6 +142,7 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
         public: c.is_public === true,
         booking: c.booking_enabled === true,
         hours: hoursOf(c.open_from, c.open_to),
+        bands: bandsOf(c.price_bands),
         session: run
           ? { who: run.who ?? (run.by_team ? "Started by your team" : "A driver"), phone: tenOf(run.phone), car: run.car || "A car", start: ms(run.started_at) || now, kw: num(run.power_kw) ?? 0, by: BY[run.pay_method] ?? "UPI", staff: run.by_team === true }
           : undefined,
@@ -208,6 +215,13 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
       area: s.area,
       kind,
       gst: s.seller_gstin ?? null,
+      info: {
+        notice: s.update_text ?? null,
+        note: s.note ?? null,
+        facilities: (s.facilities as string[] | null) ?? [],
+        hours: hoursOf(s.open_from, s.open_to),
+        weekend: hoursOf(s.weekend_from, s.weekend_to),
+      } satisfies SiteInfo,
       chargers: list,
       units: unitList,
       people: ppl,
@@ -373,6 +387,33 @@ export function useServerManage() {
             );
           },
           removePerson: (id: string) => act(() => db.rpc("remove_access_entry", { p_id: id })),
+          /** the site's notice, way in, amenities and hours; the screen waits for the answer */
+          saveSiteInfo: async (info: SiteInfo): Promise<string | null> => {
+            const { error } = await db.rpc("save_site_info", {
+              p_site: site.id,
+              p: {
+                update_text: info.notice ?? "",
+                note: info.note ?? "",
+                facilities: info.facilities,
+                open_from: info.hours?.[0] ?? null,
+                open_to: info.hours?.[1] ?? null,
+                weekend_from: info.weekend?.[0] ?? null,
+                weekend_to: info.weekend?.[1] ?? null,
+              },
+            });
+            if (error) return said(error);
+            await load();
+            return null;
+          },
+          setBands: async (id: string, bands: Band[]): Promise<string | null> => {
+            const { error } = await db.rpc("set_price_bands", {
+              p_charger: id,
+              p_bands: bands.map((b) => ({ days: b.days, hours_from: b.hours[0], hours_to: b.hours[1], price_per_kwh: b.price })),
+            });
+            if (error) return said(error);
+            await load();
+            return null;
+          },
           saveOffer: (o: Offer) =>
             act(() =>
               db.rpc("save_offer", {

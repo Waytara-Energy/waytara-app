@@ -2,7 +2,7 @@ import { SERVER } from "@/data/live/on";
 import { ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AlertTriangle, ArrowLeftRight, BadgePercent, Building2, CalendarClock, IndianRupee, ListChecks, Star, UserCog, UsersRound, WifiOff } from "lucide-react-native";
+import { AlertTriangle, ArrowLeftRight, BadgePercent, Building2, CalendarClock, IndianRupee, ListChecks, Star, Store, UserCog, UsersRound, WifiOff } from "lucide-react-native";
 import { can, chargersOf, mayOpen, offersOf, peopleOf, ROLES, sessionNow, UNIT_NAME, unitOf, unitsOf } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { rupees } from "@/data/money";
@@ -109,6 +109,7 @@ export default function ManageHome() {
         <Group title="Manage">
           <Row icon={UsersRound} title={seat.role === "unit" ? "Our people" : "Who may charge"} sub={`${peopleOf(site, seat).length} numbers on the list`} onPress={() => open("/manage/people")} />
           {mayOpen(seat, "units") && unitsOf(site, seat).length ? <Row icon={Building2} title={names.many} sub={`${unitsOf(site, seat).length} with their own chargers and people`} onPress={() => open("/manage/units")} /> : null}
+          {can(seat, "price") && seat.role !== "unit" ? <Row icon={Store} title="Site details" sub="Notice, way in, amenities and opening hours" onPress={() => open("/manage/site")} /> : null}
           {can(seat, "offers") || offers.length ? <Row icon={BadgePercent} title="Offers and discounts" sub={offers.length ? `${offers.length} running` : "None running"} onPress={() => open("/manage/offers")} /> : null}
           {chargers.some((c) => c.booking) || soon.length ? <Row icon={CalendarClock} title="Bookings" sub={soon.length ? `${soon.length} coming` : "None coming"} onPress={() => open("/manage/bookings")} /> : null}
           {mayOpen(seat, "money") ? <Row icon={IndianRupee} title={seat.role === "unit" ? "Our use and bill" : "Payments and payouts"} sub={seat.role === "unit" ? "This month" : `Next payout ${rupees(site.payouts[0]?.amount ?? 0)}`} onPress={() => open("/manage/money")} /> : null}

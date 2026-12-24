@@ -34,6 +34,9 @@ export interface Charger {
   price: number;
   /** the owner has set no price: nobody can pay here */
   noPrice?: boolean;
+  /** peak and off-peak prices (₹/kWh before GST) and the usual price outside them; `price` is the one of this moment */
+  bands?: { days: "all" | "weekdays" | "weekends"; from: number; to: number; price: number }[];
+  usualPrice?: number;
   /** the GST added to the price (₹/kWh is before tax), in %; null: the seller charges none. Not given: 18 */
   gst?: number | null;
   /** who sells the energy, for the receipt */
@@ -109,6 +112,7 @@ export const CHARGERS: Charger[] = [
   },
   {
     id: "hub", code: "1002", site: "WayTara Hub", label: "DC Fast 1", area: "Thoraipakkam, Chennai", lat: 13.0312, lng: 80.2739, km: 2.1, kw: 30, price: 16.2, was: 18, offer: "10% off before 10 am",
+    bands: [{ days: "weekdays", from: 1080, to: 1320, price: 21 }, { days: "all", from: 1380, to: 360, price: 14 }], usualPrice: 18,
     rating: { avg: 4.4, count: 21, stars: [12, 7, 1, 1, 0] },
     reviews: [
       { name: "Divya", stars: 5, days: 2, text: "Fast, and the app showed the right price." },
