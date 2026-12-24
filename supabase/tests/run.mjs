@@ -206,6 +206,20 @@ await check("rates their own finished charge only", async () => {
   const other = await one("service", "select id from public.sessions where user_id = $1 and status = 'finished' limit 1", [sid("karthik")]);
   await refused("test", "select public.add_review($1, 1::smallint, 'Bad')", [other.id], "rate a charge of yours");
 });
+await check("support chat: photos from the own folder only, closed chats are rated once by the driver", async () => {
+  const [{ r }] = await keep("test", "select public.report_problem('other', 'The screen of the charger is blank today.') r");
+  const mine = `${sid("test")}/${r}/a.jpg`;
+  await keep("test", "select public.report_reply($1, '', false, $2)", [r, [mine]]);
+  eq((await one("service", "select files from public.report_messages where report_id = $1 and cardinality(files) > 0", [r])).files, [mine]);
+  await refused("test", "select public.report_reply($1, 'look', false, $2)", [r, [`${sid("karthik")}/${r}/b.jpg`]], "not part of this chat");
+  await refused("test", "select public.report_reply($1, '', false, '{}')", [r], "write a message");
+  await refused("test", "select public.rate_report($1, 5, 'Quick')", [r], "after it is closed");
+  await keep("test", "select public.report_reply($1, 'Closed by the driver.', true)", [r]);
+  await refused("test", "select public.report_reply($1, 'one more', false)", [r], "closed");
+  await keep("test", "select public.rate_report($1, 5, 'Quick help')", [r]);
+  eq((await one("service", "select rating from public.reports where id = $1", [r])).rating, 5);
+  await refused("karthik", "select public.rate_report($1, 1)", [r], "a chat of yours");
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 group("Owner (Sanjay R: Lakeview, Marina, Palm; viewer at WayTara Office)");
