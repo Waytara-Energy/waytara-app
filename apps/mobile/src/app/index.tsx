@@ -105,11 +105,12 @@ export default function Home() {
   // the nearest charger decides at once how wide the list is (1.5, 10 or 25 km); the circle on the map then grows to it by itself
   const nearestKm = React.useMemo(() => (s.here ? Math.min(...s.chargers.filter(onMap).map((x) => kmBetween(s.here as Here, x))) : Infinity), [s.chargers, s.here]);
   const fits = REACH.findIndex((k) => nearestKm <= k);
-  const listKm = fits >= 0 ? REACH[fits] : reachKm;
-  // only the chargers within the circle around the phone; all of them while where it is is not known
+  // the circle grows only to the nearest charger, but the card still lists every charger within 25 km, nearest first, so swiping goes on to the next ones
+  const listKm = fits >= 0 ? REACH[REACH.length - 1] : reachKm;
   const list = React.useMemo(() => {
     const h = s.here;
-    return h ? s.chargers.filter((x) => (onMap(x) && kmBetween(h, x) <= listKm) || x.id === kept) : s.chargers;
+    if (!h) return s.chargers;
+    return s.chargers.filter((x) => (onMap(x) && kmBetween(h, x) <= listKm) || x.id === kept).sort((x, y) => (onMap(x) ? kmBetween(h, x) : 0) - (onMap(y) ? kmBetween(h, y) : 0));
   }, [s.chargers, s.here, listKm, kept]);
   const at = Math.max(0, list.findIndex((x) => x.id === sel));
   const setAt = (i: number) => {

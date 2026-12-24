@@ -47,6 +47,10 @@ export const color = {
   amber: "#FBBF24",
   /** a charger in use: the soft warm yellow of a usage warning */
   inUse: "#E9B949",
+  /** a charger under maintenance: orange, a step past in use */
+  service: "#F59E0B",
+  /** a charger out of service: red */
+  fault: "#EF4444",
   red: "#FCA5A5",
   /** behind white text, for ending or removing something */
   danger: "#C62828",

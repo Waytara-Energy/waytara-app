@@ -9,7 +9,7 @@ import type { Charge } from "@/data/store";
 import { Circle, Press } from "@/ui/buttons";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
-import { ChargeButton, Price } from "./chargers";
+import { ChargeButton, Price, toneOf } from "./chargers";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { Photos } from "./photos";
@@ -224,8 +224,9 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
               {place.map((x) => {
                 const on = x.id === c.id;
                 // the state is in the colour only: green free, amber in use (a car in it), grey off
-                const tone = x.state === "off" ? color.text3 : x.state === "busy" || x.plugged ? color.inUse : color.greenText;
-                const tint = x.state === "off" ? "rgba(255,255,255,0.08)" : x.state === "busy" || x.plugged ? "rgba(233,185,73,0.12)" : "rgba(74,222,128,0.10)";
+                const k = toneOf(x) ?? (x.state === "busy" ? "inUse" : undefined);
+                const tone = k === "inUse" ? color.inUse : k === "service" ? color.service : k === "fault" ? color.fault : x.state === "off" ? color.text3 : color.greenText;
+                const tint = k === "inUse" ? "rgba(233,185,73,0.12)" : k === "service" ? "rgba(245,158,11,0.12)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? "rgba(255,255,255,0.08)" : "rgba(74,222,128,0.10)";
                 return (
                   <Press key={x.id} label={`${x.label}, ${[x.plug, x.current, x.kw && `${x.kw} kilowatts`].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
                     <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: on ? tone : "transparent" }}>

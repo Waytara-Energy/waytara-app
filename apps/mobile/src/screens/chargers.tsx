@@ -4,7 +4,7 @@ import Svg, { Circle as Ring } from "react-native-svg";
 import { Ban, Bell, BellRing, CarFront, Clock3, CloudOff, Lock, Tag, Wrench, Zap, type LucideIcon } from "lucide-react-native";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
-import { Button, Press } from "@/ui/buttons";
+import { Button, Press, type Tone } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, radius, space } from "@/ui/tokens";
@@ -191,12 +191,26 @@ export function ChargeButton({ c, told, charging, onTell, onCharge, kind }: { c:
   const ink = c.state === "free" ? color.text : color.text3;
   const lead = kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={ink} /> : <KindIcon kind={kindOf(c)} at={22} ink={ink} />) : undefined;
   const kw = c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`;
-  // a car is in it: in use, in amber, and it cannot be pressed
-  if (c.state === "free" && c.plugged) return <Button amber lead={kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink="#1F1400" /> : <KindIcon kind={kindOf(c)} at={22} ink="#1F1400" />) : undefined} title={["In use", kw].filter(Boolean).join(" · ")} label={`${c.label}, in use${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}`} disabled style={{ flex: 1 }} />;
+  // a car is in it, or it is turned off: its state in colour, and it cannot be pressed
+  const tone = toneOf(c);
+  if (tone) {
+    const dark = tone === "fault" ? "#FFFFFF" : tone === "service" ? "#2A1500" : "#1F1400";
+    const word = tone === "inUse" ? "In use" : tone === "service" ? "Maintenance" : "Out of service";
+    return <Button tone={tone} lead={kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={dark} /> : <KindIcon kind={kindOf(c)} at={22} ink={dark} />) : undefined} title={[word, kw].filter(Boolean).join(" · ")} label={`${c.label}, ${word.toLowerCase()}${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}`} disabled style={{ flex: 1 }} />;
+  }
   if (c.state === "free") return <Button lead={lead} title={["Available", c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   // the server cannot tell anybody yet when a charger is free
   if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
-  return <Button lead={lead} title={stateText(c)} disabled style={{ flex: 1 }} />;
+  return <Button lead={lead} title={[stateText(c), kw].filter(Boolean).join(" · ")} disabled style={{ flex: 1 }} />;
+}
+
+/** The colour of a charger's state: a car in it (in use), maintenance or out of service; none when free or just offline. */
+export function toneOf(c: Charger): Tone | undefined {
+  if (c.state === "busy" && LIVE) return "inUse";
+  if (c.state === "free" && c.plugged) return "inUse";
+  if (c.state === "off" && c.down === "maintenance") return "service";
+  if (c.state === "off" && c.down === "broken") return "fault";
+  return undefined;
 }
 
 /** The chargers in the glass card: swipe, or the arrows over the card. The glass stays, what is in it slides. */

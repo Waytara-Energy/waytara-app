@@ -1,7 +1,7 @@
 import * as React from "react";
 import { View } from "react-native";
 import { X, Zap } from "lucide-react-native";
-import { Button, Circle, Link } from "@/ui/buttons";
+import { Button, Circle, Link, Press } from "@/ui/buttons";
 import { Keypad, useShort } from "@/ui/keypad";
 import { Bar, CarLine, PlugIn } from "@/ui/parts";
 import { T } from "@/ui/text";
@@ -44,21 +44,48 @@ export function Top({ c, children }: { c: Charger; children?: React.ReactNode })
 
 export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose, onNext }: { c: Charger; car: Vehicle | null; cap: Cap | null; onCar: () => void; text: string; setText: (v: string) => void; plugged: boolean; onClose: () => void; onNext: () => void }) {
   const [fresh, setFresh] = React.useState(true);
+  // the driver types rupees, or the kWh they want; the payment is always whole rupees
+  const [byKwh, setByKwh] = React.useState(false);
+  const [units, setUnits] = React.useState("");
   const gap = useShort() ? space.m : space.xl;
   const amount = Number(text) || 0;
   const kwh = kwhFor(amount, c.price);
+  const flip = (k: boolean) => {
+    if (k === byKwh) return;
+    if (k) setUnits(amount ? String(kwh) : "");
+    setByKwh(k);
+    setFresh(true);
+  };
   // the server ends a charge for a booking, but not one that is paid by UPI for the own limit: more than the limit cannot be paid
   const over = LIVE && cap?.why === "limit" && kwh > cap.kwh;
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
       <Top c={c} />
       {car ? <CarLine car={car} onPress={onCar} /> : null}
-      <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${amount} rupees, about ${kwh} kilowatt hours`} style={{ marginVertical: gap }}>
-        <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={text ? color.text : color.text3}>
-          ₹{text || "0"}
-        </T>
+      <View style={{ alignSelf: "center", flexDirection: "row", marginTop: gap, padding: 3, borderRadius: 18, backgroundColor: color.fill }}>
+        {([false, true] as const).map((k) => (
+          <Press key={String(k)} label={k ? "Enter kWh" : "Enter rupees"} buzz={false} onPress={() => flip(k)}>
+            <View style={{ minWidth: 64, height: 30, paddingHorizontal: space.m, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: byKwh === k ? "rgba(255,255,255,0.16)" : "transparent" }}>
+              <T s="subhead" c={byKwh === k ? color.text : color.text2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                {k ? "kWh" : "₹"}
+              </T>
+            </View>
+          </Press>
+        ))}
+      </View>
+      <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${amount} rupees, about ${kwh} kilowatt hours`} style={{ marginTop: space.m, marginBottom: gap }}>
+        {byKwh ? (
+          <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={units ? color.text : color.text3}>
+            {units || "0"}
+            <T s="title2" c={units ? color.text : color.text3}> kWh</T>
+          </T>
+        ) : (
+          <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={text ? color.text : color.text3}>
+            ₹{text || "0"}
+          </T>
+        )}
         <T s="subhead" center c={color.text2}>
-          ≈ {kwh} kWh at {rupees(c.price)}/kWh
+          {byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
         </T>
         {cap && cap.kwh < kwh ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
@@ -67,11 +94,15 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
         ) : null}
       </View>
       <Keypad
-        value={text}
+        value={byKwh ? units : text}
         fresh={fresh}
         onChange={(v) => {
           setFresh(false);
-          setText(v);
+          if (!byKwh) return setText(v);
+          setUnits(v);
+          // enough whole rupees for these kWh
+          const n = Number(v) || 0;
+          setText(n ? String(Math.min(10_000, Math.ceil(n * c.price - 1e-9))) : "");
         }}
       />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: gap, marginHorizontal: space.l - pad }}>

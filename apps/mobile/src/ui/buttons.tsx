@@ -66,15 +66,25 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, dis
 }
 
 /** The main action: green, one per screen. "quiet" is for a second choice, "danger" for an action that ends or removes something. */
-export function Button({ title, label, icon: Icon, lead, onPress, disabled, quiet, danger, amber, style }: { title: string; label?: string; icon?: LucideIcon; /** a drawing before the title, in place of an icon */ lead?: React.ReactNode; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; /** amber, for a charger that is in use */ amber?: boolean; style?: StyleProp<ViewStyle> }) {
-  // a lighter amber with dark text, so it reads well and is not muddy
-  const ink = amber && !quiet && !danger ? "#1F1400" : disabled ? color.text3 : color.text;
+/** The colour of a charger's state on its button: in use yellow, maintenance orange, out of service red. */
+export type Tone = "inUse" | "service" | "fault";
+const TONES: Record<Tone, { fill: [string, string]; ink: string }> = {
+  inUse: { fill: ["#F0C75E", color.inUse], ink: "#1F1400" },
+  service: { fill: ["#FBBF6A", color.service], ink: "#2A1500" },
+  fault: { fill: ["#F87171", color.fault], ink: "#FFFFFF" },
+};
+
+export function Button({ title, label, icon: Icon, lead, onPress, disabled, quiet, danger, amber, tone: toneIn, style }: { title: string; label?: string; icon?: LucideIcon; /** a drawing before the title, in place of an icon */ lead?: React.ReactNode; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; /** amber, for a charger that is in use */ amber?: boolean; /** a charger's state colour */ tone?: Tone; style?: StyleProp<ViewStyle> }) {
+  const tone = toneIn ?? (amber ? "inUse" : undefined);
+  const t = tone && !quiet && !danger ? TONES[tone] : undefined;
+  // a lighter colour with dark text, so it reads well and is not muddy
+  const ink = t ? t.ink : disabled ? color.text3 : color.text;
   // a browser cannot shrink a text until it fits: next to another button a longer one is set smaller
   const small = Platform.OS === "web" && StyleSheet.flatten(style)?.flex !== undefined && title.length + (Icon ? 4 : 0) > 11;
   return (
     <Press label={label ?? title} onPress={onPress} disabled={disabled} style={style}>
-      <View style={[st.button, (quiet || (disabled && !amber)) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
-        {quiet || (disabled && !amber) || danger ? null : <LinearGradient colors={amber ? ["#F0C75E", color.inUse] : [color.greenTop, color.green]} style={StyleSheet.absoluteFill} />}
+      <View style={[st.button, (quiet || (disabled && !t)) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
+        {quiet || (disabled && !t) || danger ? null : <LinearGradient colors={t ? t.fill : [color.greenTop, color.green]} style={StyleSheet.absoluteFill} />}
         {lead ? <View>{lead}</View> : Icon ? (
           <View>
             <Icon size={20} strokeWidth={2} color={ink} />
