@@ -536,10 +536,10 @@ export default function Home() {
   const [lat, lng] = c && onMap(c) ? [c.lat, c.lng] : [null, null];
   // a charger within 25 km of the driver: the map first shows both, the driver's dot and the charger; once the driver goes to
   // another place (swipe, arrows, a pin) the map flies to that place
-  const near = chosen && lat !== null && s.here && c && s.km(c) <= 25 ? { lat: s.here.lat, lng: s.here.lng } : undefined;
+  const near = chosen && lat !== null && s.here && c && s.km(c) <= 60 ? { lat: s.here.lat, lng: s.here.lng } : undefined;
   const nearKey = near ? `${near.lat.toFixed(3)},${near.lng.toFixed(3)}` : "";
   const focus = React.useMemo(
-    () => (privStep && priv && priv.lat !== null && priv.lng !== null ? { lat: priv.lat, lng: priv.lng, zoom: CLOSE_ZOOM, key } : widening ? { lat: widening.lat, lng: widening.lng, zoom: zoomForKm(widening.km, widening.lat, width), key: reach } : onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: byHand.current ? undefined : near } : look || chosen ? all : null),
+    () => (privStep && priv && priv.lat !== null && priv.lng !== null ? { lat: priv.lat, lng: priv.lng, zoom: CLOSE_ZOOM, key } : widening ? { lat: widening.lat, lng: widening.lng, zoom: zoomForKm(widening.km, widening.lat, width), key: reach } : onMe ? { lat: onMe.lat, lng: onMe.lng, zoom: zoomFor(onMe), key } : chosen && lat !== null ? { lat, lng, zoom: CLOSE_ZOOM, key, both: near } : look || chosen ? all : null),
     // near changes with every step of the driver: only a move of about 100 m counts
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [widening?.km, onMe, chosen, look, lat, lng, all, key, nearKey, privStep, priv?.id],
@@ -570,11 +570,12 @@ export default function Home() {
   const [turn, setTurn] = React.useState(0);
   const [north, setNorth] = React.useState(0);
   // the road from the driver to the charger on the card, from Ola Maps (like Google Maps): asked a moment after the card stops,
-  // kept per charger and per spot of about 100 m, so swiping back and forth asks nothing again
+  // kept per site and per spot of about 100 m, so swiping back and forth asks nothing again
   type Road = { line: [number, number][]; km: number; m: number | null; min: number | null };
   const roadsKept = React.useRef(new Map<string, Road | null>());
   const [road, setRoad] = React.useState<{ key: string; r: Road | null } | null>(null);
-  const routeKey = step === "chargers" && !open && s.here && c && onMap(c) ? `${c.id}@${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : null;
+  // per site, not per charger: sliding the chargers of one site keeps the same road
+  const routeKey = step === "chargers" && !open && s.here && c && onMap(c) ? `${c.siteId ?? c.site}@${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : null;
   React.useEffect(() => {
     if (!routeKey || !s.here || !c || !LIVE) return;
     if (roadsKept.current.has(routeKey)) return void setRoad({ key: routeKey, r: roadsKept.current.get(routeKey) ?? null });

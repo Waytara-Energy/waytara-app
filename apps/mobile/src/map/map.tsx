@@ -223,7 +223,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
       const el = document.createElement("div");
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", "You are here");
-      el.style.cssText = "width:20px;height:20px;pointer-events:none;z-index:2";
+      el.style.cssText = "width:20px;height:20px;pointer-events:none;z-index:60";
       el.innerHTML = `<svg class="me-way" width="140" height="140" viewBox="0 0 140 140" style="position:absolute;left:-60px;top:-60px;display:none;transform-origin:70px 70px;transition:transform .35s ease-out"><defs><radialGradient id="meway" cx="70" cy="70" r="70" gradientUnits="userSpaceOnUse"><stop offset=".1" stop-color="${color.me}" stop-opacity=".95"/><stop offset="1" stop-color="${color.me}" stop-opacity="0"/></radialGradient></defs><path d="M70 70 L37.1 8.2 A70 70 0 0 1 102.9 8.2 Z" fill="url(#meway)"/></svg><span class="me-halo"></span><span class="me-wave"></span><span style="position:absolute;inset:-1px;border-radius:99px;background:${color.me};border:3px solid #fff;box-sizing:border-box;box-shadow:0 1px 6px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.15)"></span>`;
       dot.current = new ml.Marker({ element: el }).setLngLat([me.lng, me.lat]).addTo(m);
     }
@@ -254,23 +254,51 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     return () => void m.off("rotate", turn);
   }, [toward, me]);
 
-  // from the blue dot to the charger on the card, like Google Maps: the road there, thick and blue, with the drive time and km on it;
-  // until the road is known (or without one) a dotted straight line
+  // fit points between the header and the card, like Google Maps shows a route: maplibre adds the map's own padding (kept
+  // from the last move) to the padding given here; together they were taller than the screen and the map then refused to
+  // move. So give only what is missing, and shrink the margins if the room left would be too small.
+  const fitRef = React.useRef<(pts: [number, number][], maxZoom: number, duration: number) => void>(() => {});
+  fitRef.current = (pts, maxZoom, duration) => {
+    const m = map.current;
+    if (!m || pts.length < 2) return;
+    const h = m.getContainer().clientHeight;
+    const kept = m.getPadding();
+    let extraTop = 70;
+    let extraBottom = 100;
+    const room = h - (padTop + extraTop) - (padBottom + extraBottom);
+    if (room < 140) {
+      const cut = Math.min(extraTop + extraBottom, 140 - room);
+      extraTop -= cut / 2;
+      extraBottom -= cut / 2;
+    }
+    const pad = {
+      top: Math.max(0, Math.round(padTop + extraTop - (kept.top ?? 0))),
+      bottom: Math.max(0, Math.round(padBottom + extraBottom - (kept.bottom ?? 0))),
+      left: Math.max(0, 64 - (kept.left ?? 0)),
+      right: Math.max(0, 64 - (kept.right ?? 0)),
+    };
+    const lngs = pts.map((p) => p[0]);
+    const lats = pts.map((p) => p[1]);
+    m.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: pad, maxZoom, bearing: 0, pitch: 0, duration },
+    );
+  };
+
+  // from the blue dot to the charger on the card, like Google Maps: the road there, thick and blue, with the drive time and km on
+  // it; nothing until the road is known. When it comes, the map frames the whole road with the driver and the charger.
   const tag = React.useRef<ml.Marker | null>(null);
   React.useEffect(() => {
     const m = map.current;
     if (!m) return;
     const roadOn = !!(me && way && road && road.line.length > 1);
-    const dotted = { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: me && way && !roadOn ? [[me.lng, me.lat], [way.lng, way.lat]] : [] } };
-    const solid = { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: roadOn && road ? [[me!.lng, me!.lat], ...road.line, [way!.lng, way!.lat]] : [] } };
+    const pts: [number, number][] = roadOn && road ? [[me!.lng, me!.lat], ...road.line, [way!.lng, way!.lat]] : [];
+    const solid = { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: pts } };
     const put = () => {
       const below = m.getLayer("me") ? "me" : undefined;
-      const a = m.getSource("way") as ml.GeoJSONSource | undefined;
-      if (a) a.setData(dotted);
-      else {
-        m.addSource("way", { type: "geojson", data: dotted });
-        m.addLayer({ id: "way", type: "line", source: "way", layout: { "line-cap": "round" }, paint: { "line-color": color.me, "line-width": 3, "line-dasharray": [0.1, 2] } }, below);
-      }
       const b = m.getSource("road") as ml.GeoJSONSource | undefined;
       if (b) b.setData(solid);
       else {
@@ -279,8 +307,9 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
         m.addLayer({ id: "road", type: "line", source: "road", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color.me, "line-width": 6 } }, below);
       }
     };
-    if (m.isStyleLoaded() || m.getSource("way")) put();
+    if (m.isStyleLoaded() || m.getSource("road")) put();
     else m.once("load", put);
+    if (roadOn && !turned.current) fitRef.current(pts, 18, 700);
     // the time and km, in a small box on the middle of the road
     tag.current?.remove();
     tag.current = null;
@@ -302,7 +331,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
       const el = document.createElement("div");
       el.setAttribute("role", "img");
       el.setAttribute("aria-label", `${road.min ? `${road.min} min drive, ` : ""}${far}`);
-      el.style.cssText = `pointer-events:none;background:${color.me};color:#fff;border-radius:10px;padding:5px 9px;font:600 12px/1.25 -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px;white-space:nowrap;animation:pin-in .25s ease-out`;
+      el.style.cssText = `pointer-events:none;z-index:55;background:${color.me};color:#fff;border-radius:10px;padding:5px 9px;font:600 12px/1.25 -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px;white-space:nowrap;animation:pin-in .25s ease-out`;
       el.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>${road.min ? `${road.min} min<br/>` : ""}<span style="font-weight:500;opacity:.9">${far}</span></span>`;
       tag.current = new ml.Marker({ element: el, anchor: "bottom-left", offset: [6, -6] }).setLngLat(mid).addTo(m);
     }
@@ -443,33 +472,14 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
     // the charger and the driver near it: both on the screen, as close as they fit
     if (focus.both) {
       const b = focus.both;
-      const m = map.current;
-      if (!m) return;
-      // maplibre adds the map's own padding (kept from the last move) to the padding given here; together
-      // they were taller than the screen and the map then refused to move. So give only what is missing,
-      // and shrink the margins if the room left between header and card would be too small.
-      const h = m.getContainer().clientHeight;
-      const kept = m.getPadding();
-      let extraTop = 70;
-      let extraBottom = 50;
-      const room = h - (padTop + extraTop) - (padBottom + extraBottom);
-      if (room < 140) {
-        const cut = Math.min(extraTop + extraBottom, 140 - room);
-        extraTop -= cut / 2;
-        extraBottom -= cut / 2;
-      }
-      const pad = {
-        top: Math.max(0, Math.round(padTop + extraTop - (kept.top ?? 0))),
-        bottom: Math.max(0, Math.round(padBottom + extraBottom - (kept.bottom ?? 0))),
-        left: Math.max(0, 72 - (kept.left ?? 0)),
-        right: Math.max(0, 72 - (kept.right ?? 0)),
-      };
-      m.fitBounds(
+      fitRef.current(
         [
-          [Math.min(b.lng, focus.lng), Math.min(b.lat, focus.lat)],
-          [Math.max(b.lng, focus.lng), Math.max(b.lat, focus.lat)],
+          [b.lng, b.lat],
+          [focus.lng, focus.lat],
         ],
-        { padding: pad, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: quick ? 0 : 800 },
+        // a charger right next to the driver: zoom in until the two stand apart
+        18,
+        quick ? 0 : 900,
       );
       return;
     }
