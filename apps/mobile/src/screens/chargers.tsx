@@ -300,9 +300,9 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
               <View style={{ position: "absolute", top: pad - 6, right: pad - 6 }}>
                 {routed?.(x) ? (
                   <Press label={`Start driving to ${x.site} in Google Maps`} onPress={() => onDirections(x)}>
-                    <View style={{ height: size.tap, paddingHorizontal: 16, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.me }}>
-                      <Navigation size={17} strokeWidth={2.2} color="#fff" />
-                      <T s="headline" c="#fff">
+                    <View style={{ height: size.tap, paddingHorizontal: 16, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
+                      <Navigation size={19} strokeWidth={1.75} color={color.text} />
+                      <T s="subhead" maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
                         Start
                       </T>
                     </View>
