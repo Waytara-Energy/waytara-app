@@ -21,6 +21,8 @@ export default function Search() {
   const [on, setOn] = React.useState<Filter[]>([]);
   const inset = useSafeAreaInsets();
   const list = React.useMemo(() => findChargers(q, on, chargers, km), [q, on, chargers, km]);
+  // without a location there is no nearest one
+  const near = list.some((c) => Number.isFinite(km(c)));
   const mine = React.useMemo(() => (q || on.length ? [] : list.filter((c) => favs.includes(c.id))), [q, on, list, favs]);
   // one flat list: a heading, then its chargers as one rounded group (top and end rows round the corners)
   const rows = React.useMemo(() => {
@@ -31,9 +33,9 @@ export default function Search() {
       cs.forEach((c, i) => out.push({ key: `${head}-${c.id}`, c, top: i === 0, end: i === cs.length - 1 }));
     };
     add("Favourites", mine);
-    add("Nearest first", list);
+    add(near ? "Nearest first" : "Chargers", list);
     return out;
-  }, [mine, list]);
+  }, [mine, list, near]);
   const open = (c: Charger) => {
     setAsk({ charger: c.id });
     goBack(router);

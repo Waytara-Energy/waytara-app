@@ -19,6 +19,9 @@ export function useUnlockName() {
   return name;
 }
 
+/** What the app lock asks for, in the words of this phone. `name`: from useUnlockName. */
+export const lockText = (name: string) => (Platform.OS === "ios" ? (name === "passcode" ? "Your iPhone passcode, like UPI apps" : `${name} or passcode, like UPI apps`) : "Fingerprint, face or phone PIN, like UPI apps");
+
 /** Is it the owner of the phone? "none": the phone has no lock at all, so it cannot tell. */
 export async function unlock(why: string): Promise<"yes" | "no" | "none"> {
   // design only: a browser says yes after a moment

@@ -39,6 +39,18 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
   };
   const short = useShort();
   const { target } = live;
+  // the kWh are in: the server has told the charger to stop. If it still runs after a minute and a half, the stop button comes back
+  const full = isFull(live) && !live.lost;
+  const [slow, setSlow] = React.useState(false);
+  React.useEffect(() => {
+    if (!full) return;
+    const t = setTimeout(() => setSlow(true), 90_000);
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [full]);
+  const finishing = full && !slow;
   // nothing was paid before: the bill of the site, or a charge without an end
   const { cost, back } = live.by === "bill" || target === null ? { cost: Math.round(live.kwh * live.c.price * 100) / 100, back: 0 } : billOf(live.paid, live.kwh, live.c.price);
   const kw = live.kw ?? live.c.kw;
@@ -52,13 +64,13 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
         <CarCharging live={live} short={short} />
       ) : (
       <>
-      <View accessible accessibilityLabel={target === null ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(target)}`} style={{ width: at, height: at, alignSelf: "center", alignItems: "center", justifyContent: "center", marginTop: short ? space.m : space.l, marginBottom: short ? space.m : space.l }}>
+      <View accessible accessibilityLabel={soFar(live)} style={{ width: at, height: at, alignSelf: "center", alignItems: "center", justifyContent: "center", marginTop: short ? space.m : space.l, marginBottom: short ? space.m : space.l }}>
         <Progress at={at} share={target === null ? 1 : Math.min(1, live.kwh / target)} />
         <T s="hero" maxFontSizeMultiplier={1} style={{ fontSize: 56, lineHeight: 64, fontVariant: ["tabular-nums"] }}>
           {live.kwh.toFixed(1)}
         </T>
         <T s="subhead" c={color.text2} maxFontSizeMultiplier={1.2}>
-          {target === null ? "kWh" : `of ${kwhText(target)}`}
+          {target === null || isFull(live) ? "kWh" : `of ${kwhText(target)}`}
         </T>
       </View>
       <Range km={kmFor(live.kwh, live.car)} of={target === null ? null : kmFor(target, live.car)} />
@@ -69,7 +81,11 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
         <Stat label="Power" value={kw ? `${Math.round(kw * 10) / 10} kW` : "…"} line />
         <Stat label="So far" value={live.by === "free" ? "Free" : rupees(cost)} line />
       </View>
-      {live.lost || sure ? (
+      {finishing ? (
+        <T s="footnote" c={color.text2} center accessibilityLiveRegion="polite" style={{ marginTop: space.l }}>
+          Your charge is complete. The charger stops by itself in a moment.
+        </T>
+      ) : live.lost || sure ? (
       <T s="footnote" c={color.text2} center style={{ marginTop: space.l }}>
         {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? "" : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "bill" ? `${rupees(cost)} is written on the bill of the site.` : live.by === "wallet" || live.by === "family" ? `Only ${rupees(cost)} is taken from ${live.by === "wallet" ? "your" : "the"} wallet.` : `${rupees(back)} goes back to where you paid from.`}
       </T>
@@ -80,7 +96,9 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
         </T>
       ) : null}
       <View style={{ flexDirection: "row", gap: space.m, marginTop: short ? space.l : space.xl, marginHorizontal: space.l - pad }}>
-        {stopping ? (
+        {finishing ? (
+          <Button title="Finishing" quiet disabled style={{ flex: 1 }} />
+        ) : stopping ? (
           <Button title="Stopping" quiet disabled style={{ flex: 1 }} />
         ) : sure && !live.lost ? (
           <>
@@ -95,13 +113,18 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
   );
 }
 
+/** Everything that was asked for is in the car. Meter readings come some seconds apart, so it can be a little more. */
+const isFull = (live: Live) => live.target !== null && live.kwh >= live.target;
+/** "0.2 of 0.5 kWh"; only "0.6 kWh" once it is full, never "0.6 of 0.5 kWh" */
+const soFar = (live: Live) => (live.target === null || isFull(live) ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(live.target)}`);
+
 /** The person's own car, with a thin bar that fills toward the target, the kWh and the range added under it. */
 function CarCharging({ live, short }: { live: Live; short: boolean }) {
   const { target } = live;
   const share = target === null ? null : Math.min(1, live.kwh / target);
   const km = kmFor(live.kwh, live.car);
   return (
-    <View accessible accessibilityLabel={`${target === null ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(target)}`}, about ${km} kilometres of range added`} style={{ marginTop: short ? space.l : space.xl, marginBottom: short ? space.l : space.xl }}>
+    <View accessible accessibilityLabel={`${soFar(live)}, about ${km} kilometres of range added`} style={{ marginTop: short ? space.l : space.xl, marginBottom: short ? space.l : space.xl }}>
       {/* as wide as the bar under it: the car lines up with both edges */}
       <CarPictureView car={live.car} width="100%" style={{ alignSelf: "center", maxWidth: 420 }} />
       {share === null ? null : (
@@ -111,7 +134,7 @@ function CarCharging({ live, short }: { live: Live; short: boolean }) {
       )}
       <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: space.s }}>
         <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
-          {target === null ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(target)}`}
+          {soFar(live)}
         </T>
         <T s="footnote" c={color.greenText} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
           +{km} km range
