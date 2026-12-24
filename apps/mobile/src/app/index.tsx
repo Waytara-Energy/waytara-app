@@ -13,6 +13,7 @@ import { ChargersStep, firstOf, places } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
 import { DetailCard } from "@/screens/detail";
 import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
+import { TopUpStep } from "@/screens/topup";
 import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
 import { TapNewStep, TapStep } from "@/screens/tap";
 import { NoStartStep, StartingStep, WaitStep } from "@/screens/start";
@@ -166,6 +167,11 @@ export default function Home() {
   }, [page, fade]);
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
   const [key, setKey] = React.useState(0);
+  /** adding money to the wallet, in the card, while paying */
+  const [topUp, setTopUp] = React.useState(false);
+  React.useEffect(() => {
+    if (step !== "pay") setTopUp(false);
+  }, [step]);
   /** the map shows where the phone is, until another charger is chosen */
   const [aim, setAim] = React.useState<{ here: Here; at: string | null; t: number } | null>(null);
   const [locating, setLocating] = React.useState(false);
@@ -826,6 +832,7 @@ export default function Home() {
           charging={!!s.live}
           onDirections={() => directions(list[at])}
           charges={s.charges}
+          onRate={(id, n, text) => s.rate(id, n, text)}
           tall={tall}
           onTall={setTall}
         />
@@ -994,15 +1001,23 @@ export default function Home() {
           />
         );
       case "pay":
+        // Add money opens here in the card, like the amount step; done, it is back to paying with the new balance
+        if (topUp)
+          return (
+            <TopUpStep
+              need={Math.max(0, paying - s.spendable)}
+              onClose={() => setTopUp(false)}
+              onDone={() => {
+                setTopUp(false);
+                setBy("wallet");
+              }}
+            />
+          );
         return (
           <PayStep
             amount={paying}
             bill={{ c, kwh: paying / c.price }}
-            onAdd={() => {
-              // whoever adds money wants to pay with it: it is used as soon as it is enough
-              setBy("wallet");
-              router.push("/money?way=add");
-            }}
+            onAdd={() => setTopUp(true)}
             balance={c.noWallet ? undefined : s.balance}
             can={s.spendable}
             family={c.family}

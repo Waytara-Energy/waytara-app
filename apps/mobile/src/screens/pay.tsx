@@ -125,7 +125,7 @@ export function PayStep({ amount, balance, can = balance, family, noUpi, test, b
         {balance !== undefined ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
             <View style={{ flex: 1 }}>
-              <Way icon={Wallet} title={enough && balance >= 0 ? `Wallet balance ${rupees(balance)}` : "Wallet balance"} sub={enough ? (bank ? `Up to ${rupees(bank)} is paid by AutoPay` : undefined) : balance < 0 ? `${rupees(-balance)} is due` : `${rupees(balance)}, too low`} on={by === "wallet"} disabled={!enough} onPress={() => pick("wallet")} />
+              <Way icon={Wallet} title={enough && balance >= 0 ? `Wallet balance ${rupees(balance)}` : "Wallet balance"} sub={enough ? (bank ? `Up to ${rupees(bank)} is paid by AutoPay` : undefined) : balance < 0 ? `${rupees(-balance)} is due` : rupees(balance)} on={by === "wallet"} disabled={!enough} onPress={() => pick("wallet")} />
             </View>
             {!enough && onAdd ? (
               <Press label="Add money to the wallet" onPress={onAdd}>

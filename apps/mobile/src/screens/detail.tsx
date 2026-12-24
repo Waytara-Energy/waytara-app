@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
@@ -7,7 +7,7 @@ import { CalendarPlus, Heart, Info, MapPin, Navigation, Star, Tag, type LucideIc
 import { FACILITY } from "@/ui/facility";
 import { hoursText, kmText, placeText, stateText, type Charger, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
-import { Circle, Press } from "@/ui/buttons";
+import { Button, Circle, Press } from "@/ui/buttons";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
 import { ChargeButton, Price, toneOf } from "./chargers";
@@ -35,6 +35,8 @@ interface Props {
   onDirections: () => void;
   /** the own charges: what was rated here is shown with the reviews */
   charges: Charge[];
+  /** stars (and a few words) for one of the driver's own charges */
+  onRate?: (charge: string, stars: number, text?: string) => void;
   /** open over the whole screen; otherwise over half of it, with the map above, like Apple Maps */
   tall: boolean;
   onTall: (tall: boolean) => void;
@@ -67,7 +69,7 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall }: Props) {
+export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall, onRate }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
@@ -99,11 +101,11 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
           </View>
         </View>
       </GestureDetector> : null}
-      <Sheet c={c} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
+      <Sheet c={c} onRate={onRate} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
-          <Circle icon={Navigation} label="Directions" onPress={onDirections} inCard at={52} />
+          <Drive km={km} onPress={onDirections} inCard />
         </View>
       ) : (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
@@ -112,7 +114,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
             <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={onFav} at={52} />
             {bookable ? <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} at={52} /> : null}
             <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
-            <Circle icon={Navigation} label="Directions" onPress={onDirections} at={52} />
+            <Drive km={km} onPress={onDirections} />
           </View>
         </View>
       )}
@@ -138,10 +140,7 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-/** "9 min", or "1 h 5 min" for a long drive */
-const driveText = (mins: number) => (mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`);
-
-const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room, head }: { c: Charger; /** a page of its own: closed with Back, not by a pull */ bare?: boolean; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number; /** empty space at the top, under the header, so the page can scroll under it */ head: number }) {
+const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room, head, onRate }: { c: Charger; onRate?: (charge: string, stars: number, text?: string) => void; /** a page of its own: closed with Back, not by a pull */ bare?: boolean; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number; /** empty space at the top, under the header, so the page can scroll under it */ head: number }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
@@ -172,43 +171,9 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
       <Photos c={c} tall={photos} />
       <View style={{ paddingHorizontal: space.s }}>
         <View style={{ height: space.l }} />
+        {/* the price alone: the rating is in Reviews, the km on the direction button at the bottom */}
         {photos ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
-            <View style={{ flex: 1 }}>
-              <Price c={c} left />
-            </View>
-            <View style={{ height: 76, alignItems: "flex-end", justifyContent: "center", gap: 6 }}>
-              {c.rating ? (
-                <View accessible accessibilityLabel={`Rated ${c.rating.avg.toFixed(1)} out of 5`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <Star size={22} color={color.amber} fill={color.amber} />
-                  <T s="title2" style={{ fontFamily: "Poppins_600SemiBold" }}>
-                    {c.rating.avg.toFixed(1)}
-                  </T>
-                </View>
-              ) : null}
-              {/* with a rating: the drive on one line under it; without one, the drive time big and the km under it, so it never runs into the price */}
-              {c.rating ? (
-                mins || kmText(km) ? (
-                  <T s="headline" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
-                    {[mins ? driveText(mins) : "", kmText(km)].filter(Boolean).join(" · ")}
-                  </T>
-                ) : null
-              ) : (
-                <>
-                  {mins ? (
-                    <T s="title2" numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
-                      {driveText(mins)}
-                    </T>
-                  ) : null}
-                  {kmText(km) ? (
-                    <T s="headline" c={color.text2} numberOfLines={1} style={{ fontFamily: "Poppins_500Medium" }}>
-                      {kmText(km)}
-                    </T>
-                  ) : null}
-                </>
-              )}
-            </View>
-          </View>
+          <Price c={c} left />
         ) : (
           <Price c={c} />
         )}
@@ -220,7 +185,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
 
         {place.length ? (
           <>
-            <View accessibilityLabel="Connectors here" style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s, marginTop: space.l }}>
+            <View accessibilityLabel="Connectors here" style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s, marginTop: space.xl }}>
               {place.map((x) => {
                 const on = x.id === c.id;
                 // the state is in the colour only: green free, amber in use (a car in it), grey off
@@ -258,7 +223,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
         {c.facilities.length ? (
           <>
             {/* what is there while the car charges: one quiet panel, the icons spread evenly, with a divider between them */}
-            <View accessibilityRole="summary" accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ flexDirection: "row", alignItems: "stretch", marginTop: space.xl, marginBottom: space.s, paddingVertical: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 0.5, borderColor: color.line }}>
+            <View accessibilityRole="summary" accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ flexDirection: "row", alignItems: "stretch", marginTop: space.xxl, marginBottom: space.l, paddingVertical: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 0.5, borderColor: color.line }}>
               {c.facilities.slice(0, 5).map((f, i) => {
                 const [Glyph, name] = FACILITY[f];
                 return (
@@ -315,7 +280,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
         </View>
 
         <Heading>Reviews</Heading>
-        <Reviews c={c} list={reviews} />
+        <Reviews c={c} list={reviews} mine={charges.find((x) => (x.c.siteId ?? x.c.site) === (c.siteId ?? c.site)) ?? null} onRate={onRate} />
 
         {c.note ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 52, marginTop: space.l, borderTopWidth: 0.5, borderTopColor: "rgba(255,255,255,0.24)" }}>
@@ -342,33 +307,82 @@ const Stars = ({ n, at = 12 }: { n: number; at?: number }) => (
 const ago = (days: number) => (days < 1 ? "Today" : days === 1 ? "Yesterday" : days < 14 ? `${days} days ago` : `${Math.floor(days / 7)} weeks ago`);
 
 /** The average with how many gave how much, and what drivers wrote. */
-function Reviews({ c, list }: { c: Charger; list: Review[] }) {
+function Reviews({ c, list, mine, onRate }: { c: Charger; list: Review[]; /** the driver's last charge here, if any */ mine: Charge | null; onRate?: (charge: string, stars: number, text?: string) => void }) {
+  // the whole place's reviews when they are there (the card's charger may have none of its own), else the charger's numbers
+  const rating = list.length
+    ? { avg: Math.round((list.reduce((a, r) => a + r.stars, 0) / list.length) * 10) / 10, count: list.length, stars: [5, 4, 3, 2, 1].map((n) => list.filter((r) => Math.round(r.stars) === n).length) }
+    : c.rating;
+  const [writing, setWriting] = React.useState("");
+  const [stars, setStars] = React.useState(mine?.stars ?? 0);
+  const [sent, setSent] = React.useState(false);
   return (
     <View style={{ gap: space.m }}>
-      {c.rating ? (
-        <View accessible accessibilityLabel={`${c.rating.avg} out of 5, ${c.rating.count} ratings`} style={{ flexDirection: "row", alignItems: "center", gap: space.l }}>
+      {rating ? (
+        <View accessible accessibilityLabel={`${rating.avg} out of 5, ${rating.count} ratings`} style={{ flexDirection: "row", alignItems: "center", gap: space.l }}>
           <View style={{ alignItems: "center" }}>
             <T s="hero" maxFontSizeMultiplier={1} style={{ fontSize: 48, lineHeight: 54 }}>
-              {c.rating.avg.toFixed(1)}
+              {rating.avg.toFixed(1)}
             </T>
             <T s="caption" c={color.text2}>
               out of 5
             </T>
           </View>
           <View style={{ flex: 1, gap: 5 }}>
-            {(c.rating.stars ?? []).map((n, i) => (
+            {(rating.stars ?? []).map((n, i) => (
               <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
                 <T s="caption" c={color.text3} maxFontSizeMultiplier={1} style={{ width: 8, fontSize: 10, lineHeight: 12 }}>
                   {5 - i}
                 </T>
                 <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: color.fill }}>
-                  <View style={{ width: `${(n / c.rating!.count) * 100}%`, height: 4, borderRadius: 2, backgroundColor: color.text2 }} />
+                  <View style={{ width: `${(n / rating.count) * 100}%`, height: 4, borderRadius: 2, backgroundColor: color.text2 }} />
                 </View>
               </View>
             ))}
           </View>
         </View>
       ) : null}
+      {/* write a review: for a place the driver has charged at; others are told when they can */}
+      <View style={{ padding: space.m, gap: space.s, borderRadius: radius.inner, borderCurve: "continuous", borderWidth: 1, borderColor: color.line }}>
+        <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
+          {sent ? "Thank you for your review" : mine?.stars ? "Your review" : "Write a review"}
+        </T>
+        {mine && onRate ? (
+          <>
+            <View style={{ flexDirection: "row", gap: space.s }}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Press key={n} label={`${n} ${n === 1 ? "star" : "stars"}`} onPress={() => setStars(n)}>
+                  <Star size={28} strokeWidth={1.5} color={n <= stars ? color.amber : color.text3} fill={n <= stars ? color.amber : "transparent"} />
+                </Press>
+              ))}
+            </View>
+            {stars ? (
+              <>
+                <TextInput
+                  value={writing}
+                  onChangeText={setWriting}
+                  placeholder="A few words, if you like"
+                  placeholderTextColor={color.text3}
+                  multiline
+                  maxLength={500}
+                  style={{ minHeight: 64, padding: space.s, borderRadius: radius.inner, backgroundColor: color.fill, color: color.text, fontFamily: "Poppins_400Regular", fontSize: 15, textAlignVertical: "top" }}
+                />
+                <Button
+                  title={sent ? "Saved" : "Post review"}
+                  disabled={sent}
+                  onPress={() => {
+                    onRate(mine.id, stars, writing.trim() || undefined);
+                    setSent(true);
+                  }}
+                />
+              </>
+            ) : null}
+          </>
+        ) : (
+          <T s="footnote" c={color.text2}>
+            {list.length ? "You can review this place after you charge here." : "No reviews yet. Charge here and be the first to review it."}
+          </T>
+        )}
+      </View>
       {list.map((r, i) => (
         <View key={i} accessible style={{ padding: space.m, gap: 4, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
@@ -394,11 +408,22 @@ function Reviews({ c, list }: { c: Charger; list: Review[] }) {
           ) : null}
         </View>
       ))}
-      {list.length || c.rating ? null : (
-        <T s="footnote" c={color.text2}>
-          No reviews yet.
-        </T>
-      )}
     </View>
+  );
+}
+
+/** The way there, at the bottom: the arrow and the km, like the small card; pressed, Google Maps drives there. */
+function Drive({ km, onPress, inCard }: { km: number; onPress: () => void; inCard?: boolean }) {
+  const far = kmText(km);
+  if (!far) return <Circle icon={Navigation} label="Directions in Google Maps" onPress={onPress} inCard={inCard} at={52} />;
+  return (
+    <Press label={`Directions in Google Maps, ${far}`} onPress={onPress}>
+      <View style={{ height: 52, paddingHorizontal: space.m, borderRadius: 26, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: inCard ? color.fill : "rgba(255,255,255,0.1)", borderWidth: 0.5, borderColor: color.line }}>
+        <Navigation size={18} strokeWidth={2} color={color.text} />
+        <T s="subhead" numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
+          {far}
+        </T>
+      </View>
+    </Press>
   );
 }
