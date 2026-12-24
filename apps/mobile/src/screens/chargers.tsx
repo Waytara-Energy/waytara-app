@@ -11,9 +11,11 @@ import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
 import { hoursText, kmText, placeText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
+import { gstPct } from "@/data/money";
 import { LIVE } from "@/data/live/on";
 
-const DOT = { free: color.greenText, busy: color.amber, off: color.text3 };
+// getters: read when drawn, so they follow the look
+const DOT = { get free() { return color.greenText; }, get busy() { return color.amber; }, get off() { return color.text3; } };
 /** "21 minutes", "1 hour 5 minutes", for screen readers */
 const minWords = (m: number) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""}${m % 60 ? ` ${m % 60} minutes` : ""}`);
 /** the space for the price and the line under it, the same on every place so the card does not jump */
@@ -97,7 +99,7 @@ export function Dial({ c, at = 48 }: { c: Charger; at?: number }) {
     <View accessible accessibilityLabel={stateText(c)} style={{ width: at, height: at, alignItems: "center", justifyContent: "center" }}>
       <View style={{ position: "absolute", transform: [{ rotate: "-90deg" }] }}>
         <Svg width={at} height={at}>
-          <Ring cx={at / 2} cy={at / 2} r={(at - w) / 2} stroke="#FFFFFF" strokeOpacity={0.14} strokeWidth={w} fill="none" />
+          <Ring cx={at / 2} cy={at / 2} r={(at - w) / 2} stroke={color.text} strokeOpacity={0.14} strokeWidth={w} fill="none" />
           {share ? <Ring cx={at / 2} cy={at / 2} r={(at - w) / 2} stroke={DOT[c.state]} strokeWidth={w} strokeLinecap="round" fill="none" strokeDasharray={[share * round, round]} /> : null}
         </Svg>
       </View>
@@ -139,7 +141,7 @@ export function Price({ c, left }: { c: Charger; /** at the left edge, with room
       </View>
     );
   return (
-    <View accessible accessibilityLabel={`${rupees(c.price)} per kilowatt hour${c.was ? `, was ${rupees(c.was)}` : ""}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: left ? "flex-start" : "center", gap: space.s, height: 76 }}>
+    <View accessible accessibilityLabel={`${rupees(c.price)} per kilowatt hour plus GST${c.was ? `, was ${rupees(c.was)}` : ""}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: left ? "flex-start" : "center", gap: space.s, height: 76 }}>
       <T s="hero">{rupees(c.price)}</T>
       <View>
         {c.was ? (
@@ -148,7 +150,7 @@ export function Price({ c, left }: { c: Charger; /** at the left edge, with room
           </T>
         ) : null}
         <T s="subhead" c={color.text2}>
-          /kWh
+          /kWh{gstPct(c.gst) ? " + GST" : ""}
         </T>
       </View>
     </View>
@@ -173,7 +175,7 @@ export function Extras({ c }: { c: Charger }) {
     const text = c.update ?? (c.state === "busy" ? `Free in about ${c.freeInMin} min` : c.back);
     const warn = !!c.update || c.state === "off";
     return (
-      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: warn ? "rgba(251,191,36,0.10)" : "rgba(255,255,255,0.06)" }}>
+      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: warn ? color.amberFill : color.well }}>
         {c.state === "busy" && !c.update ? <Clock3 size={16} color={color.amber} /> : <Info size={16} color={color.amber} />}
         <T s="footnote" c={color.amber} numberOfLines={2} style={{ flexShrink: 1, fontFamily: "Poppins_500Medium" }}>
           {text}
@@ -184,7 +186,7 @@ export function Extras({ c }: { c: Charger }) {
   if (what === "offer") {
     const offer = c.offers?.[0] ?? { title: (c.allowance ?? c.offer) as string, text: "" };
     return (
-      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(74,222,128,0.10)" }}>
+      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.greenFill }}>
         <Tag size={16} color={color.greenText} />
         <T s="footnote" c={color.greenText} numberOfLines={1} style={{ flexShrink: 1, fontFamily: "Poppins_600SemiBold" }}>
           {offer.title}
@@ -339,14 +341,14 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
               <View style={{ position: "absolute", top: pad - 6, right: pad - 6 }}>
                 {way === "ready" ? (
                   <Press label={`Start driving to ${x.site} in Google Maps`} onPress={() => onDirections(x)}>
-                    <View onLayout={(e) => setStartW(Math.ceil(e.nativeEvent.layout.width))} style={{ height: size.tap, paddingHorizontal: 14, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
+                    <View onLayout={(e) => setStartW(Math.ceil(e.nativeEvent.layout.width))} style={{ height: size.tap, paddingHorizontal: 14, borderRadius: size.tap / 2, flexDirection: "row", alignItems: "center", gap: space.s, backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
                       <Navigation size={19} strokeWidth={1.75} color={color.text} />
                       <Turns words={["Start", ...roadText]} />
                     </View>
                   </Press>
                 ) : (
                   <Press label={`Show the way to ${x.site}${mins ? `, ${minWords(mins)} by car` : ""}${away ? `, ${away}` : ""}`} onPress={() => onDirections(x)}>
-                    <View style={{ width: size.tap, height: size.tap, borderRadius: size.tap / 2, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 0.5, borderColor: color.line }}>
+                    <View style={{ width: size.tap, height: size.tap, borderRadius: size.tap / 2, alignItems: "center", justifyContent: "center", backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
                       {way === "loading" ? <ActivityIndicator size="small" color={color.text} /> : <Navigation size={19} strokeWidth={2} color={color.text} />}
                     </View>
                   </Press>
@@ -367,7 +369,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
             const i = from + k;
             const edge = (k === 0 && from > 0) || (k === span - 1 && from + span < n);
             const d = i === gi ? 7 : edge ? 4 : 6;
-            return <View key={list[g[0]].id} style={{ width: d, height: d, borderRadius: 4, backgroundColor: i === gi ? color.text : "rgba(255,255,255,0.32)" }} />;
+            return <View key={list[g[0]].id} style={{ width: d, height: d, borderRadius: 4, backgroundColor: i === gi ? color.text : color.ring }} />;
           });
         })()}
       </View>

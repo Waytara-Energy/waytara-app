@@ -108,12 +108,12 @@ function ModelRow({ m, open, picked, onOpen, onPick }: { m: Model; open: boolean
         </View>
       </Press>
       {open ? (
-        <Animated.View entering={FadeIn.duration(200)} style={{ borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)", marginHorizontal: -space.s, marginBottom: space.m }}>
+        <Animated.View entering={FadeIn.duration(200)} style={{ borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.well, marginHorizontal: -space.s, marginBottom: space.m }}>
           {all.map((v, i) => {
             const on = !!picked && carName(picked) === carName(v);
             return (
               <Press key={carName(v)} label={[v.variant ?? "I do not know the variant", carFacts(v)].filter(Boolean).join(", ")} selected={on} buzz={false} onPress={() => onPick(v)}>
-                <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.m, borderTopWidth: i ? 0.5 : 0, borderTopColor: "rgba(255,255,255,0.18)" }}>
+                <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: space.m, borderTopWidth: i ? 0.5 : 0, borderTopColor: color.line }}>
                   <View style={{ flex: 1, paddingVertical: space.s }}>
                     <T s="subhead" c={v.variant ? color.text : color.text2} style={{ fontFamily: "Poppins_500Medium" }}>
                       {v.variant ?? "I do not know the variant"}
@@ -197,9 +197,9 @@ function PlateStep({ car, onBack, onNext }: { car: Vehicle; onBack: () => void; 
                   borderCurve: "continuous",
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: "rgba(255,255,255,0.06)",
+                  backgroundColor: color.well,
                   borderWidth: 1.5,
-                  borderColor: here ? color.green : ch ? "rgba(255,255,255,0.28)" : color.line,
+                  borderColor: here ? color.green : ch ? color.ring : color.line,
                 }}
               >
                 <T s="headline" style={{ fontFamily: "Poppins_600SemiBold" }}>

@@ -71,7 +71,7 @@ function Ticket() {
         {r.messages.map((m, i) => (
           <View key={i} accessible accessibilityLabel={`${m.me ? "You" : "WayTara"}, ${timeText(m.at)}: ${m.text}`} style={{ alignSelf: m.me ? "flex-end" : "flex-start", maxWidth: "86%" }}>
             <View style={{ padding: space.l, paddingVertical: space.m, borderRadius: pad, borderCurve: "continuous", borderBottomRightRadius: m.me ? 6 : pad, borderBottomLeftRadius: m.me ? pad : 6, backgroundColor: m.me ? color.green : color.fill }}>
-              <T s="subhead">{m.text}</T>
+              <T s="subhead" c={m.me ? color.onGreen : color.text}>{m.text}</T>
             </View>
             <T s="caption" c={color.text3} style={{ marginTop: space.xs, marginHorizontal: space.s, textAlign: m.me ? "right" : "left" }}>
               {m.me ? "" : "WayTara · "}

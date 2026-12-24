@@ -11,6 +11,7 @@ import { Badge } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space, type } from "@/ui/tokens";
 import { carPicture } from "@/data/car-picture";
+import { payPrice } from "@/data/chargers";
 import { broke, WHY_TEXT } from "@/data/ending";
 import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { kmFor } from "@/data/vehicles";
@@ -52,7 +53,7 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
   }, [full]);
   const finishing = full && !slow;
   // nothing was paid before: the bill of the site, or a charge without an end
-  const { cost, back } = live.by === "bill" || target === null ? { cost: Math.round(live.kwh * live.c.price * 100) / 100, back: 0 } : billOf(live.paid, live.kwh, live.c.price);
+  const { cost, back } = live.by === "bill" || target === null ? { cost: Math.round(live.kwh * payPrice(live.c) * 100) / 100, back: 0 } : billOf(live.paid, live.kwh, payPrice(live.c));
   const kw = live.kw ?? live.c.kw;
   const left = target === null ? "Until full" : kw ? minutesText(minutesFor(Math.max(0, target - live.kwh), kw)) : "…";
   const at = short ? 176 : 208;
@@ -147,7 +148,7 @@ function CarCharging({ live, short }: { live: Live; short: boolean }) {
 /** How much further the car goes with what is in it now, worked out from the battery and the range of this car. */
 function Range({ km, of }: { km: number; of: number | null }) {
   return (
-    <View accessible accessibilityLabel={of === null ? `About ${km} kilometres of range added` : `About ${km} of ${of} kilometres of range added`} style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: space.s, height: 40, paddingHorizontal: space.l, marginBottom: space.l, borderRadius: 20, backgroundColor: "rgba(74,222,128,0.14)" }}>
+    <View accessible accessibilityLabel={of === null ? `About ${km} kilometres of range added` : `About ${km} of ${of} kilometres of range added`} style={{ alignSelf: "center", flexDirection: "row", alignItems: "center", gap: space.s, height: 40, paddingHorizontal: space.l, marginBottom: space.l, borderRadius: 20, backgroundColor: color.greenFill }}>
       <Car size={18} color={color.greenText} />
       <T s="subhead" c={color.greenText} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold", fontVariant: ["tabular-nums"] }}>
         +{km} km
@@ -203,7 +204,7 @@ export function Progress({ at, share, warn }: { at: number; share: number; warn?
             <Stop offset="1" stopColor="#0F9A55" />
           </LinearGradient>
         </Defs>
-        <Ring cx={at / 2} cy={at / 2} r={r} stroke="#FFFFFF" strokeOpacity={0.1} strokeWidth={w} fill="none" />
+        <Ring cx={at / 2} cy={at / 2} r={r} stroke={color.text} strokeOpacity={0.1} strokeWidth={w} fill="none" />
         <Ring cx={at / 2} cy={at / 2} r={r} stroke={warn ? color.amber : "url(#ring)"} strokeWidth={w} strokeLinecap="round" fill="none" strokeDasharray={[Math.max(0.005, share) * round, round]} />
       </Svg>
     </View>
@@ -244,7 +245,7 @@ export function DoneStep({ x, onRate, onReceipt, onReport, onDone }: { x: Charge
         ) : null}
       </View>
       {why ? (
-        <View accessibilityLiveRegion="polite" style={{ marginTop: space.l, padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: bad ? "rgba(251,191,36,0.10)" : "rgba(255,255,255,0.06)" }}>
+        <View accessibilityLiveRegion="polite" style={{ marginTop: space.l, padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: bad ? color.amberFill : color.well }}>
           <T s="subhead" center>
             {why}
             {bad ? (x.by === "free" ? " Only what went into your car counts towards your free kWh." : " You pay only for what went into your car.") : ""}

@@ -23,6 +23,7 @@ import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
 import { lockText, unlock, useUnlockName } from "@/ui/unlock";
 import { Avatar, usePicture } from "@/ui/avatar";
+import { AccentPick } from "@/ui/accent-pick";
 
 function Profile() {
   const router = useRouter();
@@ -109,6 +110,9 @@ function Profile() {
             }
           />
         ) : null}
+      </Group>
+      <Group title="App colour" note="Dark or light follows your phone's setting.">
+        <AccentPick />
       </Group>
       <Group>
         <Row icon={Headset} title="Support" sub={s.reports.some((r) => !r.seen) ? "WayTara answered you" : "Chat with us, call us, answers"} onPress={() => router.push("/help")} />

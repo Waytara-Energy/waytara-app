@@ -36,7 +36,7 @@ export default function Preview() {
         <Row icon={WifiOff} title="The charger loses its connection" sub="Back after 10 seconds" onPress={home(() => s.tryBreak("lost"))} />
       </Group>
       <Group title="Booking">
-        <Row icon={CalendarClock} title="It is time now" sub="The 5 minutes start" onPress={home(() => s.tryBooking(5 * 60_000))} />
+        <Row icon={CalendarClock} title="It is time now" sub="The 10 minutes start" onPress={home(() => s.tryBooking(10 * 60_000))} />
         <Row icon={CalendarX} title="10 seconds left" sub="Then it is cancelled" onPress={home(() => s.tryBooking(10_000))} />
       </Group>
       <Group title="Money">

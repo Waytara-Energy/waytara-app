@@ -35,7 +35,7 @@ export default function Bookings() {
   );
   return (
     <Page back="/manage" title="Bookings">
-      {coming.length ? <Group title="Coming" note="A booking is cancelled by itself when the car does not start within 5 minutes.">{coming.map(row)}</Group> : <Empty icon={CalendarClock} title="No bookings coming" text="Drivers can book the chargers that take bookings, up to 7 days ahead." />}
+      {coming.length ? <Group title="Coming" note="A booking is cancelled by itself when the car does not start within 10 minutes.">{coming.map(row)}</Group> : <Empty icon={CalendarClock} title="No bookings coming" text="Drivers can book the chargers that take bookings, up to 7 days ahead." />}
       {done.length ? <Group title="Earlier today">{done.map(row)}</Group> : null}
       <Group title="Take bookings" note={can(seat, "price") ? "Turn booking on or off on each charger's page." : undefined}>
         {mine.map((c) => (

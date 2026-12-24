@@ -79,14 +79,14 @@ function CarCard({ v, on, onPick, onRemove, onPlate }: { v: Vehicle; on: boolean
               {[v.brand, v.variant, carFacts(v)].filter(Boolean).join(" · ")}
             </T>
           </View>
-          <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: on ? color.green : "transparent", borderWidth: on ? 0 : 1.5, borderColor: "rgba(255,255,255,0.4)" }}>{on ? <Check size={16} strokeWidth={3} color={color.text} /> : null}</View>
+          <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: on ? color.green : "transparent", borderWidth: on ? 0 : 1.5, borderColor: color.ring }}>{on ? <Check size={16} strokeWidth={3} color={color.onGreen} /> : null}</View>
         </View>
         </View>
       </Press>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingBottom: space.s }}>
           <Press label={v.plate ? `Number plate ${v.plate}. Change it` : "Add the number plate"} onPress={onPlate}>
             {v.plate ? (
-              <View style={{ paddingHorizontal: space.m, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(255,255,255,0.06)" }}>
+              <View style={{ paddingHorizontal: space.m, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: color.ring, backgroundColor: color.well }}>
                 <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold", letterSpacing: 1.5 }}>
                   {v.plate}
                 </T>

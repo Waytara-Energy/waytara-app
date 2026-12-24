@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { CircleAlert, Landmark, Plus, Wallet, Zap, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AUTO_LIMITS, owedOf } from "@/data/autopay";
+import { AUTO_BELOW, AUTO_TOPUPS, owedOf } from "@/data/autopay";
 import { rupees } from "@/data/money";
 import { dayText, PAY_NAME, useStore, type PayKey } from "@/data/store";
 import { PayingStep, UpiApps } from "@/screens/pay";
@@ -13,13 +13,14 @@ import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Group, Page, Row } from "@/ui/page";
 import { Badge, Chip } from "@/ui/parts";
-import { done, say, sure } from "@/ui/say";
+import { done, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, margin, pad, radius, space, widest } from "@/ui/tokens";
 
-const surface = { borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line } as const;
+// getters: the colours are read when drawn, so they follow the look
+const surface = { borderRadius: radius.card, borderCurve: "continuous", get backgroundColor() { return color.solid; }, borderWidth: 1, get borderColor() { return color.line; } } as const;
 
-/** UPI AutoPay: setting it up (limit, UPI app, approval), what is due, and switching it off. */
+/** UPI AutoPay for the wallet: setting it up (when, how much, UPI app, approval), how it stands, and switching it off. */
 function AutoPayPage() {
   const s = useStore();
   return s.auto.status === "off" ? <SetUp /> : <Running />;
@@ -28,7 +29,8 @@ function AutoPayPage() {
 function SetUp() {
   const inset = useSafeAreaInsets();
   const s = useStore();
-  const [limit, setLimit] = React.useState(500);
+  const [below, setBelow] = React.useState(s.auto.below);
+  const [topup, setTopup] = React.useState(s.auto.topup);
   const [app, setApp] = React.useState<PayKey>("gpay");
   const [waiting, setWaiting] = React.useState(false);
   const [failed, setFailed] = React.useState("");
@@ -40,7 +42,7 @@ function SetUp() {
     setFailed(wrong);
   });
   const asks = React.useEffectEvent((off: AbortSignal) => {
-    void s.autoOn(limit, app, off).then((wrong) => {
+    void s.autoOn(below, topup, app, off).then((wrong) => {
       if (!off.aborted) ended(wrong);
     });
   });
@@ -55,7 +57,7 @@ function SetUp() {
     return (
       <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: color.bg, padding: margin, paddingBottom: Math.max(inset.bottom, margin) }}>
         <View style={[surface, { width: "100%", maxWidth: widest.card, alignSelf: "center" }]}>
-          <PayingStep title="Waiting for your approval" text={`Approve AutoPay up to ${rupees(limit)} in ${PAY_NAME[app]}. ₹1 is taken and given back.`} view={s.payView} onCancel={() => setWaiting(false)} />
+          <PayingStep title="Waiting for your approval" text={`Approve AutoPay of up to ${rupees(topup)} in ${PAY_NAME[app]}. ₹1 is taken and given back.`} view={s.payView} onCancel={() => setWaiting(false)} />
         </View>
       </View>
     );
@@ -73,26 +75,34 @@ function SetUp() {
       }
     >
       {failed ? (
-        <View accessibilityLiveRegion="assertive" style={{ padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(252,165,165,0.12)" }}>
+        <View accessibilityLiveRegion="assertive" style={{ padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.redFill }}>
           <T s="subhead" c={color.red}>
             {failed}
           </T>
         </View>
       ) : null}
       <View style={[surface, { padding: pad, gap: space.l }]}>
-        <T s="title3">Keep charging when your wallet is empty</T>
-        <Point icon={Wallet} text="Your wallet pays first." />
-        <Point icon={Zap} text="When it is empty, you charge on up to your limit." />
-        <Point icon={Landmark} text="Your bank pays the rest, usually the next day." />
+        <T s="title3">Never run out of money in your wallet</T>
+        <Point icon={Wallet} text="Charging is paid from your wallet." />
+        <Point icon={Zap} text={`When it drops below ${rupees(below)}, ${rupees(topup)} is added.`} />
+        <Point icon={Landmark} text="Your bank tells you a day before it pays, as UPI AutoPay always does." />
       </View>
       <View>
-        <Label text="Your limit" />
+        <Label text="When your wallet is below" />
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
-          {AUTO_LIMITS.map((v) => (
-            <Chip key={v} title={rupees(v)} on={v === limit} onPress={() => setLimit(v)} />
+          {AUTO_BELOW.map((v) => (
+            <Chip key={v} title={rupees(v)} on={v === below} onPress={() => setBelow(v)} />
           ))}
         </View>
-        <Note text={`Never more than ${rupees(limit)} is due at the same time.`} />
+      </View>
+      <View>
+        <Label text="Add" />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.s }}>
+          {AUTO_TOPUPS.map((v) => (
+            <Chip key={v} title={rupees(v)} on={v === topup} onPress={() => setTopup(v)} />
+          ))}
+        </View>
+        <Note text={`At most one top-up a day, never more than ${rupees(topup)}.`} />
       </View>
       <View>
         <Label text="Your UPI app" />
@@ -109,32 +119,29 @@ function Running() {
   const { auto } = s;
   const owed = owedOf(s.balance);
   const refused = auto.status === "refused";
-  const off = () => {
-    if (s.live) return say("Your car is charging", "You can switch AutoPay off when the charge is finished.");
-    if (owed) return say(`${rupees(owed)} is still due`, "Add it to your wallet first. Then you can switch AutoPay off.");
-    sure("Switch AutoPay off?", "You can then charge only with the money in your wallet, or pay each time.", "Switch off", () => void done(s.autoOff()).then((ok) => ok && goBack(router, "/wallet")));
-  };
+  const waiting = auto.status === "pending";
+  const off = () => sure("Switch AutoPay off?", "Your wallet is then filled only when you add money yourself.", "Switch off", () => void done(s.autoOff()).then((ok) => ok && goBack(router, "/wallet")));
   return (
     <Page title="UPI AutoPay" foot={<Button title="Switch AutoPay off" quiet onPress={off} />}>
       <View style={[surface, { padding: pad, alignItems: "center" }]}>
-        <Badge icon={refused ? CircleAlert : Landmark} at={56} bg={refused ? color.fill : color.green} ink={refused ? color.amber : color.text} />
+        <Badge icon={refused || waiting ? CircleAlert : Landmark} at={56} bg={refused || waiting ? color.fill : color.green} ink={refused || waiting ? color.amber : color.onGreen} />
         <T s="title2" center style={{ marginTop: space.m }}>
-          {refused ? "Your bank did not pay" : "AutoPay is on"}
+          {refused ? "Your bank did not pay" : waiting ? "Waiting for approval" : "AutoPay is on"}
         </T>
         <T s="subhead" c={color.text2} center style={{ marginTop: space.xs }}>
           {refused
-            ? `Add ${rupees(owed)} to your wallet. Then AutoPay works again.`
-            : owed
-              ? `${rupees(owed)} is due. Your bank usually pays it tomorrow.`
-              : `You can charge for ${rupees(s.spendable)} now: ${rupees(s.balance)} from your wallet and up to ${rupees(auto.limit)} by AutoPay.`}
+            ? "Add money to your wallet yourself. Then AutoPay works again."
+            : waiting
+              ? "Your choice is kept. Approving it in a UPI app opens soon; until then, add money yourself."
+              : `When your wallet drops below ${rupees(auto.below)}, ${rupees(auto.topup)} is added. It has ${rupees(s.spendable)} now.`}
         </T>
-        {owed ? <Button title={refused ? "Add money" : "Pay it now"} icon={Plus} quiet={!refused} onPress={() => router.push("/money?way=add")} style={{ alignSelf: "stretch", marginTop: pad, marginHorizontal: space.l - pad }} /> : null}
+        {refused || waiting || owed ? <Button title="Add money" icon={Plus} quiet={!refused} onPress={() => router.push("/money?way=add")} style={{ alignSelf: "stretch", marginTop: pad, marginHorizontal: space.l - pad }} /> : null}
       </View>
-      <Group note="To change the limit or the app, switch AutoPay off and set it up again.">
-        <Row title="Limit" value={rupees(auto.limit)} />
-        <Row title="Due now" value={rupees(owed)} />
-        <Row title="Approved in" value={PAY_NAME[auto.app]} />
-        <Row title="Since" value={dayText(auto.since)} />
+      <Group note="To change the amounts or the app, switch AutoPay off and set it up again.">
+        <Row title="When below" value={rupees(auto.below)} />
+        <Row title="Adds" value={rupees(auto.topup)} />
+        <Row title="Approved in" value={waiting ? "Not yet" : PAY_NAME[auto.app]} />
+        {auto.since ? <Row title="Since" value={dayText(auto.since)} /> : null}
       </Group>
     </Page>
   );

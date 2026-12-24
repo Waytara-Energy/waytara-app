@@ -2,7 +2,7 @@ import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowDownLeft, ArrowUpRight, Landmark, Plus, Wallet as WalletIcon, Zap } from "lucide-react-native";
 import { autoText, owedOf } from "@/data/autopay";
-import { kwhFor } from "@/data/chargers";
+import { kwhFor, payPrice } from "@/data/chargers";
 import { rupees } from "@/data/money";
 import { timeText, useStore } from "@/data/store";
 import { Button } from "@/ui/buttons";
@@ -30,7 +30,7 @@ function Wallet() {
           {rupees(s.balance)}
         </T>
         <T s="subhead" c={refused ? color.amber : color.text2} center>
-          {owed ? (refused ? "Your bank did not pay. Add money to use your wallet again." : "Your bank usually pays this tomorrow") : held ? `${rupees(held)} set aside for your charge` : last ? `≈ ${kwhFor(s.balance, last.c.price)} kWh at ${rupees(last.c.price)}/kWh` : "For every WayTara charger"}
+          {owed ? (refused ? "Your bank did not pay. Add money to use your wallet again." : "Your bank usually pays this tomorrow") : held ? `${rupees(held)} set aside for your charge` : last ? `≈ ${kwhFor(s.balance, payPrice(last.c))} kWh at ${rupees(last.c.price)}/kWh + GST` : "For every WayTara charger"}
         </T>
         <View style={{ flexDirection: "row", gap: space.m, marginTop: pad, marginHorizontal: space.l - pad }}>
           <Button title="Add money" icon={Plus} onPress={() => router.push("/money?way=add")} style={{ flex: 1 }} />
@@ -44,7 +44,7 @@ function Wallet() {
         </T>
       ) : null}
 
-      <Group note={s.auto.status === "off" ? "Keep charging when your wallet is empty. Your bank pays the rest the next day." : undefined}>
+      <Group note={s.auto.status === "off" ? "Top up your wallet by itself when it runs low." : undefined}>
         <Row icon={Landmark} title="UPI AutoPay" sub={autoText(s.auto)} onPress={() => router.push("/autopay")} />
       </Group>
 

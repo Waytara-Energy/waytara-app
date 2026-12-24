@@ -126,7 +126,7 @@ export default function ChargerPage() {
             </View>
           </View>
         ) : (
-          <Row icon={IndianRupee} title="Price" value={`₹${c.price}/kWh`} onPress={setting ? () => setPrice(String(c.price)) : undefined} />
+          <Row icon={IndianRupee} title="Price" sub="Before GST: 9% CGST and 9% SGST are added on top" value={`₹${c.price}/kWh`} onPress={setting ? () => setPrice(String(c.price)) : undefined} />
         )}
         {setting ? <Row icon={CalendarClock} title="Drivers may book it" toggle={c.booking} onToggle={(on) => m.setCharger(c.id, { booking: on })} /> : <Row icon={CalendarClock} title="Booking" value={c.booking ? "On" : "Off"} />}
         {setting ? <Row icon={Globe} title="Public, on the map" toggle={c.public} onToggle={(on) => (on && !SERVER ? say("WayTara checks first", "Design only. In the real app the request goes to WayTara with the site's papers.") : m.setCharger(c.id, { public: on }))} /> : <Row icon={Globe} title="On the map" value={c.public ? "Public" : "Private"} />}

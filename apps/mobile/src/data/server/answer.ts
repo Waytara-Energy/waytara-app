@@ -142,6 +142,8 @@ function placeOf(c: Row, q: Row | null): WirePlace {
 function availabilityOf(c: Row, mine: boolean): Availability {
   if (mine) return "yours";
   if (c.down || DOWN.has(c.status)) return "offline";
+  // the charge is over and the car is still in: taken, but not charging (the owner and the driver are told after a while)
+  if (c.status === "finishing" || (c.connectors ?? []).some((x: Row) => x.status === "finishing")) return "done";
   if (BUSY.has(c.status)) return "in_use";
   const plugged = (c.connectors ?? []).some((x: Row) => x.plugged) || c.status === "preparing";
   return plugged ? "plugged" : "free";
@@ -262,8 +264,11 @@ async function find(params: URLSearchParams): Promise<Res> {
 /** Test sites take no money: what was "paid" is kept here until the charge starts. */
 const testPaid = new Map<string, { id: string; amount: number; kwh: number }>();
 
+/** The AutoPay on the wallet, from the same row. */
+let autoRow: WireProfile["mandate"] = null;
 async function walletOf(): Promise<WireWallet> {
   const { data } = await server().from("my_wallet").select("*").maybeSingle();
+  autoRow = data?.autopay ? { status: data.autopay, max_amount: num(data.autopay_limit) ?? 0, below: num(data.autopay_below), topup: num(data.autopay_topup), created_at: "" } : null;
   return {
     balance: num(data?.balance) ?? 0,
     held: num(data?.held) ?? 0,
@@ -570,7 +575,7 @@ async function profile(body?: Data): Promise<Res> {
     driver: { phone: p.phone ?? "", name: p.name, email: p.email, postpaid_on: false, postpaid_limit: 0 },
     limits: { daily_kwh: num(p.limit_day), weekly_kwh: num(p.limit_week), monthly_kwh: num(p.limit_month) },
     used: { today: sum(day), week: sum(week), month: sum(month) },
-    mandate: null,
+    mandate: autoRow,
     collections: [],
     wallet,
   };
@@ -867,8 +872,15 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
         return await payments("upi", { payment_session_id: b?.payment_session_id, qr: b?.qr === true });
       case "pay/status":
         return await payments(`status?order=${encodeURIComponent(params.get("order") ?? "")}`);
-      case "mandate":
-        return method === "DELETE" ? ok({}) : no(`AutoPay: ${LATER}`);
+      case "mandate": {
+        // the amounts are kept now; the approval in a UPI app comes with Cashfree Subscriptions, so it stays "waiting" until then
+        if (method === "DELETE") {
+          const { error } = await server().rpc("stop_autopay");
+          return error ? no(error.message) : ok({});
+        }
+        const { error } = await server().rpc("set_autopay", { p_below: num(b?.below), p_topup: num(b?.topup) });
+        return error ? no(error.message) : ok({ subscription_id: null, apps: null, url: null });
+      }
       default:
         return no(LATER, 404);
     }

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useColorScheme, View } from "react-native";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
@@ -19,14 +19,15 @@ import { LiveCardSync } from "@/ui/live-card";
 import { SampleMark } from "@/ui/sample-mark";
 import { Button } from "@/ui/buttons";
 import { T } from "@/ui/text";
-import { color, pad, space } from "@/ui/tokens";
+import { useAccent } from "@/ui/look";
+import { color, pad, setTheme, space, type Scheme } from "@/ui/tokens";
 
 void SplashScreen.preventAutoHideAsync();
 
 /** Something in a screen went wrong: say so, with the reason (for the report), instead of closing the app. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
-    <View style={{ flex: 1, backgroundColor: "#000", padding: pad, paddingTop: 96 }}>
+    <View style={{ flex: 1, backgroundColor: color.bg, padding: pad, paddingTop: 96 }}>
       <T s="title2">Something went wrong</T>
       <T s="subhead" c={color.text2} style={{ marginTop: space.xs }}>
         Press Try again. If it happens again, send us a screenshot of this page from Help.
@@ -42,20 +43,28 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 export default function Root() {
+  // dark or light as the phone is set, in the accent chosen in the profile; set before anything below draws
+  const phone = useColorScheme();
+  const scheme: Scheme = phone === "light" ? "light" : "dark";
+  const accent = useAccent();
+  setTheme(scheme, accent);
   const [ready, failed] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
   React.useEffect(() => {
     if (ready || failed) splashReady("fonts");
   }, [ready, failed]);
-  if (!ready && !failed) return <View style={{ flex: 1, backgroundColor: "#000" }} />;
+  if (!ready && !failed) return <View style={{ flex: 1, backgroundColor: color.bg }} />;
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#000" }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.bg }}>
       <SafeAreaProvider>
-        <StatusBar style="light" />
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
         <StoreProvider>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
-          {LIVE ? <SampleMark /> : null}
-          <LiveCardSync />
-          <AppLock />
+          {/* a new look draws every screen again in its colours; the account, the charge and the wallet stay as they are */}
+          <React.Fragment key={`${scheme}-${accent}`}>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} />
+            {LIVE ? <SampleMark /> : null}
+            <LiveCardSync />
+            <AppLock />
+          </React.Fragment>
         </StoreProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

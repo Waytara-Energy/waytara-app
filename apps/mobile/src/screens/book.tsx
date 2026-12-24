@@ -3,7 +3,7 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { CalendarCheck, CalendarClock, CalendarX, ChevronRight, Info, Minus, Navigation, Plus, Trash2, X, Zap } from "lucide-react-native";
 import { BOOKINGS_MAX, canStart, clockText, countText, dayName, daysFrom, EARLY_MIN, HOLD_MIN, holdEnd, LENGTHS, LONG_MAX, MIN, minutesForUnits, phaseOf, startAt, startsOf, whenText, type Booking, type Span } from "@/data/booking";
-import { hoursOn, type Charger } from "@/data/chargers";
+import { hoursOn, payPrice, type Charger } from "@/data/chargers";
 import { minutesText, rupees } from "@/data/money";
 import { carName, type Vehicle } from "@/data/vehicles";
 import { Button, Circle, Press } from "@/ui/buttons";
@@ -24,7 +24,8 @@ const held = `Start within ${HOLD_MIN} min of your time.`;
 const HALF = 34;
 /** room for the hours, left of the calendar */
 const GUTTER = 58;
-const MINE = { bg: "rgba(96,165,250,0.24)", edge: "#60A5FA", ink: "#BFDBFE" };
+// your own booking on the calendar: blue; getters, read when drawn, so they follow the look
+const MINE = { get bg() { return color.scheme === "dark" ? "rgba(96,165,250,0.24)" : "rgba(47,127,230,0.14)"; }, get edge() { return color.scheme === "dark" ? "#60A5FA" : "#2F7FE6"; }, get ink() { return color.scheme === "dark" ? "#BFDBFE" : "#1D4F99"; } };
 
 /**
  * A day as in a calendar: grey is taken, blue is an own booking (pressing it opens it), green is the new one. How long it takes is chosen as a time or
@@ -50,7 +51,7 @@ export function BookStep({ c, car, move, taken, own, full, busy, onCar, onClose,
   const start = starts.find((x) => x.at === at && x.free)?.at;
   const same = !!move && start === move.start && long * MIN === move.end - move.start;
   const stop = !!full && !move;
-  const price = c.noPrice ? "No price yet" : c.allowance ? "Free kWh first" : `About ${rupees(Math.round(kwh * c.price))}`;
+  const price = c.noPrice ? "No price yet" : c.allowance ? "Free kWh first" : `About ${rupees(Math.round(kwh * payPrice(c)))} with GST`;
   const step = (d: number) => {
     haptic.pick();
     setUnits(String(Math.min(most, Math.max(1, n + d))));
@@ -96,10 +97,10 @@ export function BookStep({ c, car, move, taken, own, full, busy, onCar, onClose,
                 }}
               >
                 <View style={{ minWidth: 52, height: 60, paddingHorizontal: space.s, borderRadius: radius.inner, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: on ? color.text : color.fill }}>
-                  <T s="caption" c={on ? "#000000" : color.text2} maxFontSizeMultiplier={1.2}>
+                  <T s="caption" c={on ? color.bg : color.text2} maxFontSizeMultiplier={1.2}>
                     {i === 0 ? "Today" : WEEKDAY.format(d)}
                   </T>
-                  <T s="headline" c={on ? "#000000" : color.text} maxFontSizeMultiplier={1.2}>
+                  <T s="headline" c={on ? color.bg : color.text} maxFontSizeMultiplier={1.2}>
                     {new Date(d).getDate()}
                   </T>
                   <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: mine ? MINE.edge : "transparent" }} />
@@ -123,7 +124,7 @@ export function BookStep({ c, car, move, taken, own, full, busy, onCar, onClose,
                 }}
                 style={{ height: size.tap - 6 }}
               >
-                <View style={{ height: size.tap - 6, paddingHorizontal: space.m, borderRadius: size.tap / 2, justifyContent: "center", backgroundColor: by === k ? "rgba(255,255,255,0.22)" : "transparent" }}>
+                <View style={{ height: size.tap - 6, paddingHorizontal: space.m, borderRadius: size.tap / 2, justifyContent: "center", backgroundColor: by === k ? color.fillPressed : "transparent" }}>
                   <T s="footnote" c={by === k ? color.text : color.text2} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
                     {k === "time" ? "Time" : "Units"}
                   </T>
@@ -193,7 +194,7 @@ export function BookStep({ c, car, move, taken, own, full, busy, onCar, onClose,
                 {price}
               </T>
               <T s="caption" c={color.text2}>
-                {c.allowance ? `then ${rupees(c.price)}/kWh` : `at ${rupees(c.price)}/kWh`}
+                {c.allowance ? `then ${rupees(c.price)}/kWh + GST` : `at ${rupees(c.price)}/kWh + GST`}
               </T>
             </View>
           </View>
@@ -254,7 +255,7 @@ function Day({ c, day, now, taken, own, pick, text, onPress, onSee }: { c: Charg
               <T s="caption" c={color.text3} maxFontSizeMultiplier={1.1} style={{ width: GUTTER - 8, textAlign: "right", fontSize: 11 }}>
                 {clockText(t)}
               </T>
-              <View style={{ flex: 1, height: 1, marginLeft: 8, backgroundColor: "rgba(255,255,255,0.10)" }} />
+              <View style={{ flex: 1, height: 1, marginLeft: 8, backgroundColor: color.fill }} />
             </View>
           ) : null;
         })}
@@ -264,7 +265,7 @@ function Day({ c, day, now, taken, own, pick, text, onPress, onSee }: { c: Charg
           return <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${clockText(t)}${is ? ", taken" : ""}`} onPress={() => onPress(t)} style={{ position: "absolute", left: GUTTER, right: pad, top: i * HALF, height: HALF }} />;
         })}
         {taken.filter(seen).map((s) => (
-          <View key={`t${s.start}`} pointerEvents="none" style={[block(s), { paddingHorizontal: space.m, justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)", borderLeftWidth: 3, borderLeftColor: "rgba(255,255,255,0.25)" }]}>
+          <View key={`t${s.start}`} pointerEvents="none" style={[block(s), { paddingHorizontal: space.m, justifyContent: "center", backgroundColor: color.well, borderLeftWidth: 3, borderLeftColor: color.ring }]}>
             <T s="caption" c={color.text3} numberOfLines={1} maxFontSizeMultiplier={1.1}>
               {s.start <= now ? `In use until ${clockText(s.end)}` : "Taken"}
             </T>
@@ -405,7 +406,7 @@ function inText(ms: number): string {
   return days ? `in ${days} ${days === 1 ? "day" : "days"}` : `in ${minutesText(min)}`;
 }
 
-/** The 5 minutes went by without a charge. */
+/** The 10 minutes went by without a charge. */
 export function MissedStep({ b, onAgain, onDone }: { b: Booking; onAgain: () => void; onDone: () => void }) {
   return (
     <View accessibilityLiveRegion="assertive" style={{ padding: pad, paddingBottom: space.l }}>

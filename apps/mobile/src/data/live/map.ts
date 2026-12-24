@@ -23,7 +23,8 @@ export interface WireStatus {
   update: string | null;
   taken?: WireTaken | null;
 }
-export type Availability = "plugged" | "free" | "in_use" | "yours" | "offline";
+/** "done": the charge is over but the car is still plugged in, so nobody else can use it yet. */
+export type Availability = "plugged" | "free" | "in_use" | "done" | "yours" | "offline";
 export interface WirePlace {
   facilities: string[];
   note: string | null;
@@ -127,6 +128,7 @@ export function stateOf(
   const none = { plugged: false, why: undefined, freeInMin: undefined, down: undefined, back: undefined, update, taken };
   if (a === "yours") return { ...none, state: "busy", why: "Your car is charging" };
   if (a === "in_use") return { ...none, state: "busy", freeInMin: freeIn ?? undefined };
+  if (a === "done") return { ...none, state: "busy", why: "Charged, car still plugged in" };
   if (a === "offline") {
     if (s?.down) return { ...none, state: "off", down: s.down === "maintenance" ? "maintenance" : "broken", back: backText(s.back, now) };
     if (t && holds(t, now)) return { ...none, state: "busy", why: `${t.block ? "Reserved" : "Booked"} until ${clockText(Date.parse(t.to))}` };
@@ -306,7 +308,9 @@ function freeOf(v: WireView, now: number): Charger["free"] | null {
 /** What the family owner's wallet gives this driver here: rupees, within their limits. */
 function familyCan(v: WireView): number {
   const f = v.family;
-  const price = num(f?.price_per_kwh);
+  // the price with the site's GST: that is what leaves the wallet
+  const base = num(f?.price_per_kwh);
+  const price = base === null ? null : base * (1 + (num(v.place?.gst_pct) ?? 0) / 100);
   if (!f?.wallet || !price || !f.use.in_hours) return 0;
   const done = f.use.left !== null && f.use.left <= LEAST;
   if (done && f.use.extra_left <= LEAST) return Math.min(f.wallet.available, f.use.extra_rupees_left ?? 0);
@@ -574,7 +578,7 @@ export interface WireProfile {
   driver: { phone: string; name: string | null; email: string | null; postpaid_on: boolean; postpaid_limit: number };
   limits: { daily_kwh: number | null; weekly_kwh: number | null; monthly_kwh: number | null };
   used: { today: number; week: number; month: number };
-  mandate: { status: "pending" | "active" | "paused" | "cancelled" | "failed"; max_amount: number; created_at: string } | null;
+  mandate: { status: "pending" | "active" | "refused" | "paused" | "cancelled" | "failed"; max_amount: number; below?: number | null; topup?: number | null; created_at: string } | null;
   collections: { status: string }[];
   wallet: WireWallet;
 }
@@ -583,11 +587,9 @@ export const usedIn = (p: WireProfile): Used => ({ day: r1(p.used.today), week: 
 /** On, off, or refused: the bank paused it, or a payment failed and the wallet is still below zero. */
 export function autoOf(p: WireProfile): AutoPay {
   const m = p.mandate;
-  const off: AutoPay = { status: "off", limit: 500, app: "upi", since: 0 };
-  if (!m || (m.status !== "active" && m.status !== "paused")) return off;
-  const refused = m.status === "paused" || (!p.driver.postpaid_on && Number(p.wallet.balance) < 0);
-  if (!refused && !p.driver.postpaid_on) return off;
-  return { status: refused ? "refused" : "on", limit: Math.min(Number(m.max_amount), Number(p.driver.postpaid_limit) || Number(m.max_amount)), app: "upi", since: Date.parse(m.created_at) };
+  if (!m || m.status === "cancelled" || m.status === "failed") return { status: "off", below: 200, topup: 500, app: "upi", since: 0 };
+  const status: AutoPay["status"] = m.status === "pending" ? "pending" : m.status === "active" ? "on" : "refused";
+  return { status, below: Number(m.below ?? 200), topup: Number(m.topup ?? m.max_amount), app: "upi", since: Date.parse(m.created_at) || 0 };
 }
 
 export interface WireMember {

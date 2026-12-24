@@ -6,7 +6,7 @@ import { Keypad, useShort } from "@/ui/keypad";
 import { Bar, CarLine, PlugIn } from "@/ui/parts";
 import { T } from "@/ui/text";
 import { color, pad, space } from "@/ui/tokens";
-import { freeLeft, kwhFor, placeText, type Charger } from "@/data/chargers";
+import { type Charger, freeLeft, kwhFor, payPrice, placeText } from "@/data/chargers";
 import type { Why } from "@/data/ending";
 import { LIVE } from "@/data/live/on";
 import { rupees } from "@/data/money";
@@ -56,7 +56,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
   }, [mode, pctOk]);
   const gap = useShort() ? space.m : space.xl;
   const amount = Number(text) || 0;
-  const kwh = kwhFor(amount, c.price);
+  const kwh = kwhFor(amount, payPrice(c));
   const flip = (m: "rs" | "kwh" | "pct") => {
     if (m === mode) return;
     if (m === "kwh") setUnits(amount ? String(kwh) : "");
@@ -83,7 +83,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
           </T>
         )}
         <T s="subhead" center c={color.text2}>
-          {mode === "pct" ? `of the battery ≈ ${kwh} kWh = ${rupees(amount)}` : byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
+          {mode === "pct" ? `of the battery ≈ ${kwh} kWh = ${rupees(amount)}` : byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh + GST` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh + GST`}
         </T>
         {ask?.error ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
@@ -111,7 +111,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
           setUnits(v);
           // enough whole rupees for these kWh
           const n = mode === "pct" ? ((Number(v) || 0) / 100) * (car?.kwh ?? 0) : Number(v) || 0;
-          setText(n ? String(Math.min(10_000, Math.ceil(n * c.price - 1e-9))) : "");
+          setText(n ? String(Math.min(10_000, Math.ceil(n * payPrice(c) - 1e-9))) : "");
         }}
       />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: gap, marginHorizontal: space.l - pad }}>

@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { ArrowLeft, Zap } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { clockText, HOLD_MIN } from "@/data/booking";
-import { CHARGERS } from "@/data/chargers";
+import { CHARGERS, payPrice } from "@/data/chargers";
 import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { WORDING } from "@/data/notices";
 import { useStore } from "@/data/store";
@@ -29,7 +29,7 @@ export default function Lock() {
   const target = run.target ?? 10;
   const share = run.kwh / target;
   const left = minutesText(minutesFor(target - run.kwh, c.kw));
-  const cost = rupees(billOf(run.paid, run.kwh, c.price).cost);
+  const cost = rupees(billOf(run.paid, run.kwh, payPrice(c)).cost);
   const list = [
     WORDING.done(c.site, "33.3 kWh", "₹499.50"),
     WORDING.early(c.site, "the power went off"),

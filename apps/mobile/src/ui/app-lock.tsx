@@ -103,7 +103,7 @@ export function AppLock() {
   if (!show) return null;
   // the same picture as the splash screen, so the fingerprint or face is asked over it; the button only after a no
   return (
-    <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center" }]}>
+    <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: color.bg, alignItems: "center", justifyContent: "center" }]}>
       <Image source={require("../../assets/splash.png")} resizeMode="contain" accessibilityLabel="WayTara" style={{ width: 240, height: 240 }} />
       {waiting ? null : (
         <View style={{ position: "absolute", left: pad, right: pad, bottom: bottom + pad, alignItems: "center" }}>

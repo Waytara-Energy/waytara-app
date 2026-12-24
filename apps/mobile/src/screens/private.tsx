@@ -33,7 +33,8 @@ function Head({ p }: { p: PrivateCharger }) {
   );
 }
 
-const box = { marginTop: space.l, padding: space.l, gap: space.xs, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 0.5, borderColor: color.line } as const;
+// getters: read when drawn, so they follow the look
+const box = { marginTop: space.l, padding: space.l, gap: space.xs, borderRadius: radius.inner, borderCurve: "continuous", get backgroundColor() { return color.well; }, borderWidth: 0.5, get borderColor() { return color.line; } } as const;
 
 /** Scanned or opened by a number not on its list: it says so, and offers the nearest charger or to ask the owner. */
 export function PrivateStep({ p, onNearest, onAsk, onClose }: { p: PrivateCharger; onNearest: () => void; onAsk: () => void; onClose: () => void }) {

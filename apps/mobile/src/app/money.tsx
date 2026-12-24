@@ -17,6 +17,7 @@ import { useSave } from "@/ui/save";
 import { say } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, margin, radius, space, widest } from "@/ui/tokens";
+import { unlock } from "@/ui/unlock";
 
 /** Adding money to the wallet (then paying for it), or taking it out. */
 function Money() {
@@ -102,13 +103,19 @@ function Money() {
               title={tooMuch ? `At most ${rupees(free)}` : n >= 1 ? `Take out ${rupees(n)}` : "Enter an amount"}
               disabled={tooMuch || n < 1 || busy}
               onPress={() =>
-                void save(
-                  () => s.takeOut(n),
-                  () => {
-                    haptic.good();
-                    leave();
-                  },
-                )
+                void (async () => {
+                  // money leaves the wallet only for the owner of the phone: fingerprint, face or the phone's PIN, like UPI apps
+                  const me = await unlock(`Take ${rupees(n)} out of your wallet`);
+                  if (me === "none") return say("Your phone has no screen lock", "To take money out, set a fingerprint, face or PIN in your phone's settings first.");
+                  if (me === "no") return;
+                  await save(
+                    () => s.takeOut(n),
+                    () => {
+                      haptic.good();
+                      leave();
+                    },
+                  );
+                })()
               }
             />
           ) : (

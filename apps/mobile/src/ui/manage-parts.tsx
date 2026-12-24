@@ -11,7 +11,8 @@ import { color, pad, radius, space } from "./tokens";
 
 // The parts the management screens share, in the app's look.
 
-export const TINT = { green: color.greenText, blue: color.me, amber: color.amber, grey: color.text3, red: color.red } as const;
+// getters: read when drawn, so they follow the look
+export const TINT = { get green() { return color.greenText; }, get blue() { return color.me; }, get amber() { return color.amber; }, get grey() { return color.text3; }, get red() { return color.red; } };
 export const statusTint = (s: Status) => TINT[STATUS[s].tint];
 
 /** A charger's state: a dot and its word. */

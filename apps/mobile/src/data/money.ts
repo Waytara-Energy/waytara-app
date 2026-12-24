@@ -15,8 +15,20 @@ export function billOf(paid: number, kwh: number, price: number) {
   return { cost, back: round2(paid - cost) };
 }
 
-/** The GST that is inside a price. */
+/** The GST that is inside an amount paid. */
 export const gstIn = (amount: number, pct = 18) => round2((amount * pct) / (100 + pct));
+
+/** A site's GST in %: none when the seller charges none (null), 18 % when not given. */
+export const gstPct = (g?: number | null) => (g === null ? 0 : (g ?? 18));
+/** An amount before tax with the GST added. */
+export const withGst = (amount: number, pct: number) => round2(amount * (1 + pct / 100));
+
+/** What an amount paid is made of: the energy before tax, and the GST in it, half CGST and half SGST (a charge in the seller's own state). */
+export function taxOf(paid: number, pct: number) {
+  const gst = pct ? round2(paid - paid / (1 + pct / 100)) : 0;
+  const cgst = round2(gst / 2);
+  return { base: round2(paid - gst), gst, cgst, sgst: round2(gst - cgst), half: pct / 2 };
+}
 
 export const minutesFor = (kwh: number, kw: number) => Math.ceil((kwh / kw) * 60 - 1e-9);
 export function minutesText(min: number): string {

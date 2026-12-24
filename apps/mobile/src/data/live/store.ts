@@ -160,6 +160,8 @@ export function useLiveAccount(): Account {
   };
   // an owner answered (or the request ran out) while the app is open: the chargers and the requests are read again
   const heard = React.useEffectEvent((kind: string) => {
+    // a car left plugged in: show the charger as it is now
+    if (kind === "car_idle" || kind === "car_idle_site") return void loadChargers();
     if (kind !== "access_answer" && kind !== "access_given") return;
     setAnswered((n) => n + 1);
     void loadAsks();
@@ -425,7 +427,7 @@ export function useLiveAccount(): Account {
     if (r.data.lost) void loadBookings();
     return { error: errorOf(r, "This time could not be booked. Try another one.") };
   };
-  // Nobody started within 5 minutes of the booked time: the server cancels the booking, and the screen says so.
+  // Nobody started within 10 minutes of the booked time: the server cancels the booking, and the screen says so.
   const late = React.useEffectEvent(async (id: string) => {
     const now = await loadBookings();
     if (now?.find((b) => b.id === id)?.state === "missed") setMissed(id);
@@ -728,10 +730,15 @@ export function useLiveAccount(): Account {
       return null;
     },
     auto: profile ? autoOf(profile) : AUTO_OFF,
-    autoOn: async (limit, app, off) => {
-      const r = await send<{ subscription_id: string; apps: Apps; url: string | null }>("mandate", { max_amount: limit });
+    autoOn: async (below, topup, app, off) => {
+      const r = await send<{ subscription_id: string | null; apps: Apps | null; url: string | null }>("mandate", { below, topup, max_amount: topup });
       if (off?.aborted) return "";
       if (!r.ok) return errorOf(r);
+      // kept, but there is nothing to approve yet: it waits for the bank's approval page
+      if (!r.data.subscription_id || !r.data.apps) {
+        await loadMoney();
+        return null;
+      }
       if (onPhone()) setPayView(openApp(r.data.apps, app));
       else if (r.data.url) setPayView({ links: [{ name: "Open the page to approve it", url: r.data.url }] });
       const e = await approved(r.data.subscription_id, off);

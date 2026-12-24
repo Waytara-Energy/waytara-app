@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Lock, MapPinOff, Search as Glass } from "lucide-react-native";
 import { FILTERS, findChargers, kmText, placeText, rupees, type Charger, type Filter } from "@/data/chargers";
+import { gstPct } from "@/data/money";
 import { useStore } from "@/data/store";
 import { State } from "@/screens/chargers";
 import { goBack } from "@/ui/back";
@@ -101,7 +102,7 @@ const Found = React.memo(function Found({ c, km, top, end, onPress }: { c: Charg
           <T s="headline">{c.allowance ? "Free" : c.noPrice ? "No price" : rupees(c.price)}</T>
           {c.allowance || c.noPrice ? null : (
             <T s="footnote" c={color.text2} style={{ marginLeft: -4 }}>
-              /kWh
+              /kWh{gstPct(c.gst) ? " + GST" : ""}
             </T>
           )}
         </View>

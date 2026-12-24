@@ -1,4 +1,5 @@
 // A charger as the screens show it, and sample ones for the design. The live ones come from the server (data/live).
+import { gstPct } from "./money";
 
 /** Why a charger cannot be used: it does not answer, someone works on it, or it is broken. The owner sets the last two. */
 export type Down = "offline" | "maintenance" | "broken";
@@ -33,7 +34,7 @@ export interface Charger {
   price: number;
   /** the owner has set no price: nobody can pay here */
   noPrice?: boolean;
-  /** the GST inside the price, in %; null: the seller charges none. Not given: 18 */
+  /** the GST added to the price (₹/kWh is before tax), in %; null: the seller charges none. Not given: 18 */
   gst?: number | null;
   /** who sells the energy, for the receipt */
   seller?: string;
@@ -140,6 +141,9 @@ export const placeText = (c: Charger) => [c.label, c.area].filter(Boolean).join(
 export const kmText = (km: number) => (!Number.isFinite(km) ? "" : km < 0.95 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : km < 100 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString("en-IN")} km`);
 const DOWN: Record<Down, string> = { offline: "Offline", maintenance: "Under maintenance", broken: "Out of service" };
 export const stateText = (c: Charger) => (c.state === "off" ? (c.why ?? DOWN[c.down ?? "offline"]) : c.state === "busy" ? (c.freeInMin ? `Free in ${c.freeInMin} min` : (c.why ?? "In use")) : c.plugged ? "Car plugged in" : "Available");
+
+/** What a kWh costs the driver: the price before tax, with the site's GST. Not rounded, for working out kWh from an amount. */
+export const payPrice = (c: Pick<Charger, "price" | "gst">) => c.price * (1 + gstPct(c.gst) / 100);
 
 /** kWh for an amount at a price, rounded down to one decimal so the driver is never promised more than they get. */
 export const kwhFor = (amount: number, price: number) => Math.floor((amount / price) * 10 + 1e-9) / 10;

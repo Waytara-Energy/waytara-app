@@ -11,7 +11,7 @@ import { Headset, ReceiptText, Share as ShareIcon } from "lucide-react-native";
 import { code39 } from "@/data/barcode";
 import { broke, WHY } from "@/data/ending";
 import { LIVE } from "@/data/live/on";
-import { gstIn, minutesFor, minutesText, rupees } from "@/data/money";
+import { gstIn, minutesFor, minutesText, rupees, taxOf } from "@/data/money";
 import { PAY_NAME, useStore, type Charge } from "@/data/store";
 import { carName } from "@/data/vehicles";
 import { Button, Circle } from "@/ui/buttons";
@@ -164,8 +164,10 @@ const Cut = () => <View style={{ marginVertical: 10, borderTopWidth: 1, borderSt
 function Bill({ x }: { x: Charge }) {
   const free = x.by === "free";
   const none = x.why === "nostart";
-  // not given: 18 % inside the price. null: the seller charges none
+  // not given: 18 %. null: the seller charges none. The total is what was paid; the energy before tax and the GST in it, split CGST and SGST
   const gst = x.gst === undefined ? { pct: 18, amount: gstIn(x.cost) } : x.gst;
+  const tax = taxOf(x.cost, gst ? gst.pct : 0);
+  const base = gst ? Math.round((x.cost - gst.amount) * 100) / 100 : x.cost;
   const no = x.no ?? x.id;
   const [w, setW] = React.useState(0);
   return (
@@ -190,11 +192,12 @@ function Bill({ x }: { x: Charge }) {
           <>
             <Row k="Energy" v={`${x.kwh.toFixed(2)} kWh`} />
             <Row k="Time" v={minutesText(LIVE ? Math.max(1, Math.round((x.end - x.start) / 60_000)) : minutesFor(x.kwh, x.c.kw))} />
-            <Row k="Price" v={free ? "Your free kWh" : `${rupees(LIVE && x.kwh ? x.cost / x.kwh : x.c.price)}/kWh`} />
+            <Row k="Price" v={free ? "Your free kWh" : `${rupees(LIVE && x.kwh ? Math.round((base / x.kwh) * 100) / 100 : x.c.price)}/kWh${gst ? " + GST" : ""}`} />
             {free || !gst ? null : (
               <>
-                <Row k="Without tax" v={rupees(Math.round((x.cost - gst.amount) * 100) / 100)} />
-                <Row k={`GST ${gst.pct}%`} v={rupees(gst.amount)} />
+                <Row k="Energy charge" v={rupees(base)} />
+                <Row k={`CGST ${tax.half}%`} v={rupees(Math.round((gst.amount / 2) * 100) / 100)} />
+                <Row k={`SGST ${tax.half}%`} v={rupees(Math.round((gst.amount - Math.round((gst.amount / 2) * 100) / 100) * 100) / 100)} />
               </>
             )}
           </>

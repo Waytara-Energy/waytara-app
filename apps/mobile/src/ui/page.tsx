@@ -87,7 +87,7 @@ export function Row({ icon, title, sub, value, valueTint, tint, onPress, toggle,
           {value}
         </T>
       ) : null}
-      {onToggle ? <Switch accessibilityLabel={title} value={toggle} onValueChange={onToggle} trackColor={{ true: color.greenTop, false: "rgba(255,255,255,0.2)" }} thumbColor={Platform.OS === "ios" ? undefined : "#FFFFFF"} ios_backgroundColor="rgba(255,255,255,0.2)" {...(Platform.OS === "web" ? { activeThumbColor: "#FFFFFF" } : null)} /> : onPress ? <ChevronRight size={18} color={color.text3} /> : null}
+      {onToggle ? <Switch accessibilityLabel={title} value={toggle} onValueChange={onToggle} trackColor={{ true: color.greenTop, false: color.fillPressed }} thumbColor={Platform.OS === "ios" ? undefined : "#FFFFFF"} ios_backgroundColor="rgba(255,255,255,0.2)" {...(Platform.OS === "web" ? { activeThumbColor: "#FFFFFF" } : null)} /> : onPress ? <ChevronRight size={18} color={color.text3} /> : null}
     </View>
   );
   return onPress ? (

@@ -43,7 +43,7 @@ export default function ManageHome() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
           <Logo />
           <View style={{ paddingHorizontal: 8, height: 22, borderRadius: 11, justifyContent: "center", backgroundColor: color.green }}>
-            <T s="caption">Manage</T>
+            <T s="caption" c={color.onGreen}>Manage</T>
           </View>
         </View>
         <Circle icon={ArrowLeftRight} label="Switch site, role or to charging" onPress={() => open("/manage/switch")} />

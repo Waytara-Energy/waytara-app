@@ -6,8 +6,10 @@ import { billOf, kwhText, rupees } from "./money";
 export interface LiveInfo {
   site: string;
   kwh: number;
-  /** ₹ per kWh, GST included */
+  /** ₹ per kWh: before tax when `gst` is given (the server's push), otherwise GST included (the app) */
   price: number;
+  /** the GST to add to `price`, in % (the server's push); null or left out: none to add */
+  gst?: number | null;
   /** paid before the start or held in the wallet; 0: billed or free */
   paid: number;
   free: boolean;
@@ -31,7 +33,8 @@ export interface LiveText {
 
 export function liveText(x: LiveInfo): LiveText {
   const kwh = Math.max(0, x.kwh);
-  const cost = x.free ? 0 : x.paid > 0 ? billOf(x.paid, kwh, x.price).cost : Math.round(kwh * x.price * 100) / 100;
+  const price = x.price * (1 + (x.gst ?? 0) / 100);
+  const cost = x.free ? 0 : x.paid > 0 ? billOf(x.paid, kwh, price).cost : Math.round(kwh * price * 100) / 100;
   const target = x.target && x.target > 0 ? x.target : null;
   if (x.starting) return { title: "Starting your charge", text: x.site, chip: "Starting", progress: -1 };
   const money = x.free ? "Free" : rupees(cost);

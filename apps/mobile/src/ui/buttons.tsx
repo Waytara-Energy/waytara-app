@@ -48,7 +48,7 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, dis
   // in a view of its own, so a browser also draws it above the glass layers
   const glyph = (
     <View>
-      {busy ? <ActivityIndicator size="small" color={tint ?? color.text} /> : <Icon size={20} strokeWidth={1.75} color={disabled ? "rgba(255,255,255,0.3)" : (tint ?? color.text)} fill={on ? (tint ?? color.text) : "none"} />}
+      {busy ? <ActivityIndicator size="small" color={tint ?? color.text} /> : <Icon size={20} strokeWidth={1.75} color={disabled ? color.text3 : (tint ?? color.text)} fill={on ? (tint ?? color.text) : "none"} />}
     </View>
   );
   const box: ViewStyle = { width: at, height: at, alignItems: "center", justifyContent: "center" };
@@ -68,22 +68,23 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, dis
 /** The main action: green, one per screen. "quiet" is for a second choice, "danger" for an action that ends or removes something. */
 /** The colour of a charger's state on its button: in use yellow, maintenance orange, out of service red. */
 export type Tone = "inUse" | "service" | "fault";
-const TONES: Record<Tone, { fill: [string, string]; ink: string }> = {
+const tones = (): Record<Tone, { fill: [string, string]; ink: string }> => ({
   inUse: { fill: ["#F0C75E", color.inUse], ink: "#1F1400" },
   service: { fill: ["#FBBF6A", color.service], ink: "#2A1500" },
   fault: { fill: ["#F87171", color.fault], ink: "#FFFFFF" },
-};
+});
 
 export function Button({ title, label, icon: Icon, lead, onPress, disabled, quiet, danger, amber, tone: toneIn, style }: { title: string; label?: string; icon?: LucideIcon; /** a drawing before the title, in place of an icon */ lead?: React.ReactNode; onPress?: () => void; disabled?: boolean; quiet?: boolean; danger?: boolean; /** amber, for a charger that is in use */ amber?: boolean; /** a charger's state colour */ tone?: Tone; style?: StyleProp<ViewStyle> }) {
   const tone = toneIn ?? (amber ? "inUse" : undefined);
-  const t = tone && !quiet && !danger ? TONES[tone] : undefined;
-  // a lighter colour with dark text, so it reads well and is not muddy
-  const ink = t ? t.ink : disabled ? color.text3 : color.text;
+  const t = tone && !quiet && !danger ? tones()[tone] : undefined;
+  // a lighter colour with dark text, so it reads well and is not muddy; on the accent, the accent's own text colour
+  const accent = !quiet && !danger && !t && !disabled;
+  const ink = t ? t.ink : disabled ? color.text3 : danger ? "#FFFFFF" : accent ? color.onGreen : color.text;
   // a browser cannot shrink a text until it fits: next to another button a longer one is set smaller
   const small = Platform.OS === "web" && StyleSheet.flatten(style)?.flex !== undefined && title.length + (Icon ? 4 : 0) > 11;
   return (
     <Press label={label ?? title} onPress={onPress} disabled={disabled} style={style}>
-      <View style={[st.button, (quiet || (disabled && !t)) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
+      <View style={[st.button, { borderColor: color.buttonEdge }, (quiet || (disabled && !t)) && { backgroundColor: color.fill, borderColor: color.line }, danger && { backgroundColor: color.danger }]}>
         {quiet || (disabled && !t) || danger ? null : <LinearGradient colors={t ? t.fill : [color.greenTop, color.green]} style={StyleSheet.absoluteFill} />}
         {lead ? <View>{lead}</View> : Icon ? (
           <View>
@@ -116,7 +117,6 @@ const st = StyleSheet.create({
     minHeight: size.button,
     borderRadius: size.button / 2,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.22)",
     overflow: "hidden",
     flexDirection: "row",
     alignItems: "center",

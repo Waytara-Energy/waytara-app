@@ -35,7 +35,7 @@ export default function Help() {
       <T s="footnote" c={color.text2} style={{ marginHorizontal: space.l }}>
         {`${CONTACT.phone}, ${CONTACT.hours}. ${CONTACT.email}. Not settled? Our Grievance Officer: ${CONTACT.grievance}.`}
       </T>
-      <View style={{ flexDirection: "row", gap: space.m, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: "rgba(251,191,36,0.10)" }}>
+      <View style={{ flexDirection: "row", gap: space.m, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.amberFill }}>
         <TriangleAlert size={20} color={color.amber} />
         <View style={{ flex: 1 }}>
           <T s="subhead">Smoke, fire or sparks? Do not touch the charger or the car. Move away and call 112.</T>

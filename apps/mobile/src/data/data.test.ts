@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterAdding, AUTO_OFF, owedOf, spendable, type AutoPay } from "./autopay";
+import { afterAdding, AUTO_OFF, owedOf, spendable, topsUp, type AutoPay } from "./autopay";
 import { reportOk } from "./help";
 import { CHARGERS, findChargers, hoursText, kmText, kwhFor, plugText, stateText, typeKey } from "./chargers";
 import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees } from "./money";
@@ -114,13 +114,13 @@ describe("booking", () => {
   const at = (h: number, m = 0, d = 16) => new Date(2026, 11, d, h, m).getTime();
   const [office, mall] = [CHARGERS[0], CHARGERS[3]];
   const span = { start: at(18, 30), end: at(19, 30) };
-  it("holds the charger for 5 minutes after the booked time, not a second longer", () => {
-    expect(holdEnd(span)).toBe(at(18, 35));
+  it("holds the charger for 10 minutes after the booked time, not a second longer", () => {
+    expect(holdEnd(span)).toBe(at(18, 40));
     expect(phaseOf(span, at(18, 29))).toBe("before");
     expect(phaseOf(span, at(18, 30))).toBe("hold");
-    expect(phaseOf(span, at(18, 35) - 1)).toBe("hold");
-    expect(phaseOf(span, at(18, 35))).toBe("over");
-    expect([at(18, 14), at(18, 15), at(18, 34), at(18, 35)].map((t) => canStart(span, t))).toEqual([false, true, true, false]);
+    expect(phaseOf(span, at(18, 40) - 1)).toBe("hold");
+    expect(phaseOf(span, at(18, 40))).toBe("over");
+    expect([at(18, 14), at(18, 15), at(18, 39), at(18, 40)].map((t) => canStart(span, t))).toEqual([false, true, true, false]);
   });
   it("offers half hours from now on, and not the taken ones", () => {
     const list = startsOf(office, at(0), 60, [{ start: at(19), end: at(20) }], at(17, 10));
@@ -160,10 +160,13 @@ describe("booking", () => {
 });
 
 describe("AutoPay", () => {
-  const on: AutoPay = { status: "on", limit: 500, app: "gpay", since: 0 };
-  it("adds the limit to the wallet, never more", () => {
-    expect([spendable(240, 0, AUTO_OFF), spendable(240, 0, on), spendable(-185.5, 0, on), spendable(240, 700, on), spendable(-600, 0, on), spendable(-185, 0, { ...on, status: "refused" })]).toEqual([240, 740, 314.5, 40, 0, 0]);
+  const on: AutoPay = { status: "on", below: 200, topup: 500, app: "gpay", since: 0 };
+  it("lends nothing: only the wallet pays, less what is set aside", () => {
+    expect([spendable(240, 0), spendable(240, 100), spendable(240, 700), spendable(-185.5, 0)]).toEqual([240, 140, 0, 0]);
     expect([owedOf(240), owedOf(-185.5)]).toEqual([0, 185.5]);
+  });
+  it("tops up only when on and the wallet is below the amount chosen", () => {
+    expect([topsUp(on, 199, 0), topsUp(on, 200, 0), topsUp(on, 300, 150), topsUp({ ...on, status: "pending" }, 0, 0), topsUp(AUTO_OFF, 0, 0)]).toEqual([true, false, true, false, false]);
   });
   it("works again only when nothing is due", () => {
     const refused: AutoPay = { ...on, status: "refused" };
@@ -244,9 +247,9 @@ describe("notifications", () => {
 
 describe("tap to charge", () => {
   const [office, , home] = CHARGERS;
-  it("pays for an amount, for units, or up to the most", () => {
+  it("pays for an amount, for units (with 18% GST), or up to the most", () => {
     expect(tapJob(TAP_OFF, office, 5000)).toMatchObject({ by: "wallet", paid: 200 });
-    expect(tapJob({ ...TAP_OFF, how: "units", units: 10 }, office, 5000)).toEqual({ by: "wallet", paid: 150, kwh: 10 });
+    expect(tapJob({ ...TAP_OFF, how: "units", units: 10 }, office, 5000)).toEqual({ by: "wallet", paid: 177, kwh: 10 });
     expect(tapJob({ ...TAP_OFF, how: "full" }, office, 5000).paid).toBe(1000);
     expect([tapJob({ ...TAP_OFF, how: "full" }, office, 240).paid, tapJob({ ...TAP_OFF, how: "full" }, office, 40).paid]).toEqual([240, 1000]);
   });

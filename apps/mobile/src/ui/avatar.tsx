@@ -46,7 +46,7 @@ export function Avatar({ uri, name, at = 60 }: { uri: string | null; name: strin
       {uri ? (
         <Image source={{ uri }} accessibilityIgnoresInvertColors style={{ width: at, height: at }} />
       ) : (
-        <T s="title2" maxFontSizeMultiplier={1}>
+        <T s="title2" c={color.onGreen} maxFontSizeMultiplier={1}>
           {(name.trim()[0] ?? "W").toUpperCase()}
         </T>
       )}

@@ -40,6 +40,7 @@ describe("whether it can be used", () => {
   it("is busy while somebody charges or the driver does", () => {
     expect(stateOf("in_use", null, NOW, 25)).toMatchObject({ state: "busy", freeInMin: 25 });
     expect(stateOf("yours", null, NOW)).toMatchObject({ state: "busy", why: "Your car is charging" });
+    expect(stateOf("done", null, NOW)).toMatchObject({ state: "busy", why: "Charged, car still plugged in" });
   });
   it("says what the owner says about a charger that is out of order", () => {
     expect(stateOf("offline", { down: "maintenance", back: at(24 * 60), update: null }, NOW)).toMatchObject({ state: "off", down: "maintenance" });
@@ -107,15 +108,15 @@ describe("past charges", () => {
 });
 
 describe("the account", () => {
-  const profile = (mandate: string | null, on: boolean, balance = 100) =>
-    ({ driver: { phone: "", name: null, email: null, postpaid_on: on, postpaid_limit: 800 }, mandate: mandate && { status: mandate, max_amount: 1000, created_at: at(-60) }, wallet: { ...wallet, balance } }) as unknown as WireProfile;
-  it("has AutoPay on, off or refused by the bank", () => {
-    expect(autoOf(profile("active", true))).toMatchObject({ status: "on", limit: 800 });
-    expect(autoOf(profile("active", false)).status).toBe("off");
-    expect(autoOf(profile("active", false, -50)).status).toBe("refused");
-    expect(autoOf(profile("paused", true)).status).toBe("refused");
-    expect(autoOf(profile("pending", true)).status).toBe("off");
-    expect(autoOf(profile(null, true)).status).toBe("off");
+  const profile = (mandate: string | null, below: number | null = 200, topup: number | null = 500) =>
+    ({ driver: { phone: "", name: null, email: null, postpaid_on: false, postpaid_limit: 0 }, mandate: mandate && { status: mandate, max_amount: 1000, below, topup, created_at: at(-60) }, wallet }) as unknown as WireProfile;
+  it("has AutoPay on, waiting, off or refused by the bank, with its amounts", () => {
+    expect(autoOf(profile("active"))).toMatchObject({ status: "on", below: 200, topup: 500 });
+    expect(autoOf(profile("active", null, null))).toMatchObject({ below: 200, topup: 1000 });
+    expect(autoOf(profile("pending")).status).toBe("pending");
+    expect(autoOf(profile("refused")).status).toBe("refused");
+    expect(autoOf(profile("cancelled")).status).toBe("off");
+    expect(autoOf(profile(null)).status).toBe("off");
   });
   it("knows a car of the list, and keeps one that is not", () => {
     expect(toCar({ id: "v1", name: "Tata Nexon EV Creative+ MR", battery_kwh: 30 })).toMatchObject({ id: "v1", brand: "Tata", model: "Nexon EV", kwh: 30 });

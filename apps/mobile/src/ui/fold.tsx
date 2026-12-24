@@ -15,7 +15,7 @@ export function Fold({ icon: Icon, title, value, line, children }: { icon: Lucid
   const box = useAnimatedStyle(() => ({ height: a.value * inner, opacity: a.value }));
   const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${a.value * 180}deg` }] }));
   return (
-    <View style={line && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "rgba(255,255,255,0.24)" }}>
+    <View style={line && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line }}>
       <Press
         label={`${title}${value ? `, ${value}` : ""}. ${open ? "Close" : "Open"}`}
         selected={open}

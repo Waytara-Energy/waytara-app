@@ -6,7 +6,7 @@ import type { Vehicle } from "./vehicles";
 
 export const MIN = 60_000;
 /** Who has not started charging this long after the booked time loses the booking. */
-export const HOLD_MIN = 5;
+export const HOLD_MIN = 10;
 /** The driver may start this long before the booked time, when the charger is free. */
 export const EARLY_MIN = 15;
 /** How many days ahead can be booked, today included. */

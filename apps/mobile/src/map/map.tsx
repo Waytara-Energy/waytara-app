@@ -4,9 +4,9 @@ import * as React from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as ml from "maplibre-gl";
 import { ring, type Here } from "@/data/here";
-import { color } from "@/ui/tokens";
+import { color, setTheme, theme, type Accent, type Scheme } from "@/ui/tokens";
 import { keepTrying } from "./retry";
-import { MAP_DATA, mapStyle } from "./style";
+import { MAP_DATA, mapStyleOf } from "./style";
 import { WORKER_CODE } from "./worker-code";
 
 // The map behind every screen. It runs in a web view for now, so the design can be opened in Expo Go; the store version gets the native map
@@ -88,7 +88,8 @@ function circle(at: { lat: number; lng: number }, km: number) {
 }
 
 /** `quiet`: the chargers are only shown, pressing one does nothing; the map can still be moved and zoomed. */
-export default function ChargeMap({ pins, quiet, selected, me, toward, way, road, onSeen, compass, onFree, north, onTurn, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way the phone faces, in degrees from north: a beam from the blue dot, like Google Maps */ toward?: number | null; /** the charger on the card: a dotted line from the blue dot to it */ way?: { lat: number; lng: number } | null; /** whether the blue dot is in sight (between the header and the card): the app shows the my-location button only when it is not */ onSeen?: (seen: boolean) => Promise<void>; /** the road there, from Ola Maps: drawn instead of the dotted line, with the time and km on it */ road?: { line: [number, number][]; km: number; m?: number | null; min: number | null } | null; /** compass mode, like Google Maps: the way the phone faces, in degrees from north; the map turns so that way is up and stays on the blue dot */ compass?: number | null; /** the map was moved by hand */ onFree?: () => Promise<void>; /** a new number turns the map back to north up */ north?: number; /** how far the map is turned, in degrees, when it changes */ onTurn?: (deg: number) => Promise<void>; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
+export default function ChargeMap({ scheme, accent, pins, quiet, selected, me, toward, way, road, onSeen, compass, onFree, north, onTurn, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way the phone faces, in degrees from north: a beam from the blue dot, like Google Maps */ toward?: number | null; /** the charger on the card: a dotted line from the blue dot to it */ way?: { lat: number; lng: number } | null; /** whether the blue dot is in sight (between the header and the card): the app shows the my-location button only when it is not */ onSeen?: (seen: boolean) => Promise<void>; /** the road there, from Ola Maps: drawn instead of the dotted line, with the time and km on it */ road?: { line: [number, number][]; km: number; m?: number | null; min: number | null } | null; /** compass mode, like Google Maps: the way the phone faces, in degrees from north; the map turns so that way is up and stays on the blue dot */ compass?: number | null; /** the map was moved by hand */ onFree?: () => Promise<void>; /** a new number turns the map back to north up */ north?: number; /** how far the map is turned, in degrees, when it changes */ onTurn?: (deg: number) => Promise<void>; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; /** the look: this map runs in its own web view, so it is told the colours to use */ scheme: Scheme; accent: Accent; dom?: import("expo/dom").DOMProps }) {
+  setTheme(scheme, accent);
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<ml.Map | null>(null);
   const marks = React.useRef(new Map<string, { m: ml.Marker; el: HTMLElement }>());
@@ -101,7 +102,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
   React.useEffect(() => {
     if (!box.current) return;
     ml.setWorkerUrl(URL.createObjectURL(new Blob([WORKER_CODE], { type: "text/javascript" })));
-    const m = new ml.Map({ container: box.current, style: mapStyle, center: [80.2649, 13.0435], zoom: 15.4, attributionControl: false, dragRotate: false, pitchWithRotate: false });
+    const m = new ml.Map({ container: box.current, style: mapStyleOf(theme.scheme), center: [80.2649, 13.0435], zoom: 15.4, attributionControl: false, dragRotate: false, pitchWithRotate: false });
     m.touchZoomRotate.disableRotation();
     map.current = m;
     const stop = keepTrying(m, "t", MAP_DATA, setWaiting);
@@ -493,7 +494,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, way, road
   }, [focus, padTop, padBottom, still]);
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "#0a0f0c" }}>
+    <div style={{ position: "fixed", inset: 0, background: color.scheme === "dark" ? "#0a0f0c" : "#EDF1EE" }}>
       <style>{`html,body{margin:0;background:#0a0f0c;overscroll-behavior:none}.me-wave{position:absolute;inset:-2px;border-radius:99px;background:${color.me};opacity:0;animation:me 2.4s ease-out infinite}.me-halo{position:absolute;inset:-7px;border-radius:99px;background:${color.me};opacity:.18}@keyframes pin-in{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}@keyframes me{0%{transform:scale(.8);opacity:.5}100%{transform:scale(2.6);opacity:0}}@media (prefers-reduced-motion:reduce){.me-wave{animation:none}}`}</style>
       <div ref={box} style={{ width: "100%", height: "100%", opacity: ready ? 1 : 0, transition: "opacity .35s ease-out" }} />
       <div role="status" style={{ position: "absolute", top: padTop + 8, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>

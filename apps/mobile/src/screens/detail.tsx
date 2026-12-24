@@ -10,7 +10,7 @@ import { hoursText, kmText, placeText, stateText, type Charger, type Review } fr
 import type { Charge } from "@/data/store";
 import { Button, Circle, Press } from "@/ui/buttons";
 import { T } from "@/ui/text";
-import { color, pad, radius, size, space } from "@/ui/tokens";
+import { bgAlpha, color, pad, radius, size, space } from "@/ui/tokens";
 import { ChargeButton, Price, toneOf } from "./chargers";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
@@ -80,7 +80,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
         <View style={{ paddingTop: space.s, paddingHorizontal: pad, paddingBottom: space.m }}>
           {bare === undefined ? (
             <Press label="Open the charger over the whole screen" onPress={() => onTall(true)} buzz={false} style={{ alignSelf: "center", paddingVertical: space.xs, paddingHorizontal: space.xl }}>
-              <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.32)" }} />
+              <View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: color.ring }} />
             </Press>
           ) : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.s }}>
@@ -112,7 +112,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
         </View>
       ) : (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
-          <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.85)", "#000000"]} locations={[0, 0.45, 1]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+          <LinearGradient pointerEvents="none" colors={[bgAlpha(0), bgAlpha(0.85), color.bg]} locations={[0, 0.45, 1]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: pad, paddingTop: space.xxl, paddingBottom: bare + space.m }}>
             <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={onFav} at={52} />
             {bookable ? <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} at={52} /> : null}
@@ -222,10 +222,10 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
                 // the state is in the colour only: green free, amber in use (a car in it), grey off
                 const k = toneOf(x) ?? (x.state === "busy" ? "inUse" : undefined);
                 const tone = k === "inUse" ? color.inUse : k === "service" ? color.service : k === "fault" ? color.fault : x.state === "off" ? color.text3 : color.greenText;
-                const tint = k === "inUse" ? "rgba(233,185,73,0.12)" : k === "service" ? "rgba(245,158,11,0.12)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? "rgba(255,255,255,0.08)" : "rgba(74,222,128,0.10)";
+                const tint = k === "inUse" ? "rgba(233,185,73,0.12)" : k === "service" ? "rgba(245,158,11,0.12)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? color.fill : color.greenFill;
                 return (
                   <Press key={x.id} label={`${x.label}, ${[x.plug, x.current, x.kw && `${x.kw} kilowatts`].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
-                    <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: on ? tone : "transparent" }}>
+                    <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : color.well, borderWidth: 1, borderColor: on ? tone : "transparent" }}>
                       <View style={{ position: "absolute", top: space.s, right: space.s, width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
                       {x.plug && isPlug(x.plug) ? <PlugIcon plug={x.plug} at={44} /> : <KindIcon kind={kindOf(x)} at={44} ink={color.text} />}
                       <T s="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
@@ -243,7 +243,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
         ) : null}
 
         {notes.length ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.l, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(251,191,36,0.12)" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.l, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.amberFill }}>
             <Info size={16} color={color.amber} />
             <T s="footnote" style={{ flex: 1 }}>
               {notes.join(". ")}
@@ -254,7 +254,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
         {c.facilities.length ? (
           <>
             {/* what is there while the car charges: one quiet panel, the icons spread evenly, with a divider between them */}
-            <View accessibilityRole="summary" accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ flexDirection: "row", alignItems: "stretch", marginTop: space.xxl, marginBottom: space.l, paddingVertical: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 0.5, borderColor: color.line }}>
+            <View accessibilityRole="summary" accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ flexDirection: "row", alignItems: "stretch", marginTop: space.xxl, marginBottom: space.l, paddingVertical: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.well, borderWidth: 0.5, borderColor: color.line }}>
               {c.facilities.slice(0, 5).map((f, i) => {
                 const [Glyph, name] = FACILITY[f];
                 return (
@@ -275,7 +275,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
             <Heading>Offers</Heading>
             <View style={{ gap: space.s }}>
               {c.offers.map((o) => (
-                <View key={o.title} style={{ flexDirection: "row", gap: space.m, padding: space.m, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(74,222,128,0.10)" }}>
+                <View key={o.title} style={{ flexDirection: "row", gap: space.m, padding: space.m, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.greenFill }}>
                   <Tag size={18} color={color.greenText} />
                   <View style={{ flex: 1 }}>
                     <T s="subhead" c={color.greenText} style={{ fontFamily: "Poppins_600SemiBold" }}>
@@ -298,7 +298,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
               d.setDate(d.getDate() + i);
               const on = i === 0;
               return (
-                <View key={i} accessible style={{ flexDirection: "row", justifyContent: "space-between", minHeight: 36, alignItems: "center", paddingHorizontal: space.m, borderRadius: 12, borderCurve: "continuous", backgroundColor: on ? "rgba(74,222,128,0.14)" : "transparent" }}>
+                <View key={i} accessible style={{ flexDirection: "row", justifyContent: "space-between", minHeight: 36, alignItems: "center", paddingHorizontal: space.m, borderRadius: 12, borderCurve: "continuous", backgroundColor: on ? color.greenFill : "transparent" }}>
                   <T s="footnote" c={on ? color.greenText : color.text2} style={{ fontFamily: on ? "Poppins_600SemiBold" : "Poppins_400Regular" }}>
                     {on ? `Today, ${d.getDate()} ${d.toLocaleString("en-IN", { month: "short" })}` : DAYS[d.getDay()]}
                   </T>
@@ -314,7 +314,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
         <Reviews c={c} list={reviews} mine={charges.find((x) => (x.c.siteId ?? x.c.site) === (c.siteId ?? c.site)) ?? null} onRate={onRate} onReview={onReview} box={box} onWrite={lift} />
 
         {c.note ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 52, marginTop: space.l, borderTopWidth: 0.5, borderTopColor: "rgba(255,255,255,0.24)" }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 52, marginTop: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
             <MapPin size={18} strokeWidth={1.75} color={color.text2} />
             <T s="subhead" style={{ flex: 1 }}>
               {c.note}
@@ -378,7 +378,7 @@ function Reviews({ c, list, mine, onRate, onReview, box, onWrite }: { /** the bo
         </View>
       ) : null}
       {list.map((r, i) => (
-        <View key={i} accessible style={{ padding: space.m, gap: 4, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.06)" }}>
+        <View key={i} accessible style={{ padding: space.m, gap: 4, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.well }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
             <T s="footnote" style={{ fontFamily: "Poppins_600SemiBold" }}>
               {r.name}
@@ -450,7 +450,7 @@ function Reviews({ c, list, mine, onRate, onReview, box, onWrite }: { /** the bo
 function Choice({ icon: Icon, title, onPress, disabled }: { icon: LucideIcon; title: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Press label={title} onPress={onPress} disabled={disabled} style={{ flex: 1 }}>
-      <View style={{ height: 52, borderRadius: radius.inner, borderCurve: "continuous", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, backgroundColor: "rgba(255,255,255,0.06)", opacity: disabled ? 0.5 : 1 }}>
+      <View style={{ height: 52, borderRadius: radius.inner, borderCurve: "continuous", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, backgroundColor: color.well, opacity: disabled ? 0.5 : 1 }}>
         <Icon size={18} strokeWidth={1.75} color={color.greenText} />
         <T s="subhead" c={color.greenText} style={{ fontFamily: "Poppins_600SemiBold" }}>
           {title}
@@ -466,7 +466,7 @@ function Drive({ km, onPress, inCard }: { km: number; onPress: () => void; inCar
   if (!far) return <Circle icon={Navigation} label="Directions in Google Maps" onPress={onPress} inCard={inCard} at={52} />;
   return (
     <Press label={`Directions in Google Maps, ${far}`} onPress={onPress}>
-      <View style={{ height: 52, paddingHorizontal: space.m, borderRadius: 26, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: inCard ? color.fill : "rgba(255,255,255,0.1)", borderWidth: 0.5, borderColor: color.line }}>
+      <View style={{ height: 52, paddingHorizontal: space.m, borderRadius: 26, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
         <Navigation size={18} strokeWidth={2} color={color.text} />
         <T s="subhead" numberOfLines={1} style={{ fontFamily: "Poppins_600SemiBold" }}>
           {far}

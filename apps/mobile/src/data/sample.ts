@@ -4,7 +4,7 @@ import type { Ask, Charge, Entry, Job, Live, Member, Paid, PayKey, PayView } fro
 import { PAY_NAME } from "./account";
 import { afterAdding, AUTO_OFF, spendable, type AutoPay } from "./autopay";
 import { canStart, clockText, holdEnd, kwhUntil, MIN, nextTaken, sampleTaken, upcoming, type Booking, type Span } from "./booking";
-import { CHARGERS, type Charger } from "./chargers";
+import { CHARGERS, payPrice, type Charger } from "./chargers";
 import type { Why } from "./ending";
 import { SAMPLE_ANSWER, SAMPLE_FOLLOW_UP, type Problem, type Report } from "./help";
 import { leftOf, NO_EXTRAS, NO_LIMITS, usedOf, type Limits } from "./limits";
@@ -25,7 +25,7 @@ const past = (id: string, at: number, days: number, hour: number, kwh: number, b
   const c = CHARGERS[at];
   const d = new Date(Date.now() - days * DAY);
   d.setHours(hour, 12, 0, 0);
-  const bill = by === "free" ? { cost: 0, back: 0 } : billOf(paid, kwh, c.price);
+  const bill = by === "free" ? { cost: 0, back: 0 } : billOf(paid, kwh, payPrice(c));
   return { id, c, kwh, by, paid, ...bill, start: d.getTime(), end: d.getTime() + (kwh / c.kw) * 3_600_000 };
 };
 
@@ -141,7 +141,7 @@ export function useSampleAccount() {
       setPayFails(false);
       return { error: "The payment did not go through. Nothing was taken. Try again or choose another way." };
     }
-    return { job: { by: o.by, paid: o.amount, kwh: o.amount / o.c.price } };
+    return { job: { by: o.by, paid: o.amount, kwh: o.amount / payPrice(o.c) } };
   };
   /** The charger is told to start; what went wrong, or null when it charges. */
   const begin = async (c: Charger, job: Job, off?: AbortSignal): Promise<string | null> => {
@@ -181,7 +181,7 @@ export function useSampleAccount() {
     return null;
   };
   const soon = upcoming(bookings)[0];
-  /** Design only: moves the next booking so that this much of the 5 minutes is left, or makes one. */
+  /** Design only: moves the next booking so that this much of the 10 minutes is left, or makes one. */
   const tryBooking = (leftMs: number) => {
     const begin = Date.now() + leftMs - 5 * MIN;
     const b: Booking = soon ?? { id: Date.now().toString(36), c: CHARGERS[0], car: car ?? SAMPLE_CAR, start: 0, end: 0, state: "booked" };
@@ -190,7 +190,7 @@ export function useSampleAccount() {
     setAsk({ booking: b.id });
   };
 
-  // Nobody started within 5 minutes of the booked time: the booking is cancelled. The server does this in the real app.
+  // Nobody started within 10 minutes of the booked time: the booking is cancelled. The server does this in the real app.
   React.useEffect(() => {
     if (!soon || inPay) return;
     const t = setTimeout(() => {
@@ -203,7 +203,7 @@ export function useSampleAccount() {
 
   const finish = React.useCallback((run: Live, why: Why) => {
     const l = { ...run, kwh: billedKwh(run.kwh) };
-    const bill = l.by === "free" ? { cost: 0, back: 0 } : billOf(l.paid, l.kwh, l.c.price);
+    const bill = l.by === "free" ? { cost: 0, back: 0 } : billOf(l.paid, l.kwh, payPrice(l.c));
     const end = Date.now();
     const done: Charge = { id: end.toString(16).slice(-6).toUpperCase(), c: l.c, car: l.car, kwh: l.kwh, by: l.by, paid: l.paid, ...bill, why, start: end - (l.kwh / l.c.kw) * 3_600_000, end };
     setLive(null);
@@ -290,10 +290,10 @@ export function useSampleAccount() {
     move("out", amount, "Back to your bank");
     return null;
   };
-  const autoOn = async (limit: number, app: PayKey, off?: AbortSignal): Promise<string | null> => {
+  const autoOn = async (below: number, topup: number, app: PayKey, off?: AbortSignal): Promise<string | null> => {
     const r = await pay({ c: CHARGERS[0], amount: 1, by: app }, off);
     if ("error" in r) return r.error && "AutoPay was not approved, so it is still off. Try again or choose another app.";
-    setAuto({ status: "on", limit, app, since: Date.now() });
+    setAuto({ status: "on", below, topup, app, since: Date.now() });
     return null;
   };
   const autoOff = async (): Promise<string | null> => {
@@ -377,7 +377,7 @@ export function useSampleAccount() {
     // a charge
     setWatch, plugged, setPlugged, pay, payView: null as PayView | null, begin, charges, live, last, start, stop: async (): Promise<string | null> => (live && finish(live, "you"), null), notStarted, rate, review: async (_charger: string, _stars: number, _text?: string) => true, capOf,
     // money
-    balance, held, spendable: spendable(balance, held, auto), walletTest: false as boolean, entries, topUp, takeOut, auto, autoOn, autoOff,
+    balance, held, spendable: spendable(balance, held), walletTest: false as boolean, entries, topUp, takeOut, auto, autoOn, autoOff,
     // limits, and who else charges on this account (or on whose account this driver charges)
     limits, saveLimits, limitStops, setLimitStops, used, members, saveMember, removeMember, memberOf: null as { name: string; phone: string } | null, leaveFamily: async (): Promise<string | null> => null,
     // WayTara and this phone

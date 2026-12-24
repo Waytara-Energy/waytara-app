@@ -6,7 +6,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { color } from "./tokens";
 
 // Liquid Glass for cards and floating buttons over the map, and only there (Apple: not in the content, never glass on glass).
-// iOS 26 and later: Apple's own material. Elsewhere: a blur with a dark tint and a lit edge. Reduce Transparency on: a solid card.
+// iOS 26 and later: Apple's own material. Elsewhere: a blur with a tint of the look (dark or light) and a lit edge. Reduce Transparency on: a solid card.
 
 /** What the glass blurs on Android: the view behind it (expo-blur needs to be told). */
 export const BlurTarget = React.createContext<React.RefObject<null> | null>(null);
@@ -33,7 +33,7 @@ export function Glass({ radius, style, interactive, children }: { radius: number
   const shape: ViewStyle = { borderRadius: radius, borderCurve: "continuous", overflow: "hidden" };
   if (apple && !solid)
     return (
-      <GlassView glassEffectStyle="regular" colorScheme="dark" tintColor="rgba(8,12,10,0.55)" isInteractive={interactive} style={[shape, style]}>
+      <GlassView glassEffectStyle="regular" colorScheme={color.scheme} tintColor={color.glassTint} isInteractive={interactive} style={[shape, style]}>
         {children}
       </GlassView>
     );
@@ -49,7 +49,7 @@ export function Glass({ radius, style, interactive, children }: { radius: number
     <View style={[shape, solid && { backgroundColor: color.solid }, style]}>
       {solid ? null : (
         <>
-          <BlurView intensity={45} tint="dark" blurTarget={target ?? undefined} blurMethod={target ? "dimezisBlurView" : undefined} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={45} tint={color.scheme} blurTarget={target ?? undefined} blurMethod={target ? "dimezisBlurView" : undefined} style={StyleSheet.absoluteFill} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: color.glass }]} />
           <LinearGradient colors={["rgba(255,255,255,0.10)", "rgba(255,255,255,0.02)", "rgba(255,255,255,0)"]} locations={[0, 0.18, 1]} style={StyleSheet.absoluteFill} />
         </>

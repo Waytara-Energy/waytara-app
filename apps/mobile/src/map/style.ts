@@ -2,7 +2,9 @@
 // names, parks, water and buildings; nothing else.
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 
-const C = { land: "#0a0f0c", green: "#0f2418", water: "#08191c", building: "#17211c", edge: "#26352d", small: "#1b2721", mid: "#24342c", big: "#2c4a3a", label: "#8ea398", halo: "#060a08" };
+const DARK = { land: "#0a0f0c", green: "#0f2418", water: "#08191c", building: "#17211c", edge: "#26352d", small: "#1b2721", mid: "#24342c", big: "#2c4a3a", label: "#8ea398", halo: "#060a08" };
+// the light look: pale ground, white streets, soft green parks and blue water, the way Apple's and Google's light maps are
+const LIGHT = { land: "#EDF1EE", green: "#D3E8D6", water: "#BBDBE6", building: "#DFE5E1", edge: "#CDD5D0", small: "#FFFFFF", mid: "#FFFFFF", big: "#F5ECCB", label: "#55655C", halo: "#FFFFFF" };
 
 const width = (...stops: [number, number][]) => ["interpolate", ["exponential", 1.5], ["zoom"], ...stops.flat()] as never;
 const isClass = (...c: string[]) => ["in", ["get", "class"], ["literal", c]] as never;
@@ -18,7 +20,10 @@ const road = (id: string, minzoom: number, c: string, w: never, classes: string[
 
 export const MAP_DATA = "https://tiles.openfreemap.org/planet";
 
-export const mapStyle: StyleSpecification = {
+/** The map in the dark or the light look. */
+export const mapStyleOf = (scheme: "dark" | "light"): StyleSpecification => {
+  const C = scheme === "light" ? LIGHT : DARK;
+  return {
   version: 8,
   name: "WayTara Charge",
   glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
@@ -49,4 +54,5 @@ export const mapStyle: StyleSpecification = {
       paint: { "text-color": C.label, "text-halo-color": C.halo, "text-halo-width": 1.5 },
     },
   ],
+};
 };

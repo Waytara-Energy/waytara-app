@@ -22,7 +22,7 @@ import { useHeading } from "@/ui/heading";
 import { NeedleIcon } from "@/ui/needle";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
-import { kwhFor, placeText, type Charger } from "@/data/chargers";
+import { type Charger, kwhFor, payPrice, placeText } from "@/data/chargers";
 import type { PrivateCharger } from "@/data/scan";
 import { AskWaitStep, asCharger, PrivateStep } from "@/screens/private";
 import { CLOSE_ZOOM, kmBetween, ROUGH, zoomFor, type Here } from "@/data/here";
@@ -42,7 +42,7 @@ import { MorphCard } from "@/ui/morph-card";
 import { useSave } from "@/ui/save";
 import { offer, say } from "@/ui/say";
 import { T } from "@/ui/text";
-import { color, edge as cardEdge, margin, size, space, spring, widest } from "@/ui/tokens";
+import { bgAlpha, color, theme, edge as cardEdge, margin, size, space, spring, widest } from "@/ui/tokens";
 
 // The whole flow over one map: sign in, code, details and vehicle (first time, both required), finding, chargers, amount, payment, charging, finished. One glass
 // card changes from step to step. A charger in full slides over it; search, profile, wallet and history are pages of their own.
@@ -232,9 +232,9 @@ export default function Home() {
     }
     if (dev === "tap") s.setTap({ ...TAP_OFF, on: true });
     if (dev === "missed") s.tryBooking(0);
-    if (dev === "charging" || dev === "done") s.start(c, "gpay", 500, 500 / c.price);
+    if (dev === "charging" || dev === "done") s.start(c, "gpay", 500, 500 / payPrice(c));
     if (dev === "done") setStep("charging");
-    if (dev === "starting" || dev === "nostart") setJob({ by: "gpay", paid: 500, kwh: 500 / c.price });
+    if (dev === "starting" || dev === "nostart") setJob({ by: "gpay", paid: 500, kwh: 500 / payPrice(c) });
   });
   React.useEffect(() => void devStart(), []);
 
@@ -353,7 +353,7 @@ export default function Home() {
   const setInPay = s.setInPay;
   React.useEffect(() => setInPay(IN_PAY.includes(step)), [step, setInPay]);
 
-  // the 5 minutes went by: say so, unless the driver is busy with another charger
+  // the 10 minutes went by: say so, unless the driver is busy with another charger
   const late = React.useEffectEvent(() => {
     const b = s.bookings.find((x) => x.id === s.missed);
     if (!b || !s.signedIn || s.live || (["tap", "amount", "allowance", "pay", "paying", "starting", "nostart", "book"].includes(step) && b.c.id !== c?.id)) return;
@@ -440,7 +440,7 @@ export default function Home() {
   const sendAsk = async () => {
     if (!priv) return;
     const rupee = Number(amount) || 0;
-    const kwh = kwhFor(rupee, priv.price);
+    const kwh = kwhFor(rupee, payPrice(priv));
     setAskBusy(true);
     setAskErr(null);
     const r = await s.askAccess(priv.id, kwh, rupee, "");
@@ -753,12 +753,10 @@ export default function Home() {
     void ready("charge", booking.c);
   };
   const toCars = () => router.push("/vehicles");
-  /** the wallet first when it covers the amount, with AutoPay if that is on */
+  /** a charge is paid from the wallet; the family owner's wallet when only that covers it */
   const toPay = () => {
     setFailed("");
-    if (!c?.noWallet && s.spendable >= paying) setBy("wallet");
-    else if (c?.family && c.family.can >= paying) setBy("family");
-    else if (by === "wallet" || by === "family") setBy(FIRST);
+    setBy(s.spendable < paying && c?.family && c.family.can >= paying ? "family" : "wallet");
     setStep("pay");
   };
   const toProfile = () => {
@@ -967,7 +965,7 @@ export default function Home() {
             }}
             onPay={() => {
               setAmount(String(job.paid));
-              setBy(FIRST);
+              setBy("wallet");
               setStep("pay");
             }}
           />
@@ -1020,24 +1018,20 @@ export default function Home() {
         return (
           <PayStep
             amount={paying}
-            bill={{ c, kwh: paying / c.price }}
+            bill={{ c, kwh: paying / payPrice(c) }}
             onAdd={() => setTopUp(true)}
-            balance={c.noWallet ? undefined : s.balance}
+            balance={s.balance}
             can={s.spendable}
             family={c.family}
-            noUpi={c.noUpi}
             test={c.test}
-            by={by === "wallet" && (c.noWallet || s.spendable < paying) && !c.noUpi ? FIRST : by}
+            by={by === "family" ? "family" : "wallet"}
             setBy={setBy}
             failed={failed}
-            note="What you do not use goes back to where you paid from."
+            note="What you do not use stays in your wallet."
             onBack={() => setStep("amount")}
             onPay={() => {
               setFailed("");
-              const own = by === "wallet" && !c.noWallet && s.spendable >= paying;
-              if (own || by === "family") return begin({ by, paid: paying, kwh: paying / c.price });
-              if (by === "wallet") setBy(FIRST);
-              setStep("paying");
+              begin({ by: by === "family" ? "family" : "wallet", paid: paying, kwh: paying / payPrice(c) });
             }}
           />
         );
@@ -1135,20 +1129,20 @@ export default function Home() {
     return null;
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={privStep ? (priv?.id ?? null) : chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here ? facing : null} way={step === "chargers" && !open && s.here && c && onMap(c) ? { lat: c.lat as number, lng: c.lng as number } : null} road={roadNow} onSeen={async (v) => setMeSeen(v)} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60 + (s.soon && s.signedIn && REMIND.includes(step) ? size.tap + space.s : 0) + (s.asks.length && s.signedIn && !privStep && REMIND.includes(step) ? size.tap + space.s : 0)} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} scheme={theme.scheme} accent={theme.accent} pins={pins} quiet={look} selected={privStep ? (priv?.id ?? null) : chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here ? facing : null} way={step === "chargers" && !open && s.here && c && onMap(c) ? { lat: c.lat as number, lng: c.lng as number } : null} road={roadNow} onSeen={async (v) => setMeSeen(v)} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60 + (s.soon && s.signedIn && REMIND.includes(step) ? size.tap + space.s : 0) + (s.asks.length && s.signedIn && !privStep && REMIND.includes(step) ? size.tap + space.s : 0)} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
-    <View style={{ flex: 1, backgroundColor: "#000" }}>
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
       {/* the map is a web view: Android must never draw it into a blur layer (Android 17's WebView crashes the app doing that), so the
           glass over it is a dark tint there, not a blur */}
       <View style={StyleSheet.absoluteFill}>{map}</View>
       <BlurTarget.Provider value={null}>
         {page ? (
-          <Animated.View entering={popIn} exiting={popOut} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "#000" }}>
+          <Animated.View entering={popIn} exiting={popOut} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.bg }}>
             {body()}
           </Animated.View>
         ) : null}
         <Animated.View pointerEvents="none" style={[{ position: "absolute", top: 0, left: 0, right: 0, height: top + (page ? 120 : 96) }, fadeStyle]}>
-          <LinearGradient colors={["#000000", "rgba(0,0,0,0.85)", "rgba(0,0,0,0)"]} locations={page ? [0, 0.55, 1] : [0, 0.45, 1]} style={{ flex: 1 }} />
+          <LinearGradient colors={[color.bg, bgAlpha(0.85), bgAlpha(0)]} locations={page ? [0, 0.55, 1] : [0, 0.45, 1]} style={{ flex: 1 }} />
         </Animated.View>
         <Header top={top} actions={step === "finding" || (step === "ready" && s.ready) || chosen || TROUBLE.includes(step)} onSearch={() => router.push("/search")} onProfile={toProfile} place={page && c ? { title: c.site, sub: placeText(c), locked: !!c.private } : null} onBack={() => setOpen(false)} />
         {step === "chargers" && !open ? (

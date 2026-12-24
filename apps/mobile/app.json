@@ -6,7 +6,7 @@
     "version": "0.1.0",
     "scheme": "waytaracharge",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#000000",
     "ios": {
       "bundleIdentifier": "com.waytaraenergy.app",

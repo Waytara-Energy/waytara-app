@@ -60,7 +60,7 @@ export function LegalView({ id, review }: { id: DocKey | null; review?: string }
         {d ? `${d.sub}. Last updated ${UPDATED}.` : `The texts for the WayTara app and website. Last updated ${UPDATED}.`}
       </T>
       {review ? (
-        <View style={{ marginHorizontal: space.l, padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: problem ? "rgba(248,113,113,0.12)" : "rgba(74,222,128,0.10)" }}>
+        <View style={{ marginHorizontal: space.l, padding: space.l, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: problem ? color.redFill : color.greenFill }}>
           <T s="footnote" c={problem ? color.red : color.greenText}>
             {problem ?? (notes === null ? "Opening the review…" : d ? "Review: write your advice in the box under each section and press Save. The box at the end is for the whole text." : "Review: open a text to add your advice.")}
           </T>
