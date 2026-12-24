@@ -302,7 +302,7 @@ insert into public.sessions (charger_id, connector_no, user_id, phone, access_en
                              gst_rate, ocpp_transaction_id, id_tag, meter_start_wh, meter_stop_wh, kwh, power_kw, soc, started_at, ended_at, stop_reason,
                              is_test, created_at)
 select h.charger_id, 1, h.user_id, h.phone, h.entry_id, 'app', 'finished', h.method,
-       case when h.method in ('upi', 'card') then ceil(h.kwh * h.price / 100) * 100 when h.method = 'wallet' then ceil(h.kwh * h.price) else 0 end,
+       case when h.method in ('upi', 'card') then ceil(private.with_gst(h.kwh * h.price, s.gst_rate) / 100) * 100 when h.method = 'wallet' then ceil(private.with_gst(h.kwh * h.price, s.gst_rate)) else 0 end,
        h.price, h.list_price, s.gst_rate,
        row_number() over (partition by h.charger_id order by h.started_at), null,
        1000000 + (sum(h.kwh * 1000) over (partition by h.charger_id order by h.started_at) - h.kwh * 1000)::bigint,
@@ -315,7 +315,7 @@ select h.charger_id, 1, h.user_id, h.phone, h.entry_id, 'app', 'finished', h.met
 
 update public.sessions set id_tag = private.id_tag(id) where id_tag is null;
 
--- UPI and card charges were paid before they started; what was not used goes back
+-- UPI and card charges (before charging was paid only from the wallet) were paid before they started; what was not used went into the wallet
 insert into public.payments (user_id, purpose, session_id, amount, method, status, gateway_order_id, gateway_payment_id, utr, paid_at, created_at)
 select user_id, 'charge', id, prepaid, pay_method, 'paid', 'sample_order_' || receipt_no, 'sample_pay_' || receipt_no,
        'SAMPLE' || upper(substr(md5(id::text), 1, 6)), started_at - interval '1 minute', started_at - interval '2 minutes'

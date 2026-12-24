@@ -143,7 +143,8 @@ await check("sees no management data", async () => {
 });
 await check("their wallet is what they added less what their charges took, and never ran below zero", async () => {
   const w = await one("test", "select balance from public.my_wallet");
-  const added = await one("test", "select coalesce(sum(amount), 0) s from public.wallet_entries where kind = 'topup'");
+  // added: top-ups, and what UPI charges did not use (that goes into the wallet)
+  const added = await one("test", "select coalesce(sum(amount), 0) s from public.wallet_entries where kind in ('topup', 'refund')");
   const spent = await one("test", "select coalesce(sum(cost), 0) s from public.sessions where pay_method = 'wallet' and not is_test");
   eq(Math.round(Number(w.balance) * 100), Math.round((Number(added.s) - Number(spent.s)) * 100));
   const low = await one("test", "select coalesce(min(s), 0) m from (select sum(amount) over (order by created_at, id) s from public.wallet_entries) x");
@@ -430,51 +431,102 @@ await check("a charger the hub stops hearing from goes offline", async () => {
   eq((await db.query("select status from public.chargers where code = '420102'")).rows[0].status, "preparing");
   await asSample(false);
 });
-await check("a charge paid by UPI stops when the money is used and the rest goes back", async () => {
+await check("a charge is paid from the wallet: GST goes on top of the price, it stops when the money is used, the rest stays in the wallet", async () => {
   await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
-  const [{ p }] = await keep("rahul", "select public.new_payment('charge', 100, $1) p", [sid("m3")]);
+  // money in rahul's wallet
+  const [{ p }] = await keep("rahul", "select public.new_payment('topup', 500) p");
   await db.query("select public.payment_paid($1, 'pay_t1', 'upi', 'UTR1', 'evt_t1', '{}')", [p]);
-  await db.query("select public.payment_paid($1, 'pay_t1', 'upi', 'UTR1', 'evt_t1', '{}')", [p]); // the gateway sends it twice
+  const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
   await db.query("update public.bookings set status = 'cancelled' where id = $1", [sid("b1")]);
-  const [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'upi', null, null, $2) id", [sid("m3"), p]);
+  const [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 100) id", [sid("m3")]);
+  eq(Number((await one("rahul", "select spendable from public.my_wallet")).spendable), before - 100, "set aside:");
   await tick();
-  const s = await one("service", "select ocpp_transaction_id t, meter_start_wh m from public.sessions where id = $1", [id]);
-  // the price may have an offer on it at this hour; under ₹100 it keeps charging, past ₹100 the server stops it
-  const price = Number((await one("service", "select price_per_kwh p from public.sessions where id = $1", [id])).p);
-  const under = Math.floor((90 / price) * 1000), over = Math.ceil((101 / price) * 1000), end = Math.round((100 / price) * 1000);
+  const s = await one("service", "select ocpp_transaction_id t, meter_start_wh m, price_per_kwh p, gst_rate g from public.sessions where id = $1", [id]);
+  // the price may have an offer on it at this hour; GST (18 %) goes on top of it
+  const price = Number(s.p), rate = Number(s.g ?? 0);
+  eq(rate, 18, "GST rate:");
+  const withTax = price * (1 + rate / 100);
+  const under = Math.floor((90 / withTax) * 1000), over = Math.ceil((101 / withTax) * 1000), end = Math.round((100 / withTax) * 1000);
   await db.query("select public.hub_sample('SAMPLE-LV-AC3', $1, now(), $2, 17.6, 50::smallint)", [s.t, Number(s.m) + under]);
   eq((await one("service", "select status from public.sessions where id = $1", [id])).status, "charging");
   await db.query("select public.hub_sample('SAMPLE-LV-AC3', $1, now() + interval '1 second', $2, 17.6, 60::smallint)", [s.t, Number(s.m) + over]);
   eq((await one("service", "select status, stop_reason from public.sessions where id = $1", [id])), { status: "stopping", stop_reason: "paid_used" });
   await db.query("select public.hub_session_stop('SAMPLE-LV-AC3', $1, $2, now(), 'Remote')", [s.t, Number(s.m) + end - 300]);
-  const f = await one("service", "select status, kwh, cost, refund_amount, price_per_kwh from public.sessions where id = $1", [id]);
+  const f = await one("service", "select status, kwh, cost, gst_amount from public.sessions where id = $1", [id]);
   eq(f.status, "finished");
-  eq(Number(f.cost), Math.min(100, Math.round(Number(f.kwh) * price * 100) / 100), "cost:");
-  eq(Number(f.refund_amount), Math.round((100 - Number(f.cost)) * 100) / 100, "money back:");
-  eq(Number((await one("service", "select count(*) n from public.payments where id = $1", [p])).n), 1);
+  const base = Math.round(Number(f.kwh) * price * 100) / 100;
+  const gst = Math.round(base * rate) / 100;
+  eq(Number(f.cost), Math.min(100, Math.round((base + gst) * 100) / 100), "cost with GST:");
+  eq(Number(f.gst_amount), Number(f.cost) < 100 ? gst : Math.round((100 - 100 / (1 + rate / 100)) * 100) / 100, "GST:");
+  // only what was used left the wallet
+  const w = await one("rahul", "select balance, spendable from public.my_wallet");
+  eq(Math.round(Number(w.balance) * 100), Math.round((before - Number(f.cost)) * 100), "balance:");
+  eq(Number(w.spendable), Number(w.balance), "nothing set aside any more:");
   await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
 });
-await check("a paid amount waits for its charger, only its payer sees it, and goes back if not used", async () => {
-  const [{ p }] = await keep("rahul", "select public.new_payment('charge', 150, $1) p", [sid("m1")]);
-  eq((await one("service", "select charger_id from public.payments where id = $1", [p])).charger_id, sid("m1"));
-  eq(await count("rahul", "select * from public.my_unused_payment($1)", [sid("m1")]), 0, "before it is paid:");
-  await db.query("select public.payment_ordered($1::uuid, $2, true)", [p, p]);
-  await db.query("select public.payment_paid($1, 'pay_t2', 'card', null, 'evt_t2', '{}')", [p]);
-  const u = await one("rahul", "select id, amount, method from public.my_unused_payment($1)", [sid("m1")]);
-  eq([u.id, Number(u.amount), u.method], [p, 150, "card"]);
-  eq(await count("fathima", "select * from public.my_unused_payment($1)", [sid("m1")]), 0, "someone else:");
-  eq(await count("rahul", "select * from public.my_unused_payment($1)", [sid("m2")]), 0, "another charger:");
-  // not started within 2 hours: all of it goes back, and the clock job hands it to the payments function
-  await db.query("update public.payments set paid_at = now() - interval '3 hours' where id = $1", [p]);
+await check("a charge cannot be paid by UPI or card any more, only from the wallet", async () => {
+  await refused("rahul", "select public.new_payment('charge', 150, $1)", [sid("m1")], "wallet");
+  await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
+  await refused("rahul", "select public.start_charge($1, 1::smallint, null, 'upi', null, 100)", [sid("m2")], "wallet");
+  await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
+});
+await check("a charge paid by UPI before the change that never started goes into the wallet, once", async () => {
+  const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
+  const [{ p }] = (await db.query("insert into public.payments (user_id, purpose, amount, charger_id, status, paid_at) values ($1, 'charge', 150, $2, 'paid', now() - interval '3 hours') returning id p", [sid("rahul"), sid("m1")])).rows;
   await db.query("select private.send_refunds()");
-  const r = await one("service", "select amount, reason, status from public.refunds where payment_id = $1", [p]);
-  eq([Number(r.amount), r.reason, r.status], [150, "Not started", "pending"]);
-  eq(await count("rahul", "select * from public.my_unused_payment($1)", [sid("m1")]), 0, "after the refund:");
-  const sent = await rows("service", "select * from public.refunds_to_send(100) where payment_id = $1", [p]);
-  eq(sent.length, 1);
-  eq(sent[0].order_id, p);
-  await db.query("select private.send_refunds()"); // a second run makes no second refund
-  eq(await count("service", "select * from public.refunds where payment_id = $1", [p]), 1);
+  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 150);
+  eq(await count("service", "select * from public.refunds where payment_id = $1", [p]), 0, "nothing back to the bank:");
+  await db.query("select private.send_refunds()"); // a second run adds nothing
+  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 150);
+});
+await check("money taken out of the wallet goes back to the top-up, and returns to the wallet if the bank refuses it", async () => {
+  const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
+  await keep("rahul", "select public.withdraw(100)");
+  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before - 100);
+  const r = await one("service", "select id, amount, status from public.refunds where user_id = $1 and reason = 'Taken out of the wallet' order by created_at desc limit 1", [sid("rahul")]);
+  eq([Number(r.amount), r.status], [100, "pending"]);
+  await db.query("select public.refund_done($1, 'cf_x', null, false)", [r.id]);
+  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before, "back in the wallet:");
+  await refused("rahul", "select public.withdraw(100000)", [], "More than");
+});
+await check("AutoPay tops a low wallet up once, with the amounts the driver chose", async () => {
+  await keep("rahul", "select public.set_autopay(10000, 500)").catch(() => null);
+  await refused("rahul", "select public.set_autopay(100, 50000)", [], "AutoPay adds");
+  await keep("rahul", "select public.set_autopay(200, 500)");
+  const w = await one("rahul", "select autopay, autopay_below, autopay_topup from public.my_wallet");
+  eq([w.autopay, Number(w.autopay_below), Number(w.autopay_topup)], ["pending", 200, 500]);
+  // approved in the UPI app (the payments function does this), and the wallet runs low
+  await db.query("update public.mandates set status = 'active' where user_id = $1", [sid("rahul")]);
+  await db.query("update public.mandates set below_amount = 100000 where user_id = $1", [sid("rahul")]);
+  await db.query("update public.settings set max_wallet = 1000000");
+  await db.query("select private.autopay_due()");
+  await db.query("select private.autopay_due()");
+  eq(await count("service", "select * from public.payments where user_id = $1 and method = 'autopay' and purpose = 'topup' and amount = 500", [sid("rahul")]), 1);
+  await db.query("update public.settings set max_wallet = 10000");
+  await keep("rahul", "select public.stop_autopay()");
+  eq((await one("rahul", "select autopay from public.my_wallet")).autopay, null);
+  await db.query("delete from public.payments where user_id = $1 and method = 'autopay'", [sid("rahul")]);
+});
+await check("a car left plugged in after charging: its driver is told after 10 minutes, the site's team after 20, once each", async () => {
+  // rahul's charge on Lakeview AC 3 ended above; the car stays plugged in
+  await db.query("select public.hub_status('SAMPLE-LV-AC3', 1::smallint, 'finishing')");
+  const told = (k) => count("service", "select * from public.notifications where kind = $1 and data->>'charger' = $2", [k, sid("m3")]);
+  await db.query("select private.idle_cars()");
+  eq(await told("car_idle"), 0, "too soon:");
+  await db.query("update public.connectors set status_since = now() - interval '11 minutes' where charger_id = $1 and number = 1", [sid("m3")]);
+  await db.query("select private.idle_cars()");
+  eq((await one("service", "select user_id from public.notifications where kind = 'car_idle' and data->>'charger' = $1", [sid("m3")])).user_id, sid("rahul"));
+  eq(await told("car_idle_site"), 0, "the team, too soon:");
+  await db.query("update public.connectors set status_since = now() - interval '21 minutes' where charger_id = $1 and number = 1", [sid("m3")]);
+  await db.query("select private.idle_cars()");
+  await db.query("select private.idle_cars()");
+  eq(await told("car_idle"), 1, "driver once:");
+  const team = await rows("service", "select user_id from public.notifications where kind = 'car_idle_site' and data->>'charger' = $1", [sid("m3")]);
+  eq(team.length > 0 && team.some((t) => t.user_id === sid("sanjay")), true, "the owner:");
+  // unplugged: the reminders start again next time
+  await db.query("select public.hub_status('SAMPLE-LV-AC3', 1::smallint, 'available')");
+  eq(Number((await one("service", "select idle_told from public.connectors where charger_id = $1 and number = 1", [sid("m3")])).idle_told), 0);
+  await refused("rahul", "select private.idle_cars()", [], "permission denied");
 });
 await check("only the payments function marks payments and refunds", async () => {
   const [{ p }] = await keep("rahul", "select public.new_payment('topup', 200) p");
@@ -488,6 +540,7 @@ await check("only the payments function marks payments and refunds", async () =>
   await refused("rahul", "select public.refund_sent(gen_random_uuid(), 'x')", [], "permission denied");
   await refused("rahul", "select private.send_refunds()", [], "permission denied");
   await refused("anon", "select * from public.my_unused_payment($1)", [sid("m1")], "permission denied");
+  await refused("anon", "select public.set_autopay(200, 500)", [], "permission denied");
 });
 await check("a top-up adds to the wallet once, however often Cashfree says so", async () => {
   const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
