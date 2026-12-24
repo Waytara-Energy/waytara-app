@@ -284,6 +284,13 @@ async function unusedPayment(id: string, price: number | null) {
   return { id: String(p.id), amount, kwh: price ? Math.round((amount / price) * 1000) / 1000 : 0, method: String(p.method ?? "upi") };
 }
 
+/** Somebody stands at the charger. At a sample charger, for a test account, a pretend car plugs in (store review). */
+async function here(body?: Data): Promise<Res> {
+  const id = typeof body?.id === "string" ? body.id : null;
+  if (id && (await me())) await server().rpc("sample_plug_in", { p_charger: id });
+  return ok({});
+}
+
 async function view(id: string | null): Promise<Res> {
   const u = await me();
   if (!u) return OUT();
@@ -765,6 +772,8 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
         return await distance(b);
       case "view":
         return await view(params.get("equipment"));
+      case "here":
+        return await here(b);
       case "pay":
         return await pay(b ?? {});
       case "start":

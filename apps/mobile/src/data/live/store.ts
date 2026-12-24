@@ -247,6 +247,14 @@ export function useLiveAccount(): Account {
     if (here) moved(here);
   }, [here]);
 
+  // just signed in: the chargers this driver may see are read again at once (private ones, test sites)
+  const was = React.useRef(session);
+  const signedIn = React.useEffectEvent(() => void loadChargers());
+  React.useEffect(() => {
+    if (session === "in" && was.current === "out") signedIn();
+    was.current = session;
+  }, [session]);
+
   useEvery(FAR, found !== null, "map", () => {
     void loadChargers();
     if (reportList.some((r) => r.state === "sent")) void loadReports();
@@ -301,6 +309,14 @@ export function useLiveAccount(): Account {
       busy.current = false;
     }
   };
+  // standing at a charger: at a sample one a pretend car plugs in for test accounts, then it is seen at once
+  const stand = React.useEffectEvent(async (id: string) => {
+    await send("here", { id });
+    void see(id);
+  });
+  React.useEffect(() => {
+    if (watch && !run && session === "in") void stand(watch);
+  }, [watch]);
   const atOnce = React.useEffectEvent(() => void close());
   React.useEffect(() => {
     if (look4) atOnce();

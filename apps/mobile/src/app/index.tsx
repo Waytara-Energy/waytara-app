@@ -637,6 +637,13 @@ export default function Home() {
   }, [cardH, edge]);
   const ride = useAnimatedStyle(() => ({ bottom: bottom + edge.value + space.m }));
 
+  // "none near you" was said before the chargers came (just signed in, a slow network): look again with them
+  const arrived = React.useEffectEvent(() => {
+    if (step !== "empty" || !s.chargers.length || kept) return;
+    setReach(0);
+    setStep("finding");
+  });
+  React.useEffect(() => arrived(), [s.chargers.length]);
   const lookAgain = () => {
     setReach(0);
     void s.reload();
