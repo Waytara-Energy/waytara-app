@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View } from "react-native";
-import { X } from "lucide-react-native";
+import { Wallet, X } from "lucide-react-native";
 import { rupees } from "@/data/money";
 import { useStore, type PayKey } from "@/data/store";
 import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
@@ -62,10 +62,14 @@ export function TopUpStep({ need, onDone, onClose }: { /** what is missing for t
   if (step === "paying") return <PayingStep text={payingText(n, by)} view={s.payView} onCancel={() => setStep("pay")} />;
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
-      <View style={{ minHeight: 48, justifyContent: "center" }}>
-        <T s="title3">Add money</T>
-        <T s="footnote" c={color.text2}>
-          {rupees(s.balance)} in your wallet now
+      {/* the wallet icon and the title on the left, what is in the wallet now on the right */}
+      <View style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.s }}>
+        <Wallet size={22} strokeWidth={1.8} color={color.text} />
+        <T s="title3" style={{ flex: 1 }}>
+          Add money
+        </T>
+        <T s="headline" c={color.text2} accessibilityLabel={`${rupees(s.balance)} in your wallet now`}>
+          {rupees(s.balance)}
         </T>
       </View>
       <View style={{ marginTop: gap, marginBottom: space.m }}>
