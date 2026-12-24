@@ -103,8 +103,10 @@ describe("charger search", () => {
   it("finds by words and filters, nearest first", () => {
     expect(findChargers("", []).map((c) => c.km)).toEqual([1.6, 2.1, 2.4, 3.8, 4.3, 4.8, 5.2]);
     expect(findChargers("waytara zev", []).map((c) => c.id)).toEqual(["office"]);
-    expect(findChargers("", ["free", "fast"]).map((c) => c.id)).toEqual(["hub"]);
-    expect(findChargers("", ["mine"]).map((c) => c.id)).toEqual(["home"]);
+    expect(findChargers("", ["free", "dc"]).map((c) => c.id)).toEqual(["hub"]);
+    expect(findChargers("", ["socket"]).map((c) => c.id)).toEqual(["office2"]);
+    expect(findChargers("", ["ccs2"]).map((c) => c.id)).toEqual(["hub"]);
+    expect(findChargers("", ["ac", "offers"]).map((c) => c.id)).toEqual(["office"]);
   });
 });
 

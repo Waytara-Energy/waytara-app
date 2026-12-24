@@ -153,20 +153,54 @@ export function typeKey(now: string, key: string): string {
   return next;
 }
 
-export type Filter = "free" | "fast" | "offers" | "mine";
+export type Filter = "free" | "dc" | "ac" | "ccs2" | "type2" | "socket" | "offers" | "open";
+// what drivers look for: free now, fast (DC) or slow (AC), the plug their car takes, a lower price, open at this hour
 export const FILTERS: [Filter, string][] = [
   ["free", "Available"],
-  ["fast", "Fast (22 kW+)"],
+  ["dc", "DC fast"],
+  ["ac", "AC"],
+  ["ccs2", "CCS2"],
+  ["type2", "Type 2"],
+  ["socket", "Socket"],
   ["offers", "Offers"],
-  ["mine", "Private"],
+  ["open", "Open now"],
 ];
+
+/** Open at this moment, by the opening hours (no hours: all day). */
+const openNow = (c: Charger, now = new Date()) => {
+  const h = hoursOn(c, now.getDay());
+  if (!h) return true;
+  const t = now.getHours() + now.getMinutes() / 60;
+  return h[0] === h[1] ? false : h[0] < h[1] ? t >= h[0] && t < h[1] : t >= h[0] || t < h[1];
+};
+const fits = (c: Charger, f: Filter) => {
+  const plug = (c.plug ?? "").toLowerCase();
+  switch (f) {
+    case "free":
+      return c.state === "free";
+    case "dc":
+      return c.current === "DC";
+    case "ac":
+      return c.current === "AC";
+    case "ccs2":
+      return plug.includes("ccs");
+    case "type2":
+      return plug.includes("type 2");
+    case "socket":
+      return plug.includes("socket");
+    case "offers":
+      return !!c.offer;
+    case "open":
+      return openNow(c);
+  }
+};
 
 /** Every word typed has to be in the site, the charger or the area; all chosen filters have to fit. Nearest first. */
 export function findChargers(q: string, on: Filter[], list = CHARGERS, km = (c: Charger) => c.km): Charger[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   return list
     .filter((c) => words.every((w) => `${c.site} ${c.label} ${c.area}`.toLowerCase().includes(w)))
-    .filter((c) => on.every((f) => (f === "free" ? c.state === "free" : f === "fast" ? c.kw >= 22 : f === "offers" ? !!c.offer : !!c.private)))
+    .filter((c) => on.every((f) => fits(c, f)))
     .sort((a, b) => km(a) - km(b));
 }
 
