@@ -320,15 +320,19 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
         }}
       </Pager>
       <Buttons key={gi} g={groups[gi]} list={list} at={at} onAt={onAt} width={width} told={told} onTell={onTell} onCharge={onCharge} />
-      <View accessible accessibilityLabel={`Place ${gi + 1} of ${groups.length}`} style={{ flexDirection: "row", justifyContent: "center", gap: 6, marginTop: space.l }}>
-        {groups.length > 12 ? (
-          <T s="caption" c={color.text2}>
-            {gi + 1} of {groups.length}
-          </T>
-        ) : null}
-        {(groups.length > 12 ? [] : groups).map((g, i) => (
-          <View key={list[g[0]].id} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === gi ? color.text : "rgba(255,255,255,0.32)" }} />
-        ))}
+      {/* dots only, like iOS: at most 7, sliding along with the place; the outer ones smaller when there are more on that side */}
+      <View accessible accessibilityLabel={`Place ${gi + 1} of ${groups.length}`} style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: space.l, height: 7 }}>
+        {(() => {
+          const n = groups.length;
+          const span = Math.min(7, n);
+          const from = Math.max(0, Math.min(gi - 3, n - span));
+          return groups.slice(from, from + span).map((g, k) => {
+            const i = from + k;
+            const edge = (k === 0 && from > 0) || (k === span - 1 && from + span < n);
+            const d = i === gi ? 7 : edge ? 4 : 6;
+            return <View key={list[g[0]].id} style={{ width: d, height: d, borderRadius: 4, backgroundColor: i === gi ? color.text : "rgba(255,255,255,0.32)" }} />;
+          });
+        })()}
       </View>
     </View>
   );

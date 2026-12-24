@@ -111,16 +111,32 @@ export default function Home() {
   const fits = REACH.findIndex((k) => nearestKm <= k);
   // the circle grows only to the nearest charger, but the card still lists every charger within 25 km, nearest first, so swiping goes on to the next ones
   const listKm = fits >= 0 ? REACH[REACH.length - 1] : reachKm;
-  const list = React.useMemo(() => {
+  const full = React.useMemo(() => {
     const h = s.here;
     if (!h) return s.chargers;
     return s.chargers.filter((x) => (onMap(x) && kmBetween(h, x) <= listKm) || x.id === kept).sort((x, y) => (onMap(x) ? kmBetween(h, x) : 0) - (onMap(y) ? kmBetween(h, y) : 0));
   }, [s.chargers, s.here, listKm, kept]);
+  // the card shows the 5 nearest places first; 5 more come in as the driver nears the end (all pins stay on the map)
+  const [placesShown, setPlacesShown] = React.useState(5);
+  const list = React.useMemo(() => {
+    const g = places(full);
+    if (g.length <= placesShown) return full;
+    const keep = new Set(g.slice(0, placesShown).flat());
+    return full.filter((x, i) => keep.has(i) || x.id === sel);
+  }, [full, placesShown, sel]);
   const at = Math.max(0, list.findIndex((x) => x.id === sel));
+  React.useEffect(() => {
+    const g = places(list);
+    const gi = g.findIndex((x) => x.includes(at));
+    if (gi >= g.length - 2 && g.length < places(full).length) setPlacesShown((n) => Math.max(n, gi + 1) + 5);
+  }, [at, list, full]);
   /** the driver went to another place by hand: the map flies there instead of fitting the driver and the charger */
   const byHand = React.useRef(false);
   React.useEffect(() => {
-    if (step === "finding") byHand.current = false;
+    if (step === "finding") {
+      byHand.current = false;
+      setPlacesShown(5);
+    }
   }, [step]);
   const setAt = (i: number) => {
     picked.current = true;
@@ -514,7 +530,7 @@ export default function Home() {
     if (privStep && priv && priv.lat !== null && priv.lng !== null) return [{ id: priv.id, lat: priv.lat, lng: priv.lng, state: "off", count: 1, label: `${priv.site}, private charger` } as const];
     if (!chosen && !every) return [];
     const by = new Map<string, Charger[]>();
-    for (const x of (every ? s.chargers : list).filter(onMap)) {
+    for (const x of (every ? s.chargers : full).filter(onMap)) {
       const k = x.siteId ?? x.site;
       by.set(k, [...(by.get(k) ?? []), x]);
     }
@@ -523,9 +539,9 @@ export default function Home() {
       const state = g.some((y) => y.state === "free") ? "free" : g.some((y) => y.state === "busy") ? "busy" : "off";
       return { id: x.id, lat: x.lat, lng: x.lng, state, count: g.length, label: g.length > 1 ? `${x.site}, ${g.length} chargers` : `${x.site}, ${x.label}` } as const;
     });
-  }, [chosen, every, s.chargers, list, c?.id, privStep, priv]);
+  }, [chosen, every, s.chargers, full, c?.id, privStep, priv]);
   const browsing = step === "chargers";
-  const all = React.useMemo(() => middle(look ? s.chargers : list), [look, s.chargers, list]);
+  const all = React.useMemo(() => middle(look ? s.chargers : full), [look, s.chargers, full]);
   // the road distance of the charger on the card and the two either side of it (the ones on the screen), once per 500 m
   const roadKey = list.slice(Math.max(0, at - 1), at + 2).map((x) => x.id).join(",");
   const hereKey = s.here ? `${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : "";
