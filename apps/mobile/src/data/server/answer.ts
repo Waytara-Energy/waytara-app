@@ -82,6 +82,18 @@ async function distance(body?: Data): Promise<Res> {
   return ok(r?.ok ? d : { roads: [] });
 }
 
+/** The road route to one charger from Ola Maps, through the route function on WayTara's own Supabase (it holds the Ola key). */
+async function route(body?: Data): Promise<Res> {
+  const { data } = await server().auth.getSession();
+  const r = await fetch(`${SERVER_URL}/functions/v1/route`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${data.session?.access_token ?? SERVER_KEY}`, apikey: SERVER_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+  }).catch(() => null);
+  const d = ((await r?.json().catch(() => null)) ?? { line: [] }) as Data;
+  return ok(r?.ok ? d : { line: [] });
+}
+
 /** Who is signed in, or null. */
 async function me() {
   const { data } = await server().auth.getSession();
@@ -802,6 +814,8 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
         return await find(params);
       case "distance":
         return await distance(b);
+      case "route":
+        return await route(b);
       case "view":
         return await view(params.get("equipment"));
       case "here":

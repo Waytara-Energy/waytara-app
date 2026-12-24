@@ -88,7 +88,7 @@ function circle(at: { lat: number; lng: number }, km: number) {
 }
 
 /** `quiet`: the chargers are only shown, pressing one does nothing; the map can still be moved and zoomed. */
-export default function ChargeMap({ pins, quiet, selected, me, toward, compass, onFree, north, onTurn, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way to the charger on the card, in degrees from north: a beam from the blue dot */ toward?: number | null; /** compass mode, like Google Maps: the way the phone faces, in degrees from north; the map turns so that way is up and stays on the blue dot */ compass?: number | null; /** the map was moved by hand */ onFree?: () => Promise<void>; /** a new number turns the map back to north up */ north?: number; /** how far the map is turned, in degrees, when it changes */ onTurn?: (deg: number) => Promise<void>; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
+export default function ChargeMap({ pins, quiet, selected, me, toward, way, road, onSeen, compass, onFree, north, onTurn, reach, focus, padTop, padBottom, onPin }: { pins: Pin[]; quiet?: boolean; selected: string | null; me: Here | null; /** the way the phone faces, in degrees from north: a beam from the blue dot, like Google Maps */ toward?: number | null; /** the charger on the card: a dotted line from the blue dot to it */ way?: { lat: number; lng: number } | null; /** whether the blue dot is in sight (between the header and the card): the app shows the my-location button only when it is not */ onSeen?: (seen: boolean) => Promise<void>; /** the road there, from Ola Maps: drawn instead of the dotted line, with the time and km on it */ road?: { line: [number, number][]; km: number; m?: number | null; min: number | null } | null; /** compass mode, like Google Maps: the way the phone faces, in degrees from north; the map turns so that way is up and stays on the blue dot */ compass?: number | null; /** the map was moved by hand */ onFree?: () => Promise<void>; /** a new number turns the map back to north up */ north?: number; /** how far the map is turned, in degrees, when it changes */ onTurn?: (deg: number) => Promise<void>; /** the circle the chargers are looked for in */ reach?: { lat: number; lng: number; km: number } | null; focus: { lat: number; lng: number; zoom: number; key: number; both?: { lat: number; lng: number } } | null; padTop: number; padBottom: number; onPin: (id: string) => Promise<void>; dom?: import("expo/dom").DOMProps }) {
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<ml.Map | null>(null);
   const marks = React.useRef(new Map<string, { m: ml.Marker; el: HTMLElement }>());
@@ -240,7 +240,7 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
     return () => void m.off("load", draw);
   }, [me]);
 
-  // the beam turns to the charger; when the map is turned (compass mode) the beam turns back by as much, so it still points at the charger
+  // the beam shows the way the phone faces; when the map is turned (compass mode) the beam turns back by as much, so it still points that way
   React.useEffect(() => {
     const m = map.current;
     const w = dot.current?.getElement().querySelector<SVGElement>(".me-way");
@@ -253,6 +253,86 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
     m.on("rotate", turn);
     return () => void m.off("rotate", turn);
   }, [toward, me]);
+
+  // from the blue dot to the charger on the card, like Google Maps: the road there, thick and blue, with the drive time and km on it;
+  // until the road is known (or without one) a dotted straight line
+  const tag = React.useRef<ml.Marker | null>(null);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const roadOn = !!(me && way && road && road.line.length > 1);
+    const dotted = { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: me && way && !roadOn ? [[me.lng, me.lat], [way.lng, way.lat]] : [] } };
+    const solid = { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: roadOn && road ? [[me!.lng, me!.lat], ...road.line, [way!.lng, way!.lat]] : [] } };
+    const put = () => {
+      const below = m.getLayer("me") ? "me" : undefined;
+      const a = m.getSource("way") as ml.GeoJSONSource | undefined;
+      if (a) a.setData(dotted);
+      else {
+        m.addSource("way", { type: "geojson", data: dotted });
+        m.addLayer({ id: "way", type: "line", source: "way", layout: { "line-cap": "round" }, paint: { "line-color": color.me, "line-width": 3, "line-dasharray": [0.1, 2] } }, below);
+      }
+      const b = m.getSource("road") as ml.GeoJSONSource | undefined;
+      if (b) b.setData(solid);
+      else {
+        m.addSource("road", { type: "geojson", data: solid });
+        m.addLayer({ id: "road-edge", type: "line", source: "road", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#0b2a66", "line-width": 9 } }, below);
+        m.addLayer({ id: "road", type: "line", source: "road", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": color.me, "line-width": 6 } }, below);
+      }
+    };
+    if (m.isStyleLoaded() || m.getSource("way")) put();
+    else m.once("load", put);
+    // the time and km, in a small box on the middle of the road
+    tag.current?.remove();
+    tag.current = null;
+    if (roadOn && road) {
+      const mid = road.line[Math.floor(road.line.length / 2)];
+      // under 1 km in metres, like Google Maps (rounded to 10 m)
+      // the length of the road, measured along the line when the server did not send it
+      const meters =
+        road.m ??
+        road.line.reduce((sum, p, i) => {
+          if (!i) return sum;
+          const q = road.line[i - 1];
+          const rad = Math.PI / 180;
+          const x = (p[0] - q[0]) * rad * Math.cos(((p[1] + q[1]) / 2) * rad);
+          const y = (p[1] - q[1]) * rad;
+          return sum + Math.hypot(x, y) * 6371000;
+        }, 0);
+      const far = meters < 1000 ? `${Math.max(10, Math.round(meters / 10) * 10)} m` : `${road.km} km`;
+      const el = document.createElement("div");
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", `${road.min ? `${road.min} min drive, ` : ""}${far}`);
+      el.style.cssText = `pointer-events:none;background:${color.me};color:#fff;border-radius:10px;padding:5px 9px;font:600 12px/1.25 -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;gap:6px;white-space:nowrap;animation:pin-in .25s ease-out`;
+      el.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg><span>${road.min ? `${road.min} min<br/>` : ""}<span style="font-weight:500;opacity:.9">${far}</span></span>`;
+      tag.current = new ml.Marker({ element: el, anchor: "bottom-left", offset: [6, -6] }).setLngLat(mid).addTo(m);
+    }
+    return () => void m.off("load", put);
+  }, [me?.lat, me?.lng, way?.lat, way?.lng, road]);
+
+  // is the blue dot in sight? told to the app only when that changes
+  const seenCb = React.useRef(onSeen);
+  React.useEffect(() => {
+    seenCb.current = onSeen;
+  }, [onSeen]);
+  const seenWas = React.useRef<boolean | null>(null);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    const check = () => {
+      let seen = false;
+      if (me) {
+        const p = m.project([me.lng, me.lat]);
+        const c = m.getContainer();
+        seen = p.x >= 16 && p.x <= c.clientWidth - 16 && p.y >= padTop && p.y <= c.clientHeight - padBottom;
+      }
+      if (seen === seenWas.current) return;
+      seenWas.current = seen;
+      void seenCb.current?.(seen);
+    };
+    check();
+    m.on("moveend", check);
+    return () => void m.off("moveend", check);
+  }, [me?.lat, me?.lng, padTop, padBottom]);
 
   // compass mode: the map follows the blue dot and turns with the phone; a finger on the map ends it
   const free = React.useRef(onFree);
@@ -365,17 +445,31 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
       const b = focus.both;
       const m = map.current;
       if (!m) return;
-      // the space left between the header and the card: if the padding would not leave room, the map refused to move at all
+      // maplibre adds the map's own padding (kept from the last move) to the padding given here; together
+      // they were taller than the screen and the map then refused to move. So give only what is missing,
+      // and shrink the margins if the room left between header and card would be too small.
       const h = m.getContainer().clientHeight;
-      const room = Math.max(0, h - 120);
-      const want = padTop + padBottom + 64;
-      const k = want > room ? room / want : 1;
+      const kept = m.getPadding();
+      let extraTop = 70;
+      let extraBottom = 50;
+      const room = h - (padTop + extraTop) - (padBottom + extraBottom);
+      if (room < 140) {
+        const cut = Math.min(extraTop + extraBottom, 140 - room);
+        extraTop -= cut / 2;
+        extraBottom -= cut / 2;
+      }
+      const pad = {
+        top: Math.max(0, Math.round(padTop + extraTop - (kept.top ?? 0))),
+        bottom: Math.max(0, Math.round(padBottom + extraBottom - (kept.bottom ?? 0))),
+        left: Math.max(0, 72 - (kept.left ?? 0)),
+        right: Math.max(0, 72 - (kept.right ?? 0)),
+      };
       m.fitBounds(
         [
           [Math.min(b.lng, focus.lng), Math.min(b.lat, focus.lat)],
           [Math.max(b.lng, focus.lng), Math.max(b.lat, focus.lat)],
         ],
-        { padding: { top: Math.round((padTop + 40) * k), bottom: Math.round((padBottom + 40) * k), left: 80, right: 80 }, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: quick ? 0 : 800 },
+        { padding: pad, maxZoom: focus.zoom, bearing: 0, pitch: 0, duration: quick ? 0 : 800 },
       );
       return;
     }
@@ -388,7 +482,8 @@ export default function ChargeMap({ pins, quiet, selected, me, toward, compass, 
     const here = m.project([focus.lng, focus.lat]);
     const c = m.getContainer();
     const far = Math.hypot(here.x - c.clientWidth / 2, here.y - c.clientHeight / 2) > Math.max(c.clientWidth, c.clientHeight) * 0.6 || Math.abs(m.getZoom() - focus.zoom) > 2.5;
-    if (far) m.flyTo({ ...to, curve: 1.42, speed: 1.6, maxDuration: 1800, essential: true });
+    // a fixed time: with maxDuration maplibre drops the animation (jumps) whenever the flight would be longer
+    if (far) m.flyTo({ ...to, curve: 1.42, duration: Math.min(1700, 900 + Math.abs(m.getZoom() - focus.zoom) * 120 + Math.hypot(here.x - c.clientWidth / 2, here.y - c.clientHeight / 2) * 0.05), essential: true });
     else m.easeTo({ ...to, duration: 650 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, padTop, padBottom, still]);

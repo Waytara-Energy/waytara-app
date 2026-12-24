@@ -17,7 +17,7 @@ import { CodeStep, PhoneStep, YouStep } from "@/screens/sign-in";
 import { TapNewStep, TapStep } from "@/screens/tap";
 import { NoStartStep, StartingStep, WaitStep } from "@/screens/start";
 import { NoChargers, NoInternet, NoLocation, Widening } from "@/screens/trouble";
-import { bearing, useHeading } from "@/ui/heading";
+import { useHeading } from "@/ui/heading";
 import { NeedleIcon } from "@/ui/needle";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
@@ -26,6 +26,7 @@ import type { PrivateCharger } from "@/data/scan";
 import { AskWaitStep, asCharger, PrivateStep } from "@/screens/private";
 import { CLOSE_ZOOM, kmBetween, ROUGH, zoomFor, type Here } from "@/data/here";
 import { LIVE } from "@/data/live/on";
+import { call } from "@/data/live/api";
 import { SAMPLE_CAR } from "@/data/sample";
 import { TAP_OFF, tapJob } from "@/data/tap";
 import { emailOk, nameOk } from "@/data/person";
@@ -568,7 +569,37 @@ export default function Home() {
   // how far the map is turned, and a number that turns it back to north up (the compass button)
   const [turn, setTurn] = React.useState(0);
   const [north, setNorth] = React.useState(0);
-  const facing = useHeading(compass && step === "chargers" && !open);
+  // the road from the driver to the charger on the card, from Ola Maps (like Google Maps): asked a moment after the card stops,
+  // kept per charger and per spot of about 100 m, so swiping back and forth asks nothing again
+  type Road = { line: [number, number][]; km: number; m: number | null; min: number | null };
+  const roadsKept = React.useRef(new Map<string, Road | null>());
+  const [road, setRoad] = React.useState<{ key: string; r: Road | null } | null>(null);
+  const routeKey = step === "chargers" && !open && s.here && c && onMap(c) ? `${c.id}@${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : null;
+  React.useEffect(() => {
+    if (!routeKey || !s.here || !c || !LIVE) return;
+    if (roadsKept.current.has(routeKey)) return void setRoad({ key: routeKey, r: roadsKept.current.get(routeKey) ?? null });
+    const from = { lat: s.here.lat, lng: s.here.lng };
+    const to = { lat: c.lat as number, lng: c.lng as number };
+    let gone = false;
+    const t = setTimeout(() => {
+      void call<{ line: [number, number][]; km?: number; m?: number; min?: number | null }>("route", { from, to }).then((r) => {
+        const got = r.ok && r.data.line?.length > 1 ? { line: r.data.line, km: r.data.km ?? 0, m: r.data.m ?? null, min: r.data.min ?? null } : null;
+        roadsKept.current.set(routeKey, got);
+        if (!gone) setRoad({ key: routeKey, r: got });
+      });
+    }, 350);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
+  const roadNow = road && road.key === routeKey ? road.r : null;
+  // the my-location button, like Google Maps: only once the driver has moved the map away from the blue dot (or to turn the map with the phone when on it)
+  const [meSeen, setMeSeen] = React.useState(false);
+
+  // the way the phone faces: the beam on the blue dot, and the map in compass mode
+  const facing = useHeading(step === "chargers" && !open);
   React.useEffect(() => setCompass(false), [at, open]);
   const mapNeedsMe = chosen || privStep || step === "finding" || step === "nolocation" || step === "empty";
   useFollow(mapNeedsMe, again, s.setHere);
@@ -1053,7 +1084,7 @@ export default function Home() {
     return null;
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={privStep ? (priv?.id ?? null) : chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60 + (s.soon && s.signedIn && REMIND.includes(step) ? size.tap + space.s : 0) + (s.asks.length && s.signedIn && !privStep && REMIND.includes(step) ? size.tap + space.s : 0)} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={privStep ? (priv?.id ?? null) : chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here ? facing : null} way={step === "chargers" && !open && s.here && c && onMap(c) ? { lat: c.lat as number, lng: c.lng as number } : null} road={roadNow} onSeen={async (v) => setMeSeen(v)} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60 + (s.soon && s.signedIn && REMIND.includes(step) ? size.tap + space.s : 0) + (s.asks.length && s.signedIn && !privStep && REMIND.includes(step) ? size.tap + space.s : 0)} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {/* the map is a web view: Android must never draw it into a blur layer (Android 17's WebView crashes the app doing that), so the
@@ -1077,7 +1108,11 @@ export default function Home() {
                 <Circle icon={NeedleIcon} label="Stop turning the map with the phone, north up" onPress={() => { setCompass(false); setNorth((n) => n + 1); }} />
               </View>
             ) : (
-              <Circle icon={LocateFixed} label={onMe && Platform.OS !== "web" ? "Turn the map with the phone" : "Show my location"} busy={locating} tint={onMe ? color.me : undefined} onPress={() => (onMe && s.here && Platform.OS !== "web" ? setCompass(true) : void findMe())} />
+              !s.here || !meSeen || onMe || locating ? (
+                <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)}>
+                  <Circle icon={LocateFixed} label={onMe && Platform.OS !== "web" ? "Turn the map with the phone" : "Show my location"} busy={locating} tint={onMe ? color.me : undefined} onPress={() => (onMe && s.here && Platform.OS !== "web" ? setCompass(true) : void findMe())} />
+                </Animated.View>
+              ) : null
             )}
             <View style={{ flexDirection: "row", gap: space.m }}>
               <Circle icon={ArrowLeft} label="Previous place" onPress={() => step1(-1)} />
