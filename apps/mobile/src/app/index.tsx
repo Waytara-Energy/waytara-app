@@ -1053,7 +1053,7 @@ export default function Home() {
     return null;
   };
 
-  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={privStep ? (priv?.id ?? null) : chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
+  const map = <ChargeMap dom={{ scrollEnabled: false, style: StyleSheet.absoluteFill }} pins={pins} quiet={look} selected={privStep ? (priv?.id ?? null) : chosen ? (c?.id ?? null) : null} me={mapNeedsMe ? s.here : null} toward={step === "chargers" && !open && s.here && c && onMap(c) ? Math.round(bearing(s.here, c)) : null} compass={compass && step === "chargers" && !open ? facing : null} onFree={async () => { setCompass(false); setAim(null); }} north={north} onTurn={async (d) => setTurn(d)} reach={widening} focus={focus} padTop={top + 60 + (s.soon && s.signedIn && REMIND.includes(step) ? size.tap + space.s : 0) + (s.asks.length && s.signedIn && !privStep && REMIND.includes(step) ? size.tap + space.s : 0)} padBottom={Math.min(cardH + 40, height * 0.6)} onPin={onPin} />;
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {/* the map is a web view: Android must never draw it into a blur layer (Android 17's WebView crashes the app doing that), so the
