@@ -833,6 +833,7 @@ export default function Home() {
           onDirections={() => directions(list[at])}
           charges={s.charges}
           onRate={(id, n, text) => s.rate(id, n, text)}
+          onReview={(id, n, text) => s.review(id, n, text)}
           tall={tall}
           onTall={setTall}
         />

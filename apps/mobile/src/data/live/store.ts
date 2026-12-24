@@ -691,6 +691,12 @@ export function useLiveAccount(): Account {
         say("Your rating was not saved", errorOf(r));
       });
     },
+    // a review of a place, without a charge there
+    review: async (charger: string, stars: number, text?: string) => {
+      const r = await send("reviews", { charger, stars, text: text?.trim() ?? "" });
+      if (!r.ok) say("Your review was not saved", errorOf(r));
+      return r.ok;
+    },
     capOf,
 
     // money

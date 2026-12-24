@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View } from "react-native";
-import { ArrowLeftRight, X, Zap } from "lucide-react-native";
+import { X, Zap } from "lucide-react-native";
 import { Button, Circle, Link, Press } from "@/ui/buttons";
 import { Keypad, useShort } from "@/ui/keypad";
 import { Bar, CarLine, PlugIn } from "@/ui/parts";
@@ -44,16 +44,24 @@ export function Top({ c, children }: { c: Charger; children?: React.ReactNode })
 
 export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose, onNext, ask }: { c: Charger; car: Vehicle | null; cap: Cap | null; onCar: () => void; text: string; setText: (v: string) => void; plugged: boolean; onClose: () => void; onNext: () => void; /** asking a private charger's owner: the button sends the request instead of paying */ ask?: { busy: boolean; error: string | null } }) {
   const [fresh, setFresh] = React.useState(true);
-  // the driver types rupees, or the kWh they want; the payment is always whole rupees
-  const [byKwh, setByKwh] = React.useState(false);
+  // the driver types rupees, the kWh they want, or (on a DC charger, for a car whose battery size is known) how much of the battery to add; the payment is always whole rupees
+  const [mode, setMode] = React.useState<"rs" | "kwh" | "pct">("rs");
+  const byKwh = mode !== "rs";
   const [units, setUnits] = React.useState("");
+  const pctOk = c.current === "DC" && !!car?.kwh;
+  const modes: ("rs" | "kwh" | "pct")[] = pctOk ? ["rs", "kwh", "pct"] : ["rs", "kwh"];
+  const next = modes[(modes.indexOf(mode) + 1) % modes.length];
+  React.useEffect(() => {
+    if (mode === "pct" && !pctOk) setMode("rs");
+  }, [mode, pctOk]);
   const gap = useShort() ? space.m : space.xl;
   const amount = Number(text) || 0;
   const kwh = kwhFor(amount, c.price);
-  const flip = (k: boolean) => {
-    if (k === byKwh) return;
-    if (k) setUnits(amount ? String(kwh) : "");
-    setByKwh(k);
+  const flip = (m: "rs" | "kwh" | "pct") => {
+    if (m === mode) return;
+    if (m === "kwh") setUnits(amount ? String(kwh) : "");
+    if (m === "pct") setUnits(amount && car?.kwh ? String(Math.min(100, Math.round((kwh / car.kwh) * 100))) : "");
+    setMode(m);
     setFresh(true);
   };
   // the server ends a charge for a booking, but not one that is paid by UPI for the own limit: more than the limit cannot be paid
@@ -65,8 +73,9 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
       <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${amount} rupees, about ${kwh} kilowatt hours`} style={{ marginTop: gap + space.m, marginBottom: gap }}>
         {byKwh ? (
           <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={units ? color.text : color.text3}>
+            {mode === "pct" ? "+" : ""}
             {units || "0"}
-            <T s="title2" c={units ? color.text : color.text3}> kWh</T>
+            <T s="title2" c={units ? color.text : color.text3}>{mode === "pct" ? "%" : " kWh"}</T>
           </T>
         ) : (
           <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={text ? color.text : color.text3}>
@@ -74,7 +83,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
           </T>
         )}
         <T s="subhead" center c={color.text2}>
-          {byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
+          {mode === "pct" ? `of the battery ≈ ${kwh} kWh = ${rupees(amount)}` : byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
         </T>
         {ask?.error ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
@@ -97,20 +106,21 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
         onChange={(v) => {
           setFresh(false);
           if (!byKwh) return setText(v);
+          // a share of the battery: whole per cent, at most all of it
+          if (mode === "pct" && (v.includes(".") || Number(v) > 100)) return;
           setUnits(v);
           // enough whole rupees for these kWh
-          const n = Number(v) || 0;
+          const n = mode === "pct" ? ((Number(v) || 0) / 100) * (car?.kwh ?? 0) : Number(v) || 0;
           setText(n ? String(Math.min(10_000, Math.ceil(n * c.price - 1e-9))) : "");
         }}
       />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: gap, marginHorizontal: space.l - pad }}>
         <Circle icon={X} label="Close" onPress={onClose} inCard at={52} />
-        {/* the other way to enter it: shows kWh while rupees are typed, ₹ while kWh are */}
-        <Press label={byKwh ? "Enter rupees instead" : "Enter kWh instead"} onPress={() => flip(!byKwh)}>
-          <View style={{ height: 52, minWidth: 52, paddingHorizontal: space.m, borderRadius: 26, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: color.fill }}>
-            <ArrowLeftRight size={15} strokeWidth={2} color={color.text2} />
+        {/* one button for the other ways to enter it: it names the next one (kWh, then % on a DC charger, then ₹ again) */}
+        <Press label={next === "rs" ? "Enter rupees instead" : next === "kwh" ? "Enter kWh instead" : "Enter a share of the battery instead"} onPress={() => flip(next)}>
+          <View style={{ height: 52, minWidth: 64, paddingHorizontal: space.m, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: color.fill }}>
             <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
-              {byKwh ? "₹" : "kWh"}
+              {next === "rs" ? "₹" : next === "kwh" ? "kWh" : "%"}
             </T>
           </View>
         </Press>

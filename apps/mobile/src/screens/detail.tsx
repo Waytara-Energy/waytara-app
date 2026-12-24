@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { Dimensions, Keyboard, ScrollView, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
@@ -37,6 +37,8 @@ interface Props {
   charges: Charge[];
   /** stars (and a few words) for one of the driver's own charges */
   onRate?: (charge: string, stars: number, text?: string) => void;
+  /** a review of the place without a charge there; true when saved */
+  onReview?: (charger: string, stars: number, text?: string) => Promise<boolean>;
   /** open over the whole screen; otherwise over half of it, with the map above, like Apple Maps */
   tall: boolean;
   onTall: (tall: boolean) => void;
@@ -69,7 +71,7 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * favourite, book, close), the middle scrolls, the buttons stay at the bottom. A swipe down on the top, the close button or Android's back
  * makes it small again.
  */
-export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall, onRate }: Props) {
+export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall, onRate, onReview }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
   return (
     <View style={{ flex: 1 }}>
@@ -101,7 +103,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
           </View>
         </View>
       </GestureDetector> : null}
-      <Sheet c={c} onRate={onRate} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
+      <Sheet c={c} onRate={onRate} onReview={onReview} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
@@ -140,7 +142,7 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 /** What the card says about one charger, in this order: pictures, the price and the charger, what is around it, offers, hours, reviews. */
-const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room, head, onRate }: { c: Charger; onRate?: (charge: string, stars: number, text?: string) => void; /** a page of its own: closed with Back, not by a pull */ bare?: boolean; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number; /** empty space at the top, under the header, so the page can scroll under it */ head: number }) {
+const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km, place, onPick, charges, tall, onDown, onUp, room, head, onRate, onReview }: { c: Charger; onRate?: (charge: string, stars: number, text?: string) => void; onReview?: (charger: string, stars: number, text?: string) => Promise<boolean>; /** a page of its own: closed with Back, not by a pull */ bare?: boolean; onScrolled?: (away: boolean) => void; photos?: number; mins?: number; km: number; place: Charger[]; onPick: (x: Charger) => void; charges: Charge[]; tall: boolean; onDown: () => void; onUp: () => void; /** empty space at the end, so nothing stays under the buttons */ room: number; /** empty space at the top, under the header, so the page can scroll under it */ head: number }) {
   // a pull down anywhere in the card makes it smaller, when what is in it is scrolled to the top; a push up while it is half high makes it tall
   const top = useSharedValue(true);
   const began = useSharedValue(true);
@@ -160,13 +162,41 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
   // the server's list has the own one in it, too
   const reviews = [...own, ...(c.reviews ?? []).filter((r) => !own.some((o) => o.text && o.text === r.text && o.stars === r.stars))];
   const notes = [c.back, c.update].filter(Boolean);
+  // the keyboard covers the page (the window does not shrink): leave room for it, and bring the review box up above it
+  const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const offset = React.useRef(0);
+  const [kb, setKb] = React.useState(0);
+  const kbNow = React.useRef(0);
+  const box = React.useRef<React.ComponentRef<typeof View>>(null);
+  const lift = React.useCallback(() => {
+    box.current?.measureInWindow((_x, y, _w, h) => {
+      const over = y + h - (Dimensions.get("window").height - kbNow.current - space.xl);
+      if (over > 0) scroller.current?.scrollTo({ y: offset.current + over, animated: true });
+    });
+  }, []);
+  React.useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      kbNow.current = e.endCoordinates.height;
+      setKb(e.endCoordinates.height);
+      setTimeout(lift, 50);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      kbNow.current = 0;
+      setKb(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [lift]);
   return (
     <GestureDetector gesture={bare ? native : Gesture.Simultaneous(pull, native)}>
-    <ScrollView indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => {
+    <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" indicatorStyle="white" scrollEventThrottle={16} onScroll={(e) => {
+      offset.current = e.nativeEvent.contentOffset.y;
       const at = e.nativeEvent.contentOffset.y <= 2;
       if (at !== top.value) onScrolled?.(!at);
       top.value = at;
-    }} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: head, paddingBottom: room }}>
+    }} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: head, paddingBottom: room + kb }}>
       {photos ? <View style={{ height: space.m }} /> : null}
       <Photos c={c} tall={photos} />
       <View style={{ paddingHorizontal: space.s }}>
@@ -280,7 +310,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
         </View>
 
         <Heading>Reviews</Heading>
-        <Reviews c={c} list={reviews} mine={charges.find((x) => (x.c.siteId ?? x.c.site) === (c.siteId ?? c.site)) ?? null} onRate={onRate} />
+        <Reviews c={c} list={reviews} mine={charges.find((x) => (x.c.siteId ?? x.c.site) === (c.siteId ?? c.site)) ?? null} onRate={onRate} onReview={onReview} box={box} onWrite={lift} />
 
         {c.note ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, minHeight: 52, marginTop: space.l, borderTopWidth: 0.5, borderTopColor: "rgba(255,255,255,0.24)" }}>
@@ -307,7 +337,8 @@ const Stars = ({ n, at = 12 }: { n: number; at?: number }) => (
 const ago = (days: number) => (days < 1 ? "Today" : days === 1 ? "Yesterday" : days < 14 ? `${days} days ago` : `${Math.floor(days / 7)} weeks ago`);
 
 /** The average with how many gave how much, and what drivers wrote. */
-function Reviews({ c, list, mine, onRate }: { c: Charger; list: Review[]; /** the driver's last charge here, if any */ mine: Charge | null; onRate?: (charge: string, stars: number, text?: string) => void }) {
+function Reviews({ c, list, mine, onRate, onReview, box, onWrite }: { /** the box and the button, so the page can bring them above the keyboard */ box?: React.RefObject<React.ComponentRef<typeof View> | null>; onWrite?: () => void; c: Charger; list: Review[]; /** the driver's last charge here, if any */ mine: Charge | null; onRate?: (charge: string, stars: number, text?: string) => void; onReview?: (charger: string, stars: number, text?: string) => Promise<boolean> }) {
+  const [busy, setBusy] = React.useState(false);
   // the whole place's reviews when they are there (the card's charger may have none of its own), else the charger's numbers
   const rating = list.length
     ? { avg: Math.round((list.reduce((a, r) => a + r.stars, 0) / list.length) * 10) / 10, count: list.length, stars: [5, 4, 3, 2, 1].map((n) => list.filter((r) => Math.round(r.stars) === n).length) }
@@ -341,46 +372,47 @@ function Reviews({ c, list, mine, onRate }: { c: Charger; list: Review[]; /** th
           </View>
         </View>
       ) : null}
-      {/* write a review: for a place the driver has charged at; others are told when they can */}
-      <View style={{ padding: space.m, gap: space.s, borderRadius: radius.inner, borderCurve: "continuous", borderWidth: 1, borderColor: color.line }}>
-        <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
-          {sent ? "Thank you for your review" : mine?.stars ? "Your review" : "Write a review"}
-        </T>
-        {mine && onRate ? (
-          <>
-            <View style={{ flexDirection: "row", gap: space.s }}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <Press key={n} label={`${n} ${n === 1 ? "star" : "stars"}`} onPress={() => setStars(n)}>
-                  <Star size={28} strokeWidth={1.5} color={n <= stars ? color.amber : color.text3} fill={n <= stars ? color.amber : "transparent"} />
-                </Press>
-              ))}
-            </View>
-            {stars ? (
-              <>
-                <TextInput
-                  value={writing}
-                  onChangeText={setWriting}
-                  placeholder="A few words, if you like"
-                  placeholderTextColor={color.text3}
-                  multiline
-                  maxLength={500}
-                  style={{ minHeight: 64, padding: space.s, borderRadius: radius.inner, backgroundColor: color.fill, color: color.text, fontFamily: "Poppins_400Regular", fontSize: 15, textAlignVertical: "top" }}
-                />
-                <Button
-                  title={sent ? "Saved" : "Post review"}
-                  disabled={sent}
-                  onPress={() => {
-                    onRate(mine.id, stars, writing.trim() || undefined);
-                    setSent(true);
-                  }}
-                />
-              </>
-            ) : null}
-          </>
-        ) : (
-          <T s="footnote" c={color.text2}>
-            {list.length ? "You can review this place after you charge here." : "No reviews yet. Charge here and be the first to review it."}
+      {/* write a review: stars and a text box any signed-in driver can fill in and save */}
+      <View ref={box} collapsable={false} style={{ gap: space.m }}>
+        {sent ? (
+          <T s="subhead" c={color.greenText} center>
+            Thank you for your review
           </T>
+        ) : null}
+        <View accessibilityLabel="Your stars" style={{ flexDirection: "row", justifyContent: "center", gap: space.m }}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <Press key={n} label={`${n} ${n === 1 ? "star" : "stars"}`} disabled={sent} onPress={() => setStars(n)}>
+              <Star size={34} strokeWidth={1.5} color={n <= stars ? color.amber : color.text3} fill={n <= stars ? color.amber : "transparent"} />
+            </Press>
+          ))}
+        </View>
+        <TextInput
+          onFocus={() => setTimeout(() => onWrite?.(), 350)}
+          value={writing}
+          onChangeText={setWriting}
+          editable={!sent}
+          placeholder={list.length ? "Write a review" : "Be the first to write a review"}
+          placeholderTextColor={color.text3}
+          multiline
+          maxLength={500}
+          style={{ minHeight: 88, padding: space.m, borderRadius: radius.inner, backgroundColor: color.fill, color: color.text, fontFamily: "Poppins_400Regular", fontSize: 15, textAlignVertical: "top" }}
+        />
+        {sent ? null : (
+          <Button
+            title={busy ? "Saving" : stars ? "Save review" : "Pick the stars first"}
+            disabled={!stars || busy || (!mine && !onReview)}
+            onPress={async () => {
+              // with a charge here the review goes with it; otherwise it is a review of the place
+              if (mine && onRate) {
+                onRate(mine.id, stars, writing.trim() || undefined);
+                return setSent(true);
+              }
+              setBusy(true);
+              const done = await onReview?.(c.id, stars, writing.trim() || undefined);
+              setBusy(false);
+              if (done) setSent(true);
+            }}
+          />
         )}
       </View>
       {list.map((r, i) => (

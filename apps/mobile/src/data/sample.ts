@@ -375,7 +375,7 @@ export function useSampleAccount() {
     // bookings
     bookings, soon, book, moveBooking, cancelBooking, takenAt, ownAt, missed, setMissed, setInPay,
     // a charge
-    setWatch, plugged, setPlugged, pay, payView: null as PayView | null, begin, charges, live, last, start, stop: async (): Promise<string | null> => (live && finish(live, "you"), null), notStarted, rate, capOf,
+    setWatch, plugged, setPlugged, pay, payView: null as PayView | null, begin, charges, live, last, start, stop: async (): Promise<string | null> => (live && finish(live, "you"), null), notStarted, rate, review: async (_charger: string, _stars: number, _text?: string) => true, capOf,
     // money
     balance, held, spendable: spendable(balance, held, auto), walletTest: false as boolean, entries, topUp, takeOut, auto, autoOn, autoOff,
     // limits, and who else charges on this account (or on whose account this driver charges)

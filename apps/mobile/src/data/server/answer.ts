@@ -615,6 +615,10 @@ async function reviews(params: URLSearchParams, body?: Data): Promise<Res> {
   }
   const u = await me();
   if (!u) return OUT();
+  if (body?.charger) {
+    const { error } = await server().rpc("add_site_review", { p_charger: body.charger, p_stars: num(body.stars), p_text: String(body.text ?? "").trim() || null });
+    return error ? no(said(error, "Your review was not saved.")) : ok({});
+  }
   if (body) {
     const { error } = await server().rpc("add_review", { p_session: body.session, p_stars: num(body.stars), p_text: String(body.text ?? "").trim() || null });
     return error ? no(said(error, "Your rating was not saved.")) : ok({});
