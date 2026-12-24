@@ -2,7 +2,7 @@ import * as React from "react";
 import { AppState, Linking, Platform } from "react-native";
 import { Camera as Cam } from "expo-camera";
 import * as Location from "expo-location";
-import { Bell, Camera, MapPin, type LucideIcon } from "lucide-react-native";
+import { Bell, Camera, Fingerprint, MapPin, Settings, type LucideIcon } from "lucide-react-native";
 import { LIVE } from "@/data/live/on";
 import { pushAllowed } from "@/data/live/push";
 import { useStore } from "@/data/store";
@@ -42,8 +42,11 @@ function Permissions() {
     return () => sub.remove();
   }, [look]);
 
+  // on: the phone's own settings, where it can be turned off (an app cannot take a permission back itself); off for good: the same;
+  // not asked yet: the phone asks now
+  const settings = () => void Linking.openSettings().catch(() => say("Open your phone's settings", "Settings, Apps, WayTara, Permissions."));
   const turnOn = async (k: Kind) => {
-    if (now?.[k] === "off" || Platform.OS === "web") return void Linking.openSettings().catch(() => say("Turn it on in your phone's settings", "Settings, Apps, WayTara, Permissions."));
+    if (now?.[k] !== "ask" || Platform.OS === "web") return settings();
     if (k === "notifications") {
       const why = await s.allowNotices();
       if (why) say("Notifications are off", why);
@@ -54,12 +57,16 @@ function Permissions() {
 
   return (
     <Page title="Permissions">
-      <Group note="You can change these at any time in your phone's settings.">
+      <Group>
         {(Object.keys(WHAT) as Kind[]).map((k) => {
           const [icon, title, sub] = WHAT[k];
           const st = now?.[k];
-          return <Row key={k} icon={icon} title={title} sub={sub} value={st === "on" ? "On" : st ? "Turn on" : undefined} valueTint={st === "on" ? color.greenText : color.text} onPress={st && st !== "on" ? () => void turnOn(k) : undefined} />;
+          return <Row key={k} icon={icon} title={title} sub={sub} value={st === "on" ? "On" : st ? "Off" : undefined} valueTint={st === "on" ? color.greenText : color.text2} onPress={st ? () => void turnOn(k) : undefined} />;
         })}
+      </Group>
+      <Group>
+        <Row icon={Fingerprint} title="Fingerprint or face" sub="For the app lock and taking money out. Set in your phone." onPress={settings} />
+        <Row icon={Settings} title="All permissions" sub="Open WayTara in your phone's settings" onPress={settings} />
       </Group>
     </Page>
   );

@@ -66,11 +66,11 @@ export function Circle({ icon: Icon, label, onPress, inCard, on, tint, busy, dis
 }
 
 /** The main action: green, one per screen. "quiet" is for a second choice, "danger" for an action that ends or removes something. */
-/** The colour of a charger's state on its button: in use yellow, maintenance orange, out of service red. */
+/** The colour of a charger's state on its button: in use yellow, maintenance blue (out of service is shown as offline, grey). */
 export type Tone = "inUse" | "service" | "fault";
 const tones = (): Record<Tone, { fill: [string, string]; ink: string }> => ({
   inUse: { fill: ["#F0C75E", color.inUse], ink: "#1F1400" },
-  service: { fill: ["#FBBF6A", color.service], ink: "#2A1500" },
+  service: { fill: ["#86B6F5", color.service], ink: "#061A36" },
   fault: { fill: ["#F87171", color.fault], ink: "#FFFFFF" },
 });
 

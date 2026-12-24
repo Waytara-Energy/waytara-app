@@ -519,6 +519,7 @@ async function history(): Promise<Res> {
         gst_amount: num(x.gst_amount),
         gstin: x.chargers?.sites?.seller_gstin ?? null,
         seller_name: x.chargers?.sites?.seller_name ?? null,
+        receipt_no: x.receipt_no ?? null,
       };
     });
   const payments: WirePayment[] = (p ?? [])
@@ -592,7 +593,7 @@ async function walletEntries(body?: Data): Promise<Res> {
   }
   const { data } = await server()
     .from("wallet_entries")
-    .select("id, kind, amount, note, created_at, sessions(chargers(sites(name))), payments(method, is_test)")
+    .select("id, kind, amount, note, created_at, session_id, sessions(chargers(sites(name))), payments(method, is_test, gateway_order_id, utr, status)")
     .eq("user_id", u.id)
     .order("created_at", { ascending: false })
     .limit(200);
@@ -606,6 +607,11 @@ async function walletEntries(body?: Data): Promise<Res> {
     by_phone: null,
     payment_method: e.payments?.method ?? null,
     site: e.sessions?.chargers?.sites?.name ?? null,
+    raw: e.kind,
+    order_id: e.payments?.gateway_order_id ?? null,
+    utr: e.payments?.utr ?? null,
+    pay_status: e.payments?.status ?? null,
+    session_id: e.session_id ?? null,
   }));
   return ok({ entries });
 }
@@ -756,13 +762,37 @@ async function family(body?: Data): Promise<Res> {
 }
 
 const REPORT_STATE: Record<string, WireReport["state"]> = { open: "sent", answered: "answered", closed: "closed" };
+/** Photos and PDFs from the phone into the private support store, under <driver>/<report>/; their paths. */
+async function uploadFiles(uid: string, report: string, files: unknown): Promise<string[]> {
+  const list = Array.isArray(files) ? (files as { uri: string; name: string; type: string }[]).slice(0, 5) : [];
+  const out: string[] = [];
+  for (const [i, f] of list.entries()) {
+    const body = await (await fetch(f.uri)).arrayBuffer();
+    const safe = (f.name || "file").replace(/[^\w.-]+/g, "_").slice(-60);
+    const path = `${uid}/${report}/${Date.now()}-${i}-${safe}`;
+    const { error } = await server().storage.from("report-files").upload(path, body, { contentType: f.type || "application/octet-stream", upsert: false });
+    if (error) throw new Error(/size|large/i.test(error.message) ? "A file is too big. Send files of up to 10 MB." : /mime|type/i.test(error.message) ? "Send photos or PDF files only." : "A file could not be sent. Try again.");
+    out.push(path);
+  }
+  return out;
+}
+/** A file's name as the driver picked it, without the time and number in front. */
+const fileName = (path: string) => path.split("/").pop()!.replace(/^\d+-\d+-/, "");
+
 async function myReports(uid: string): Promise<WireReport[]> {
   const { data } = await server()
     .from("reports")
-    .select("id, no, problem, status, session_id, created_at, seen, report_messages(author, text, created_at)")
+    .select("id, no, problem, status, session_id, created_at, seen, rating, report_messages(author, text, files, created_at)")
     .eq("user_id", uid)
     .order("created_at", { ascending: false })
     .limit(50);
+  // the files open through links that last an hour
+  const paths = (data ?? []).flatMap((r: Row) => (r.report_messages ?? []).flatMap((m: Row) => (m.files ?? []) as string[]));
+  const links = new Map<string, string>();
+  if (paths.length) {
+    const { data: signed } = await server().storage.from("report-files").createSignedUrls(paths, 3600);
+    for (const x of signed ?? []) if (x.path && x.signedUrl) links.set(x.path, x.signedUrl);
+  }
   return (data ?? []).map((r: Row) => ({
     id: r.id,
     no: Number(String(r.no ?? "").replace(/\D/g, "")) || 0,
@@ -773,7 +803,13 @@ async function myReports(uid: string): Promise<WireReport[]> {
     seen: r.seen !== false,
     messages: [...(r.report_messages ?? [])]
       .sort((a: Row, b: Row) => Date.parse(a.created_at) - Date.parse(b.created_at))
-      .map((m: Row) => ({ me: m.author === uid, text: m.text, at: m.created_at })),
+      .map((m: Row) => ({
+        me: m.author === uid,
+        text: m.text,
+        at: m.created_at,
+        files: ((m.files ?? []) as string[]).filter((p) => links.has(p)).map((p) => ({ url: links.get(p)!, name: fileName(p), image: !/\.pdf$/i.test(p) })),
+      })),
+    rating: r.rating ?? null,
   }));
 }
 async function reports(body?: Data): Promise<Res> {
@@ -781,8 +817,17 @@ async function reports(body?: Data): Promise<Res> {
   if (!u) return OUT();
   const db = server();
   let id: unknown = null;
-  if (body && "write" in body) {
-    const { error } = await db.rpc("report_reply", { p_report: body.write, p_text: String(body.text ?? "") });
+  if (body && "rate" in body) {
+    const { error } = await db.rpc("rate_report", { p_report: body.rate, p_stars: num(body.stars), p_text: String(body.text ?? "") });
+    if (error) return no(said(error));
+  } else if (body && "write" in body) {
+    let files: string[] = [];
+    try {
+      files = await uploadFiles(u.id, String(body.write), body.files);
+    } catch (e) {
+      return no((e as Error).message);
+    }
+    const { error } = await db.rpc("report_reply", { p_report: body.write, p_text: String(body.text ?? ""), p_files: files });
     if (error) return no(said(error));
   } else if (body && "close" in body) {
     const { error } = await db.rpc("report_reply", { p_report: body.close, p_text: "Closed by the driver.", p_close: true });
@@ -793,6 +838,15 @@ async function reports(body?: Data): Promise<Res> {
     const r = await db.rpc("report_problem", { p_problem: body.problem, p_text: String(body.text ?? ""), p_charger: body.equipment ?? null, p_session: body.session ?? null });
     if (r.error) return no(said(r.error, "Your report could not be sent. Try again."));
     id = r.data;
+    // photos go on a second message, once the chat exists (their folder is the chat's)
+    if (Array.isArray(body.files) && body.files.length) {
+      try {
+        const files = await uploadFiles(u.id, String(id), body.files);
+        await db.rpc("report_reply", { p_report: id, p_text: "", p_files: files });
+      } catch {
+        // the chat is made; the driver can send the files again in it
+      }
+    }
   }
   return ok({ id, reports: await myReports(u.id) });
 }

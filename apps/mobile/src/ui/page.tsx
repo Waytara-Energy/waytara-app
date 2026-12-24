@@ -3,42 +3,60 @@ import { Platform, ScrollView, Switch, View } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { goBack } from "./back";
 import { Circle, Press } from "./buttons";
 import { haptic } from "./haptics";
 import { Badge, Tick } from "./parts";
 import { T } from "./text";
-import { color, margin, pad, space, widest } from "./tokens";
+import { bgAlpha, color, margin, pad, space, widest } from "./tokens";
 
 const MIDDLE = { width: "100%", maxWidth: widest.page, alignSelf: "center" } as const;
 
 /** A page that is pushed over the map: back, a title, and what scrolls. `foot` stays at the bottom. */
 /** `back`: where Back goes when the page was opened by its address (nothing to go back to). */
-export function Page({ title, right, foot, head, back, plain, children }: { title: string; right?: React.ReactNode; foot?: React.ReactNode; head?: React.ReactNode; back?: Href; /** the page brings its own list (a long one, drawn as it scrolls) in place of the scrolling body */ plain?: boolean; children?: React.ReactNode }) {
+/** Like the map: the header and the buttons at the bottom float over the page, which scrolls under them and fades out at both ends. */
+export function Page({ title, right, foot, head, back, plain, children }: { title: string; right?: React.ReactNode; foot?: React.ReactNode; head?: React.ReactNode; back?: Href; /** the page brings its own list (a long one, drawn as it scrolls) in place of the scrolling body; it gets `topRoom` from PageRoom */ plain?: boolean; children?: React.ReactNode }) {
   const router = useRouter();
   const inset = useSafeAreaInsets();
   const bottom = Math.max(inset.bottom, margin);
+  const top = Math.max(inset.top, margin);
+  const [headH, setHeadH] = React.useState(top + 48 + space.s);
+  const [footH, setFootH] = React.useState(0);
   return (
-    <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: Math.max(inset.top, margin) }}>
-      <View style={[MIDDLE, { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: margin, minHeight: 48 }]}>
-        <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router, back)} inCard />
-        <T s="title2" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>
-          {title}
-        </T>
-        {right}
-      </View>
-      {head ? <View style={MIDDLE}>{head}</View> : null}
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
       {plain ? (
-        <View style={{ flex: 1 }}>{children}</View>
+        <PageRoom.Provider value={{ top: headH, bottom: foot ? footH : bottom }}>
+          <View style={{ flex: 1 }}>{children}</View>
+        </PageRoom.Provider>
       ) : (
-      <ScrollView indicatorStyle="white" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ ...MIDDLE, padding: margin, paddingTop: space.l, paddingBottom: foot ? space.l : bottom, gap: pad }}>
-        {children}
-      </ScrollView>
+        <ScrollView indicatorStyle={color.scheme === "dark" ? "white" : "black"} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ ...MIDDLE, padding: margin, paddingTop: headH + space.s, paddingBottom: foot ? footH + space.l : bottom, gap: pad }}>
+          {children}
+        </ScrollView>
       )}
-      {foot ? <View style={{ ...MIDDLE, paddingHorizontal: margin, paddingTop: space.m, paddingBottom: bottom }}>{foot}</View> : null}
+      <View pointerEvents="box-none" onLayout={(e) => setHeadH(Math.ceil(e.nativeEvent.layout.height))} style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: top, paddingBottom: space.s }}>
+        <LinearGradient pointerEvents="none" colors={[color.bg, bgAlpha(0.92), bgAlpha(0)]} locations={[0, 0.7, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: -space.xl }} />
+        <View style={[MIDDLE, { flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: margin, minHeight: 48 }]}>
+          <Circle icon={ArrowLeft} label="Back" onPress={() => goBack(router, back)} inCard />
+          <T s="title2" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>
+            {title}
+          </T>
+          {right}
+        </View>
+        {head ? <View style={MIDDLE}>{head}</View> : null}
+      </View>
+      {foot ? (
+        <View pointerEvents="box-none" onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))} style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <LinearGradient pointerEvents="none" colors={[bgAlpha(0), bgAlpha(0.92), color.bg]} locations={[0, 0.45, 1]} style={{ position: "absolute", top: -space.xl, left: 0, right: 0, bottom: 0 }} />
+          <View style={{ ...MIDDLE, paddingHorizontal: margin, paddingTop: space.m, paddingBottom: bottom }}>{foot}</View>
+        </View>
+      ) : null}
     </View>
   );
 }
+
+/** The room a plain page's own list leaves at the top (under the floating header) and at the bottom. */
+export const PageRoom = React.createContext({ top: 0, bottom: 0 });
 
 /** Rows that belong together, in one rounded surface, with a small heading above and a note below. */
 export function Group({ title, note, children }: { title?: string; note?: string; children: React.ReactNode }) {

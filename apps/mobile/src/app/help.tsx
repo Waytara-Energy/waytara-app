@@ -1,55 +1,60 @@
 import * as React from "react";
-import { Linking, View } from "react-native";
+import { Linking, ScrollView, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
 import Animated, { FadeIn, useAnimatedStyle, withSpring } from "react-native-reanimated";
-import { ChevronDown, MessageSquarePlus, Mail, MessageCircle, Phone, TriangleAlert, type LucideIcon } from "lucide-react-native";
-import { CONTACT } from "@/data/contact";
+import { Ambulance, ChevronDown, Flame, MessageSquarePlus, Phone, Siren, TriangleAlert, type LucideIcon } from "lucide-react-native";
 import { PROBLEM_NAME, QUESTIONS, STATE_NAME, type Question } from "@/data/help";
 import { timeText, useStore } from "@/data/store";
-import { Press } from "@/ui/buttons";
+import { Circle, Press } from "@/ui/buttons";
 import { haptic } from "@/ui/haptics";
 import { Group, Page, Row } from "@/ui/page";
 import { Badge } from "@/ui/parts";
 import { say } from "@/ui/say";
 import { T } from "@/ui/text";
-import { color, pad, space, spring } from "@/ui/tokens";
+import { color, margin, pad, space, spring } from "@/ui/tokens";
 
-/** Opens the phone, WhatsApp or mail app; without one, says what to do by hand. */
-const open = (url: string, byHand: string) => void Linking.openURL(url).catch(() => say("This did not open", byHand));
+/** Numbers to call when something is wrong at a charger; a press opens the phone's keypad with the number. */
+const EMERGENCY: { n: string; title: string; text: string; icon: LucideIcon; tint: "red" | "amber" }[] = [
+  { n: "112", title: "Any emergency", text: "Police, fire or ambulance, from any phone.", icon: Siren, tint: "red" },
+  { n: "101", title: "Fire or smoke", text: "Move away from the charger and the car first.", icon: Flame, tint: "red" },
+  { n: "108", title: "Ambulance", text: "Someone is hurt or got a shock.", icon: Ambulance, tint: "red" },
+  { n: "1033", title: "On a highway", text: "Breakdown or accident on a national highway.", icon: TriangleAlert, tint: "amber" },
+];
 
-/** Reporting a problem, reaching a person, and the answers to what is asked most. */
+/** Emergency numbers on top, a chat with WayTara support, your chats, and the answers to what is asked most. */
 export default function Help() {
   const router = useRouter();
   const { reports } = useStore();
   const [on, setOn] = React.useState("");
+  const { width } = useWindowDimensions();
+  const card = Math.min(width - margin * 2 - 40, 420);
   return (
-    <Page title="Support">
-      <Group>
-        <Row icon={MessageSquarePlus} title="Start a chat" sub="About a charge, a charger or a payment" onPress={() => router.push("/report")} />
-      </Group>
-      <View style={{ flexDirection: "row", gap: space.m }}>
-        <Reach icon={Phone} title="Call" label={`Call ${CONTACT.phone}`} onPress={() => open(CONTACT.phoneHref, `Call ${CONTACT.phone}`)} />
-        <Reach icon={MessageCircle} title="WhatsApp" label="Write on WhatsApp" onPress={() => open(CONTACT.whatsappHref, `Write to ${CONTACT.whatsapp}`)} />
-        <Reach icon={Mail} title="Email" label={`Write to ${CONTACT.email}`} onPress={() => open(CONTACT.emailHref, `Write to ${CONTACT.email}`)} />
-      </View>
-      <T s="footnote" c={color.text2} style={{ marginHorizontal: space.l }}>
-        {`${CONTACT.phone}, ${CONTACT.hours}. ${CONTACT.email}. Not settled? Our Grievance Officer: ${CONTACT.grievance}.`}
-      </T>
-      <View style={{ flexDirection: "row", gap: space.m, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.amberFill }}>
-        <TriangleAlert size={20} color={color.amber} />
-        <View style={{ flex: 1 }}>
-          <T s="subhead">Smoke, fire or sparks? Do not touch the charger or the car. Move away and call 112.</T>
-          <Press label="Call 112, the emergency number" onPress={() => open("tel:112", "Call 112")} slop={12} style={{ alignSelf: "flex-start", marginTop: space.s }}>
-            <T s="headline" c={color.amber}>
-              Call 112
-            </T>
+    <Page title="Support" right={<Circle icon={MessageSquarePlus} label="Start a new chat" onPress={() => router.push("/report")} inCard />}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={card + space.m} decelerationRate="fast" style={{ marginHorizontal: -margin }} contentContainerStyle={{ gap: space.m, paddingHorizontal: margin }}>
+        {EMERGENCY.map((x) => (
+          <Press key={x.n} label={`${x.title}: call ${x.n}`} onPress={() => void Linking.openURL(`tel:${x.n}`).catch(() => say(`Call ${x.n}`, "Dial it on your phone."))}>
+            <View style={{ width: card, flexDirection: "row", alignItems: "center", gap: space.m, padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: x.tint === "red" ? color.redFill : color.amberFill }}>
+              <Badge icon={x.icon} at={44} ink={x.tint === "red" ? color.red : color.amber} bg={color.solid} />
+              <View style={{ flex: 1 }}>
+                <T s="headline" numberOfLines={1}>
+                  {x.title} · {x.n}
+                </T>
+                <T s="footnote" c={color.text2} numberOfLines={2}>
+                  {x.text}
+                </T>
+              </View>
+              <Phone size={20} color={x.tint === "red" ? color.red : color.amber} />
+            </View>
           </Press>
-        </View>
-      </View>
+        ))}
+      </ScrollView>
+      <Group>
+        <Row icon={MessageSquarePlus} title="Chat with WayTara" sub="About a charge, a charger, a payment or a refund" onPress={() => router.push("/report")} />
+      </Group>
       {reports.length ? (
-        <Group title="Your chats" note="We answer here and by email.">
+        <Group title="Your chats">
           {reports.map((r) => (
-            <Row key={r.id} title={PROBLEM_NAME[r.problem]} sub={`${timeText(r.at)} · No. ${r.no}`} value={r.seen ? STATE_NAME[r.state] : "New answer"} valueTint={r.seen ? undefined : color.greenText} onPress={() => router.push(`/ticket?id=${r.id}`)} />
+            <Row key={r.id} title={`#${r.no} · ${PROBLEM_NAME[r.problem]}`} sub={timeText(r.at)} value={r.seen ? STATE_NAME[r.state] : "New answer"} valueTint={r.seen ? undefined : color.greenText} onPress={() => router.push(`/ticket?id=${r.id}`)} />
           ))}
         </Group>
       ) : null}
@@ -69,19 +74,6 @@ export default function Help() {
         </Group>
       ))}
     </Page>
-  );
-}
-
-function Reach({ icon, title, label, onPress }: { icon: LucideIcon; title: string; label: string; onPress: () => void }) {
-  return (
-    <Press label={label} onPress={onPress} style={{ flex: 1 }}>
-      <View style={{ alignItems: "center", gap: space.s, paddingVertical: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
-        <Badge icon={icon} at={44} bg={color.green} />
-        <T s="footnote" numberOfLines={1} maxFontSizeMultiplier={1.3}>
-          {title}
-        </T>
-      </View>
-    </Press>
   );
 }
 

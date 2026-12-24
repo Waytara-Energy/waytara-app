@@ -53,10 +53,19 @@ export interface Live {
 }
 export interface Entry {
   id: string;
-  kind: "add" | "charge" | "out" | "auto";
+  kind: "add" | "charge" | "out" | "auto" | "refund";
   text: string;
   at: number;
   amount: number;
+  /** for support: how it was paid (UPI, card), the payment company's order id, the bank's reference (UTR), and whether it went through */
+  method?: string;
+  order?: string;
+  utr?: string;
+  status?: "paid" | "pending" | "failed";
+  /** the charge it belongs to (its receipt), and the site */
+  session?: string;
+  site?: string;
+  test?: boolean;
 }
 
 /** Somebody who charges on this account, with limits of their own. */

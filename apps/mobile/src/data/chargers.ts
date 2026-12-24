@@ -139,7 +139,7 @@ export function freeLeft(f: NonNullable<Charger["free"]>): number | null {
 /** The small line under a site's name: "ZEV Point, Mylapore". */
 export const placeText = (c: Charger) => [c.label, c.area].filter(Boolean).join(", ");
 export const kmText = (km: number) => (!Number.isFinite(km) ? "" : km < 0.95 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : km < 100 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString("en-IN")} km`);
-const DOWN: Record<Down, string> = { offline: "Offline", maintenance: "Under maintenance", broken: "Out of service" };
+const DOWN: Record<Down, string> = { offline: "Offline", maintenance: "Under maintenance", broken: "Offline" };
 export const stateText = (c: Charger) => (c.state === "off" ? (c.why ?? DOWN[c.down ?? "offline"]) : c.state === "busy" ? (c.freeInMin ? `Free in ${c.freeInMin} min` : (c.why ?? "In use")) : c.plugged ? "Car plugged in" : "Available");
 
 /** What a kWh costs the driver: the price before tax, with the site's GST. Not rounded, for working out kWh from an amount. */

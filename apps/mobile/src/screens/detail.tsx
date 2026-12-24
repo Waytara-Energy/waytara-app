@@ -107,7 +107,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
       <Sheet c={c} onRate={onRate} onReview={onReview} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
-          <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+          <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} price />
           <Drive km={km} onPress={onDirections} inCard />
         </View>
       ) : (
@@ -116,7 +116,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: pad, paddingTop: space.xxl, paddingBottom: bare + space.m }}>
             <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={onFav} at={52} />
             {bookable ? <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} at={52} /> : null}
-            <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} />
+            <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} price />
             <Drive km={km} onPress={onDirections} />
           </View>
         </View>
@@ -201,13 +201,9 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
       {photos ? <View style={{ height: space.m }} /> : null}
       <Photos c={c} tall={photos} />
       <View style={{ paddingHorizontal: space.s }}>
-        <View style={{ height: space.l }} />
-        {/* the price alone: the rating is in Reviews, the km on the direction button at the bottom */}
-        {photos ? (
-          <Price c={c} left />
-        ) : (
-          <Price c={c} />
-        )}
+        <View style={{ height: space.s }} />
+        {/* the price is in the Charge button at the bottom; only free or unpriced chargers say so here */}
+        {c.allowance || c.noPrice ? <Price c={c} left={!!photos} /> : null}
         {c.allowance ? (
           <T s="footnote" c={color.text2} center>
             {c.allowance}
@@ -222,7 +218,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
                 // the state is in the colour only: green free, amber in use (a car in it), grey off
                 const k = toneOf(x) ?? (x.state === "busy" ? "inUse" : undefined);
                 const tone = k === "inUse" ? color.inUse : k === "service" ? color.service : k === "fault" ? color.fault : x.state === "off" ? color.text3 : color.greenText;
-                const tint = k === "inUse" ? "rgba(233,185,73,0.12)" : k === "service" ? "rgba(245,158,11,0.12)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? color.fill : color.greenFill;
+                const tint = k === "inUse" ? "rgba(233,185,73,0.12)" : k === "service" ? "rgba(91,155,240,0.14)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? color.fill : color.greenFill;
                 return (
                   <Press key={x.id} label={`${x.label}, ${[x.plug, x.current, x.kw && `${x.kw} kilowatts`].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
                     <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : color.well, borderWidth: 1, borderColor: on ? tone : "transparent" }}>
@@ -242,15 +238,6 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
           </>
         ) : null}
 
-        {notes.length ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.l, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.amberFill }}>
-            <Info size={16} color={color.amber} />
-            <T s="footnote" style={{ flex: 1 }}>
-              {notes.join(". ")}
-            </T>
-          </View>
-        ) : null}
-
         {c.facilities.length ? (
           <>
             {/* what is there while the car charges: one quiet panel, the icons spread evenly, with a divider between them */}
@@ -268,6 +255,15 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
               })}
             </View>
           </>
+        ) : null}
+
+        {notes.length ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, marginTop: space.s, marginBottom: space.l, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.amberFill }}>
+            <Info size={16} color={color.amber} />
+            <T s="footnote" style={{ flex: 1 }}>
+              {notes.join(". ")}
+            </T>
+          </View>
         ) : null}
 
         {c.offers?.length ? (

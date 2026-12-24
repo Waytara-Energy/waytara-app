@@ -2,18 +2,18 @@ import * as React from "react";
 import { FlatList, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Lock, MapPinOff, Search as Glass } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { Lock, MapPinOff, Search as Glass, X } from "lucide-react-native";
 import { FILTERS, findChargers, kmText, placeText, rupees, type Charger, type Filter } from "@/data/chargers";
-import { gstPct } from "@/data/money";
 import { useStore } from "@/data/store";
 import { State } from "@/screens/chargers";
 import { goBack } from "@/ui/back";
-import { Press } from "@/ui/buttons";
+import { Circle, Press } from "@/ui/buttons";
 import { Field } from "@/ui/field";
-import { Empty, Page } from "@/ui/page";
+import { Empty } from "@/ui/page";
 import { Chip } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, margin, pad, space } from "@/ui/tokens";
+import { bgAlpha, color, margin, pad, space } from "@/ui/tokens";
 
 export default function Search() {
   const router = useRouter();
@@ -41,23 +41,10 @@ export default function Search() {
     setAsk({ charger: c.id });
     goBack(router);
   };
+  // like the map: the search bar and the filters float in a faded header, and the list scrolls under it
+  const [headH, setHeadH] = React.useState(inset.top + 130);
   return (
-    <Page
-      title="Search"
-      plain
-      head={
-        <View style={{ paddingTop: space.l }}>
-          <View style={{ paddingHorizontal: margin }}>
-            <Field label="Search" icon={Glass} pill placeholder="Place, site or charger" value={q} onChangeText={setQ} autoCorrect={false} returnKeyType="search" />
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginTop: space.m }} contentContainerStyle={{ gap: space.s, paddingHorizontal: margin }}>
-            {FILTERS.map(([f, title]) => (
-              <Chip key={f} title={title} on={on.includes(f)} onPress={() => setOn((x) => (x.includes(f) ? x.filter((y) => y !== f) : [...x, f]))} />
-            ))}
-          </ScrollView>
-        </View>
-      }
-    >
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
       <FlatList
         data={rows}
         keyExtractor={(r) => r.key}
@@ -66,14 +53,27 @@ export default function Search() {
         initialNumToRender={10}
         maxToRenderPerBatch={10}
         windowSize={7}
-        removeClippedSubviews
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        indicatorStyle="white"
-        contentContainerStyle={{ padding: margin, paddingTop: space.l, paddingBottom: Math.max(inset.bottom, margin) }}
+        indicatorStyle={color.scheme === "dark" ? "white" : "black"}
+        contentContainerStyle={{ padding: margin, paddingTop: headH + space.s, paddingBottom: Math.max(inset.bottom, margin) }}
         ListEmptyComponent={<Empty icon={MapPinOff} title="No charger matches" text="Check the spelling, or take a filter off." />}
       />
-    </Page>
+      <View pointerEvents="box-none" onLayout={(e) => setHeadH(Math.ceil(e.nativeEvent.layout.height))} style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: Math.max(inset.top, margin), paddingBottom: space.s }}>
+        <LinearGradient pointerEvents="none" colors={[color.bg, bgAlpha(0.92), bgAlpha(0)]} locations={[0, 0.72, 1]} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: -space.xl }} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.s, paddingHorizontal: margin }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Search" icon={Glass} pill placeholder="Place, site or charger" value={q} onChangeText={setQ} autoCorrect={false} returnKeyType="search" autoFocus />
+          </View>
+          <Circle icon={X} label="Close search" onPress={() => goBack(router)} inCard />
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginTop: space.m }} contentContainerStyle={{ gap: space.s, paddingHorizontal: margin }}>
+          {FILTERS.map(([f, title]) => (
+            <Chip key={f} title={title} on={on.includes(f)} onPress={() => setOn((x) => (x.includes(f) ? x.filter((y) => y !== f) : [...x, f]))} />
+          ))}
+        </ScrollView>
+      </View>
+    </View>
   );
 }
 
@@ -90,8 +90,8 @@ function Head({ title, first }: { title: string; first?: boolean }) {
 const Found = React.memo(function Found({ c, km, top, end, onPress }: { c: Charger; km: number; top?: boolean; end?: boolean; onPress: () => void }) {
   const r = pad;
   return (
-    <View style={{ backgroundColor: color.solid, borderColor: color.line, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: top ? 1 : 0, borderBottomWidth: end ? 1 : 0, borderTopLeftRadius: top ? r : 0, borderTopRightRadius: top ? r : 0, borderBottomLeftRadius: end ? r : 0, borderBottomRightRadius: end ? r : 0, borderCurve: "continuous", overflow: "hidden" }}>
-      {top ? null : <View style={{ height: 1, marginLeft: space.l, backgroundColor: color.line }} />}
+    <View style={{ marginTop: top ? 0 : -1, backgroundColor: color.solid, borderColor: color.line, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: top ? 1 : 0, borderBottomWidth: end ? 1 : 0, borderTopLeftRadius: top ? r : 0, borderTopRightRadius: top ? r : 0, borderBottomLeftRadius: end ? r : 0, borderBottomRightRadius: end ? r : 0, borderCurve: "continuous", overflow: "hidden" }}>
+      {top ? null : <View pointerEvents="none" style={{ position: "absolute", zIndex: 1, top: 0, left: space.l, right: 0, height: 1, backgroundColor: color.line }} />}
     <Press label={`${c.site}, ${c.label}, ${kmText(km)}`} onPress={onPress} buzz={false}>
       <View style={{ paddingHorizontal: space.l, paddingVertical: space.m, gap: space.xs }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -102,7 +102,7 @@ const Found = React.memo(function Found({ c, km, top, end, onPress }: { c: Charg
           <T s="headline">{c.allowance ? "Free" : c.noPrice ? "No price" : rupees(c.price)}</T>
           {c.allowance || c.noPrice ? null : (
             <T s="footnote" c={color.text2} style={{ marginLeft: -4 }}>
-              /kWh{gstPct(c.gst) ? " + GST" : ""}
+              /kWh
             </T>
           )}
         </View>

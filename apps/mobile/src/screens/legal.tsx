@@ -102,7 +102,7 @@ export function LegalView({ id, review }: { id: DocKey | null; review?: string }
         <Row icon={Phone} title="Call us" sub={`${CONTACT.phone}, ${CONTACT.hours}`} onPress={() => void Linking.openURL(CONTACT.phoneHref)} />
       </Group>
       <T s="footnote" c={color.text3} style={{ marginHorizontal: space.l }}>
-        {`${CONTACT.company}, ${CONTACT.address}. Grievance Officer: ${CONTACT.grievance}`}
+        {`${CONTACT.company}. Grievance Officer: ${CONTACT.grievance}`}
       </T>
     </Page>
   );

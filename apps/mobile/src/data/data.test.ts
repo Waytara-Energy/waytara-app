@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { afterAdding, AUTO_OFF, owedOf, spendable, topsUp, type AutoPay } from "./autopay";
 import { reportOk } from "./help";
 import { CHARGERS, findChargers, hoursText, kmText, kwhFor, plugText, stateText, typeKey } from "./chargers";
-import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees } from "./money";
+import { billedKwh, billOf, gstIn, minutesFor, minutesText, rupees, taxOf, withGst } from "./money";
 import { canStart, countText, daysFrom, holdEnd, kwhUntil, MIN, minutesForUnits, nextTaken, phaseOf, startAt, startsOf, whenText } from "./booking";
 import { kmBetween, kmTo, nearest, ring, zoomFor } from "./here";
 import { inHours, leftOf, minuteText, NO_LIMITS, readLimit, stepMinute, todayLimit, usedOf } from "./limits";
@@ -56,7 +56,7 @@ describe("vehicle search", () => {
 
 describe("what a charger says about itself", () => {
   it("names why it cannot be used", () => {
-    expect(CHARGERS.map(stateText)).toEqual(["Available", "Available", "Available", "Free in 25 min", "Offline", "Under maintenance", "Out of service"]);
+    expect(CHARGERS.map(stateText)).toEqual(["Available", "Available", "Available", "Free in 25 min", "Offline", "Under maintenance", "Offline"]);
   });
   it("names the connectors and the hours", () => {
     expect([CHARGERS[0], CHARGERS[1], CHARGERS[5]].map(plugText)).toEqual(["1 Type 2 connector", "2 CCS2 connectors", "16 A socket"]);
@@ -80,6 +80,11 @@ describe("email", () => {
 });
 
 describe("money of a charge", () => {
+  it("adds GST on top of the amount typed: ₹10 at 18 % is ₹11.80, of it ₹0.90 CGST and ₹0.90 SGST", () => {
+    const total = withGst(10, 18);
+    expect(total).toBe(11.8);
+    expect(taxOf(total, 18)).toEqual({ base: 10, gst: 1.8, cgst: 0.9, sgst: 0.9, half: 9 });
+  });
   it("writes rupees the Indian way", () => {
     expect([0, 15, 16.2, 1500, 123456.5, 1234567, -40].map(rupees)).toEqual(["₹0", "₹15", "₹16.20", "₹1,500", "₹1,23,456.50", "₹12,34,567", "-₹40"]);
   });

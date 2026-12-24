@@ -1,78 +1,82 @@
 import * as React from "react";
-import { View } from "react-native";
+import type { ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { PROBLEMS, reportOk, STARTER, type Problem } from "@/data/help";
+import { CircleOff, CreditCard, PlugZap, RotateCcw, ShieldAlert, Unplug, Zap, MessageCircleQuestion } from "lucide-react-native";
+import { PROBLEMS, PROBLEM_NAME, type Pick, type Problem } from "@/data/help";
 import { kwhText } from "@/data/money";
 import { timeText, useStore } from "@/data/store";
-import { Button } from "@/ui/buttons";
-import { Field } from "@/ui/field";
+import { Bubble, ChatFrame, Composer, Replies } from "@/screens/chat";
+import { goBack } from "@/ui/back";
 import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
-import { Choice, Group, Page } from "@/ui/page";
-import { useSave } from "@/ui/save";
-import { T } from "@/ui/text";
-import { color, space } from "@/ui/tokens";
+import { say } from "@/ui/say";
 
-/** What went wrong, with which charge, and some words about it. */
-function ReportPage() {
+const ICON = { start: PlugZap, stop: Unplug, broken: ShieldAlert, amount: CreditCard, refund: RotateCcw, other: MessageCircleQuestion } as const;
+const NONE = "none";
+
+/** A new chat with WayTara support, step by step: what it is about, which charge, then the message with photos. */
+function NewChat() {
   const router = useRouter();
   const s = useStore();
-  const { charge: from } = useLocalSearchParams<{ charge?: string }>();
-  const [problem, setProblem] = React.useState<Problem | null>(null);
-  const [charge, setCharge] = React.useState(from ?? "");
-  const [text, setText] = React.useState("");
-  const [busy, save] = useSave();
-  // the last three, and the one this was opened from
+  const { charge: from, topic, note } = useLocalSearchParams<{ charge?: string; topic?: string; note?: string }>();
+  const first = PROBLEMS.find((p) => p.key === topic)?.key ?? null;
+  const [problem, setProblem] = React.useState<Problem | null>(first);
   const list = s.charges.filter((c, i) => i < 3 || c.id === from);
-
-  const pick = (p: Problem) => {
-    // a starter message, unless the driver already wrote their own
-    if (!text.trim() || Object.values(STARTER).includes(text)) setText(STARTER[p]);
-    setProblem(p);
+  // which charge: given when opened from a receipt; asked when there are charges; none otherwise
+  const [charge, setCharge] = React.useState<string | null>(from ?? (list.length ? null : NONE));
+  const [busy, setBusy] = React.useState(false);
+  const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const picked = list.find((c) => c.id === charge);
+  const ready = !!problem && charge !== null;
+  const hello = s.name ? `Hi ${s.name.split(" ")[0]}! ` : "Hi! ";
+  const send = async (text: string, files: Pick[]) => {
+    if (!problem) return false;
+    if (problem === "other" && text.length < 10 && !files.length) {
+      say("Tell us a little more", "A few words help our team understand what happened.");
+      return false;
+    }
+    setBusy(true);
+    const r = await s.addReport(problem, text || PROBLEM_NAME[problem], charge && charge !== NONE ? charge : undefined, files);
+    setBusy(false);
+    if ("error" in r) {
+      say("Your message was not sent", r.error);
+      return false;
+    }
+    haptic.good();
+    router.replace(`/ticket?id=${r.id}`);
+    return true;
   };
-  const ok = reportOk(problem, text);
   return (
-    <Page
-      title="New chat"
-      foot={
-        <Button
-          title={busy ? "Sending" : !problem ? "Choose a topic" : ok ? "Send" : "Write a few words"}
-          disabled={!ok || busy}
-          onPress={() => {
-            if (!problem) return;
-            void save(async () => {
-              const r = await s.addReport(problem, text.trim(), charge || undefined);
-              if ("error" in r) return r.error;
-              haptic.good();
-              // straight into the chat, where our answer comes
-              router.replace(`/ticket?id=${r.id}`);
-              return null;
-            });
-          }}
-        />
-      }
+    <ChatFrame
+      title="WayTara Support"
+      sub="We usually reply within a few hours"
+      onClose={() => goBack(router, "/help")}
+      scroller={scroller}
+      bottom={ready ? <Composer placeholder="Tell us what happened" busy={busy} onSend={send} starter={note} /> : null}
     >
-      <Group title="What is it about?" note={problem === "broken" ? "Please do not touch a damaged charger. If there is smoke or fire, move away and call 112." : undefined}>
-        {PROBLEMS.map((p) => (
-          <Choice key={p.key} title={p.title} on={p.key === problem} onPress={() => pick(p.key)} />
-        ))}
-      </Group>
-      {list.length ? (
-        <Group title="Which charge?">
-          {list.map((c) => (
-            <Choice key={c.id} title={c.c.site} sub={`${timeText(c.end)} · ${c.why === "nostart" ? "did not start" : kwhText(c.kwh)}`} on={charge === c.id} onPress={() => setCharge(c.id)} />
-          ))}
-          <Choice title="Not about one of these" on={!charge} onPress={() => setCharge("")} />
-        </Group>
+      <Bubble me={false} text={`${hello}What do you need help with?`} />
+      {problem ? (
+        <Bubble me text={PROBLEM_NAME[problem]} />
+      ) : (
+        <Replies list={PROBLEMS.map((p) => ({ key: p.key, title: p.title, icon: ICON[p.key] }))} onPick={(k) => setProblem(k as Problem)} />
+      )}
+      {problem && problem === "broken" ? <Bubble me={false} text="Please do not touch a damaged charger. If there is smoke, fire or sparks, move away and call 112." /> : null}
+      {problem && list.length ? (
+        <>
+          <Bubble me={false} text="Which charge is it about?" />
+          {charge === null ? (
+            <Replies
+              list={[...list.map((c) => ({ key: c.id, title: `${c.c.site}, ${timeText(c.end)} · ${c.why === "nostart" ? "did not start" : kwhText(c.kwh)}`, icon: Zap })), { key: NONE, title: "Not about a charge", icon: CircleOff }]}
+              onPick={setCharge}
+            />
+          ) : (
+            <Bubble me text={picked ? `${picked.c.site}, ${timeText(picked.end)}` : "Not about a charge"} />
+          )}
+        </>
       ) : null}
-      <View>
-        <T s="footnote" c={color.text2} style={{ marginLeft: space.l, marginBottom: space.s }}>
-          Your message
-        </T>
-        <Field label="Tell us more" placeholder="What happened?" value={text} onChangeText={setText} multiline maxLength={1000} textAlignVertical="top" style={{ height: 112, paddingTop: 14, paddingBottom: 14 }} />
-      </View>
-    </Page>
+      {ready ? <Bubble me={false} text="Tell us what happened. You can add photos or a PDF, like a screenshot or the charger's screen." /> : null}
+    </ChatFrame>
   );
 }
 
-export default gated(ReportPage);
+export default gated(NewChat);

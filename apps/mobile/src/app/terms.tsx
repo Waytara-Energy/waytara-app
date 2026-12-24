@@ -1,6 +1,5 @@
-import { Linking, View } from "react-native";
+import { Linking } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import Constants from "expo-constants";
 import { Building2, FileText, Map as MapIcon, ReceiptText, ShieldCheck, type LucideIcon } from "lucide-react-native";
 import { CONTACT } from "@/data/contact";
 import { DOCS, type DocKey } from "@/data/legal";
@@ -28,23 +27,9 @@ export default function Terms() {
       <Group title="The map">
         <Row icon={MapIcon} title="© OpenStreetMap contributors" sub="Map by OpenFreeMap, © OpenMapTiles" onPress={() => void Linking.openURL("https://www.openstreetmap.org/copyright")} />
       </Group>
-      <View style={{ marginHorizontal: space.l, gap: space.xs }}>
-        <T s="footnote" c={color.text2}>
-          {CONTACT.company}
-        </T>
-        <T s="footnote" c={color.text3}>
-          {CONTACT.address}
-        </T>
-        <T s="footnote" c={color.text3}>
-          {`${CONTACT.phone} · ${CONTACT.email}`}
-        </T>
-        <T s="footnote" c={color.text3}>
-          {`Grievance Officer: ${CONTACT.grievance}`}
-        </T>
-        <T s="footnote" c={color.text3} style={{ marginTop: space.s }}>
-          WayTara {Constants.expoConfig?.version}
-        </T>
-      </View>
+      <T s="footnote" c={color.text3} style={{ marginHorizontal: space.l }}>
+        {`${CONTACT.company}. Grievance Officer: ${CONTACT.grievance}`}
+      </T>
     </Page>
   );
 }

@@ -23,6 +23,7 @@ import { NeedleIcon } from "@/ui/needle";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
 import { type Charger, kwhFor, payPrice, placeText } from "@/data/chargers";
+import { gstPct, taxOf, withGst } from "@/data/money";
 import type { PrivateCharger } from "@/data/scan";
 import { AskWaitStep, asCharger, PrivateStep } from "@/screens/private";
 import { CLOSE_ZOOM, kmBetween, ROUGH, zoomFor, type Here } from "@/data/here";
@@ -214,7 +215,8 @@ export default function Home() {
   const [askErr, setAskErr] = React.useState<string | null>(null);
   const [askNow, setAskNow] = React.useState(() => Date.now());
   const chosen = CHOSEN.includes(step);
-  const paying = Number(amount) || 0;
+  // the amount typed is the energy before tax; the wallet sets aside that with the GST on top
+  const paying = c ? withGst(Number(amount) || 0, gstPct(c.gst)) : Number(amount) || 0;
 
   const devStart = React.useEffectEvent(async () => {
     if (!dev || !c || dev === "phone" || dev === "code") return;
@@ -439,8 +441,9 @@ export default function Home() {
   };
   const sendAsk = async () => {
     if (!priv) return;
-    const rupee = Number(amount) || 0;
-    const kwh = kwhFor(rupee, payPrice(priv));
+    const base = Number(amount) || 0;
+    const kwh = kwhFor(base, priv.price);
+    const rupee = Math.round(base * (payPrice(priv) / priv.price) * 100) / 100;
     setAskBusy(true);
     setAskErr(null);
     const r = await s.askAccess(priv.id, kwh, rupee, "");
@@ -960,11 +963,11 @@ export default function Home() {
             onClose={() => setStep("chargers")}
             onStart={() => begin(job)}
             onOther={() => {
-              setAmount(String(job.paid));
+              setAmount(String(taxOf(job.paid, gstPct(c.gst)).base));
               setStep("amount");
             }}
             onPay={() => {
-              setAmount(String(job.paid));
+              setAmount(String(taxOf(job.paid, gstPct(c.gst)).base));
               setBy("wallet");
               setStep("pay");
             }}

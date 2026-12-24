@@ -436,6 +436,8 @@ export interface WireCharge {
   gst_amount?: number | null;
   gstin?: string | null;
   seller_name?: string | null;
+  /** the receipt's number as the server keeps it (also on the wallet line "Charge …") */
+  receipt_no?: string | null;
 }
 export interface WirePayment {
   id: string;
@@ -518,7 +520,7 @@ export function toCharges(h: WireHistory, list: Charger[], reviews: WireReview[]
       const c = list.find((y) => y.id === x.equipment_id) ?? onlyNames(x.equipment_id, x.site, x.charger);
       return {
         id: x.id,
-        no: numberOf(x.id),
+        no: x.receipt_no ?? numberOf(x.id),
         c: { ...c, site: x.site, label: x.charger ?? c.label, price: price ?? c.price },
         kwh,
         by: byOf(x.source, billed, !!x.on_account_of, p?.payment_method ?? null),
@@ -556,7 +558,14 @@ export interface WireEntry {
   by_phone: string | null;
   payment_method: string | null;
   site: string | null;
+  /** the wallet's own kind (refund, autopay …), the payment's order id, bank reference and state, the charge */
+  raw?: string | null;
+  order_id?: string | null;
+  utr?: string | null;
+  pay_status?: string | null;
+  session_id?: string | null;
 }
+const METHOD: Record<string, string> = { upi: "UPI", card: "Card", netbanking: "Net banking", wallet: "Wallet", autopay: "UPI AutoPay", family: "Family account", free: "Free", monthly_bill: "Monthly bill" };
 function entryText(e: WireEntry) {
   if (e.kind === "charge") return e.site ?? "Charge";
   if (e.kind === "withdraw") return "Back to your bank";
@@ -566,10 +575,17 @@ function entryText(e: WireEntry) {
 }
 export const toEntry = (e: WireEntry): Entry => ({
   id: e.id,
-  kind: e.kind === "charge" ? "charge" : e.kind === "withdraw" ? "out" : "add",
+  kind: e.kind === "charge" ? "charge" : e.kind === "withdraw" ? "out" : e.raw === "refund" ? "refund" : e.raw === "autopay" ? "auto" : "add",
   text: entryText(e),
   at: Date.parse(e.created_at),
   amount: Number(e.amount),
+  method: e.payment_method ? (METHOD[e.payment_method] ?? e.payment_method.toUpperCase()) : e.kind === "charge" || e.raw === "refund" ? "Wallet" : undefined,
+  order: e.order_id ?? undefined,
+  utr: e.utr ?? undefined,
+  status: e.pay_status === "failed" || e.pay_status === "cancelled" ? "failed" : e.pay_status === "created" ? "pending" : "paid",
+  session: e.session_id ?? undefined,
+  site: e.site ?? undefined,
+  test: e.is_test || undefined,
 });
 
 // ---- the account ---------------------------------------------------------------------------------------------------------------------------------
@@ -672,7 +688,8 @@ export interface WireReport {
   session_id: string | null;
   created_at: string;
   seen: boolean;
-  messages: { me: boolean; text: string; at: string }[];
+  messages: { me: boolean; text: string; at: string; files?: { url: string; name: string; image: boolean }[] }[];
+  rating?: number | null;
 }
 export const toReport = (r: WireReport): Report => ({
   id: r.id,
@@ -682,7 +699,8 @@ export const toReport = (r: WireReport): Report => ({
   seen: r.seen,
   charge: r.session_id ?? undefined,
   at: Date.parse(r.created_at),
-  messages: r.messages.map((m) => ({ me: m.me, text: m.text, at: Date.parse(m.at) })),
+  messages: r.messages.map((m) => ({ me: m.me, text: m.text, at: Date.parse(m.at), files: m.files?.length ? m.files : undefined })),
+  rating: r.rating ?? undefined,
 });
 
 export const toReview = (r: { name: string; stars: number; at: string; text: string; reply: string | null }, now: number): Review => ({

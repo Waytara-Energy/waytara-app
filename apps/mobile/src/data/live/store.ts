@@ -6,7 +6,7 @@ import { AUTO_OFF } from "../autopay";
 import { clockText, holdEnd, kwhUntil, nextTaken, upcoming, type Booking, type Span } from "../booking";
 import type { Charger, Review } from "../chargers";
 import type { Why } from "../ending";
-import type { Problem } from "../help";
+import type { Pick, Problem } from "../help";
 import { kmBetween, kmTo, nearest, type Here } from "../here";
 import { leftOf, NO_LIMITS, type Limits } from "../limits";
 import { ALL_ON } from "../notices";
@@ -462,10 +462,10 @@ export function useLiveAccount(): Account {
     if (r.ok) setReportList(r.data.reports);
     return r;
   };
-  const addReport = async (problem: Problem, text: string, charge?: string): Promise<{ id: string; no: string } | { error: string }> => {
+  const addReport = async (problem: Problem, text: string, charge?: string, files: Pick[] = []): Promise<{ id: string; no: string } | { error: string }> => {
     const x = charges.find((y) => y.id === charge);
     const about = !x ? {} : x.why !== "nostart" ? { session: x.id } : chargers.some((c) => c.id === x.c.id) ? { equipment: x.c.id } : {};
-    const r = await saveReport({ problem, text, ...about });
+    const r = await saveReport({ problem, text, files, ...about });
     const made = r.ok && r.data.reports.find((y) => y.id === r.data.id);
     return made ? { id: made.id, no: String(made.no) } : { error: errorOf(r, "Your report could not be sent. Try again.") };
   };
@@ -774,8 +774,12 @@ export function useLiveAccount(): Account {
     // WayTara and this browser
     reports,
     addReport,
-    writeReport: async (id, text) => {
-      const r = await saveReport({ write: id, text });
+    writeReport: async (id, text, files = []) => {
+      const r = await saveReport({ write: id, text, files });
+      return r.ok ? null : errorOf(r);
+    },
+    rateReport: async (id, stars, text) => {
+      const r = await saveReport({ rate: id, stars, text: text ?? "" });
       return r.ok ? null : errorOf(r);
     },
     closeReport: async (id) => {

@@ -175,11 +175,12 @@ function Bill({ x }: { x: Charge }) {
       <View style={{ paddingHorizontal: 20, paddingTop: 34, paddingBottom: 14 }}>
         {/* eslint-disable-next-line @typescript-eslint/no-require-imports */}
         <Image source={require("../../../assets/logo.png")} tintColor={INK} resizeMode="contain" accessibilityLabel="WayTara" style={{ width: 133, height: 28, alignSelf: "center", marginBottom: 6 }} />
-        <P t="EV CHARGING RECEIPT" center bold />
-        <P t={`${x.c.site}, ${x.c.label}`} center />
+        <P t={`${x.c.site}, ${x.c.label}`} center bold />
         <P t={x.c.area} center />
         <Cut />
-        <Row k="Receipt" v={no} />
+        <Row k="Receipt no." v={no} />
+        <Row k="Sold by" v={x.seller ?? x.c.site} />
+        <Row k="Paid with" v={free ? "Free allowance" : PAY_NAME[x.by]} />
         <Row k={none ? "Tried" : "Started"} v={WHEN.format(x.start)} />
         {none ? null : <Row k="Ended" v={WHEN.format(x.end)} />}
         {x.car ? <Row k="Vehicle" v={carName(x.car)} /> : null}
@@ -192,7 +193,7 @@ function Bill({ x }: { x: Charge }) {
           <>
             <Row k="Energy" v={`${x.kwh.toFixed(2)} kWh`} />
             <Row k="Time" v={minutesText(LIVE ? Math.max(1, Math.round((x.end - x.start) / 60_000)) : minutesFor(x.kwh, x.c.kw))} />
-            <Row k="Price" v={free ? "Your free kWh" : `${rupees(LIVE && x.kwh ? Math.round((base / x.kwh) * 100) / 100 : x.c.price)}/kWh${gst ? " + GST" : ""}`} />
+            <Row k="Price" v={free ? "Your free kWh" : `${rupees(LIVE && x.kwh ? Math.round((base / x.kwh) * 100) / 100 : x.c.price)}/kWh`} />
             {free || !gst ? null : (
               <>
                 <Row k="Energy charge" v={rupees(base)} />
@@ -208,16 +209,14 @@ function Bill({ x }: { x: Charge }) {
           <P t={none ? "₹0" : free ? "Free" : rupees(x.cost)} bold big />
         </View>
         <Cut />
-        <Row k="Paid with" v={free ? "Free allowance" : PAY_NAME[x.by]} />
         {free || ["wallet", "family", "bill"].includes(x.by) ? null : <Row k="Paid" v={rupees(x.paid)} />}
         {!["wallet", "family"].includes(x.by) && x.back > 0 ? <Row k="Back to you" v={rupees(x.back)} bold /> : null}
-        <Row k="Sold by" v={x.seller ?? x.c.site} />
         {x.test ? <P t="TEST, NO MONEY WAS TAKEN" center bold /> : null}
         <View style={{ alignItems: "center", marginTop: space.l }}>
           <Barcode id={no} />
         </View>
         <P t="Thank you for charging" center />
-        <P t="charge.waytaraenergy.com" center />
+        <P t="waytaraenergy.com" center />
       </View>
       {w ? <Torn w={w} /> : null}
     </View>

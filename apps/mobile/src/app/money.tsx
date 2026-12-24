@@ -11,7 +11,7 @@ import { Button } from "@/ui/buttons";
 import { gated } from "@/ui/gate";
 import { haptic } from "@/ui/haptics";
 import { Keypad } from "@/ui/keypad";
-import { Page } from "@/ui/page";
+import { Page, PageRoom } from "@/ui/page";
 import { Chip } from "@/ui/parts";
 import { useSave } from "@/ui/save";
 import { say } from "@/ui/say";
@@ -88,6 +88,7 @@ function Money() {
   return (
     <Page
       title={out ? "Take money out" : "Add money"}
+      plain
       foot={
         <View style={{ gap: space.l }}>
           <Keypad
@@ -124,7 +125,7 @@ function Money() {
         </View>
       }
     >
-      <View style={{ paddingTop: space.l }}>
+      <Middle>
         <T s="hero" center numberOfLines={1} adjustsFontSizeToFit c={text ? color.text : color.text3}>
           ₹{text || "0"}
         </T>
@@ -144,9 +145,15 @@ function Money() {
             />
           ))}
         </View>
-      </View>
+      </Middle>
     </Page>
   );
+}
+
+/** The amount and the quick amounts, in the middle of the room between the header and the keypad. */
+function Middle({ children }: { children: React.ReactNode }) {
+  const room = React.useContext(PageRoom);
+  return <View style={{ flex: 1, justifyContent: "center", paddingTop: room.top, paddingBottom: room.bottom, paddingHorizontal: margin }}>{children}</View>;
 }
 
 export default gated(Money);

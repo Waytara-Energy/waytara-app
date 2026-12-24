@@ -14,6 +14,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LIVE } from "@/data/live/on";
 import { StoreProvider } from "@/data/store";
 import { AppLock } from "@/ui/app-lock";
+import { DialogHost } from "@/ui/dialog";
+import { OfflineCard } from "@/ui/offline";
 import { splashReady } from "@/ui/splash";
 import { LiveCardSync } from "@/ui/live-card";
 import { SampleMark } from "@/ui/sample-mark";
@@ -63,6 +65,8 @@ export default function Root() {
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }} />
             {LIVE ? <SampleMark /> : null}
             <LiveCardSync />
+            <OfflineCard />
+            <DialogHost />
             <AppLock />
           </React.Fragment>
         </StoreProvider>

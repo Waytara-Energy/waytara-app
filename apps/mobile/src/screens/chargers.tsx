@@ -11,7 +11,6 @@ import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
 import { hoursText, kmText, placeText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
-import { gstPct } from "@/data/money";
 import { LIVE } from "@/data/live/on";
 
 // getters: read when drawn, so they follow the look
@@ -141,16 +140,16 @@ export function Price({ c, left }: { c: Charger; /** at the left edge, with room
       </View>
     );
   return (
-    <View accessible accessibilityLabel={`${rupees(c.price)} per kilowatt hour plus GST${c.was ? `, was ${rupees(c.was)}` : ""}`} style={{ flexDirection: "row", alignItems: "center", justifyContent: left ? "flex-start" : "center", gap: space.s, height: 76 }}>
+    <View accessible accessibilityLabel={`${rupees(c.price)} per kilowatt hour${c.was ? `, was ${rupees(c.was)}` : ""}`} style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: left ? "flex-start" : "center", gap: space.s, height: 76 }}>
       <T s="hero">{rupees(c.price)}</T>
-      <View>
+      <View style={{ paddingBottom: 12 }}>
         {c.was ? (
           <T s="subhead" c={color.text3} style={{ textDecorationLine: "line-through" }}>
             {rupees(c.was)}
           </T>
         ) : null}
         <T s="subhead" c={color.text2}>
-          /kWh{gstPct(c.gst) ? " + GST" : ""}
+          /kWh
         </T>
       </View>
     </View>
@@ -212,10 +211,14 @@ export function Extras({ c }: { c: Charger }) {
   }
   if (what === "facilities")
     return (
-      <View accessible accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ ...row, gap: space.l }}>
+      <View accessible accessibilityLabel={`At this place: ${c.facilities.slice(0, 5).map((f) => FACILITY[f][1]).join(", ")}`} style={{ ...row, gap: space.m }}>
         {c.facilities.slice(0, 5).map((f) => {
           const [Glyph] = FACILITY[f];
-          return <Glyph key={f} size={20} strokeWidth={1.7} color={color.text2} />;
+          return (
+            <View key={f} style={{ width: 40, height: 40, borderRadius: 12, borderCurve: "continuous", alignItems: "center", justifyContent: "center", backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
+              <Glyph size={19} strokeWidth={1.7} color={color.text} />
+            </View>
+          );
         })}
       </View>
     );
@@ -234,7 +237,7 @@ export function Extras({ c }: { c: Charger }) {
 }
 
 /** What can be done with this charger now: charge, be told when it is free, or nothing while it does not work. The button says the state, too. */
-export function ChargeButton({ c, told, charging, onTell, onCharge, kind }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void; /** with the drawing of the charger's kind and AC or DC */ kind?: boolean }) {
+export function ChargeButton({ c, told, charging, onTell, onCharge, kind, price }: { c: Charger; told: boolean; charging?: boolean; onTell: () => void; onCharge: () => void; /** with the drawing of the charger's kind and AC or DC */ kind?: boolean; /** the price per kWh in place of the power (the charger's own page) */ price?: boolean }) {
   if (charging) return <Button title="You are charging now" disabled style={{ flex: 1 }} />;
   // the plug it has, which is what a driver checks; the charger drawing when the plug is not known
   const ink = c.state === "free" ? color.text : color.text3;
@@ -243,22 +246,22 @@ export function ChargeButton({ c, told, charging, onTell, onCharge, kind }: { c:
   // a car is in it, or it is turned off: its state in colour, and it cannot be pressed
   const tone = toneOf(c);
   if (tone) {
-    const dark = tone === "fault" ? "#FFFFFF" : tone === "service" ? "#2A1500" : "#1F1400";
-    const word = tone === "inUse" ? "In use" : tone === "service" ? "Maintenance" : "Out of service";
+    const dark = tone === "fault" ? "#FFFFFF" : tone === "service" ? "#061A36" : "#1F1400";
+    const word = tone === "inUse" ? "In use" : tone === "service" ? "Maintenance" : "Offline";
     return <Button tone={tone} lead={kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={dark} /> : <KindIcon kind={kindOf(c)} at={22} ink={dark} />) : undefined} title={[word, kw].filter(Boolean).join(" · ")} label={`${c.label}, ${word.toLowerCase()}${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}`} disabled style={{ flex: 1 }} />;
   }
-  if (c.state === "free") return <Button lead={lead} title={["Available", c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
+  const priced = price && !c.allowance && !c.noPrice;
+  if (c.state === "free") return <Button lead={lead} title={["Available", priced ? `${rupees(c.price)}/kWh` : c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${priced ? `, ${rupees(c.price)} per kilowatt hour` : c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   // the server cannot tell anybody yet when a charger is free
   if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
   return <Button lead={lead} title={[stateText(c), kw].filter(Boolean).join(" · ")} disabled style={{ flex: 1 }} />;
 }
 
-/** The colour of a charger's state: a car in it (in use), maintenance or out of service; none when free or just offline. */
+/** The colour of a charger's state: a car in it (in use) or maintenance; none when free or offline (grey). */
 export function toneOf(c: Charger): Tone | undefined {
   if (c.state === "busy" && LIVE) return "inUse";
   if (c.state === "free" && c.plugged) return "inUse";
   if (c.state === "off" && c.down === "maintenance") return "service";
-  if (c.state === "off" && c.down === "broken") return "fault";
   return undefined;
 }
 

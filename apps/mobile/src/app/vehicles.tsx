@@ -1,7 +1,7 @@
 import * as React from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
-import { Car, Check, Plus, Trash2 } from "lucide-react-native";
+import { Car, Plus, Trash2 } from "lucide-react-native";
 import { upcoming } from "@/data/booking";
 import { useStore } from "@/data/store";
 import { carPicture } from "@/data/car-picture";
@@ -17,7 +17,7 @@ import { done, say, sure } from "@/ui/say";
 import { T } from "@/ui/text";
 import { color, pad, size, space } from "@/ui/tokens";
 
-/** All vehicles of this driver, each with its picture, like the profile. The ticked one is used for the next charge or booking. */
+/** All vehicles of this driver, each with its picture. The one with the coloured border is used for the next charge or booking. */
 function Vehicles() {
   const router = useRouter();
   const s = useStore();
@@ -31,9 +31,6 @@ function Vehicles() {
     <Page title="Vehicles" foot={<Button title="Add a vehicle" icon={Plus} onPress={() => router.push("/vehicle")} />}>
       {s.cars.length ? (
         <View style={{ gap: space.m }}>
-          <T s="footnote" c={color.text2} style={{ paddingHorizontal: space.xs }}>
-            Tap the one you are charging. It is used for your next charge or booking, and written on the receipt.
-          </T>
           {s.cars.map((v) => (
             <CarCard key={carName(v)} v={v} on={s.car === v} onPick={() => s.pickCar(v)} onRemove={() => remove(v)} onPlate={() => setPlateFor(v)} />
           ))}
@@ -67,20 +64,20 @@ function CarCard({ v, on, onPick, onRemove, onPlate }: { v: Vehicle; on: boolean
           onPick();
         }}
       >
+        {/* the name and facts on top, the picture under them; the chosen one has the coloured border */}
         <View style={{ padding: space.l, paddingBottom: space.s }}>
-        {pic ? <CarPictureView car={v} width="100%" style={{ alignSelf: "center", maxWidth: 320, marginBottom: space.m }} /> : null}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
-          {pic ? null : <Badge icon={Car} at={40} />}
-          <View style={{ flex: 1 }}>
-            <T s="headline" numberOfLines={1}>
-              {v.model}
-            </T>
-            <T s="footnote" c={color.text2} numberOfLines={1}>
-              {[v.brand, v.variant, carFacts(v)].filter(Boolean).join(" · ")}
-            </T>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+            {pic ? null : <Badge icon={Car} at={40} />}
+            <View style={{ flex: 1 }}>
+              <T s="headline" numberOfLines={1}>
+                {v.model}
+              </T>
+              <T s="footnote" c={color.text2} numberOfLines={1}>
+                {[v.brand, v.variant, carFacts(v)].filter(Boolean).join(" · ")}
+              </T>
+            </View>
           </View>
-          <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: on ? color.green : "transparent", borderWidth: on ? 0 : 1.5, borderColor: color.ring }}>{on ? <Check size={16} strokeWidth={3} color={color.onGreen} /> : null}</View>
-        </View>
+          {pic ? <CarPictureView car={v} width="100%" style={{ alignSelf: "center", maxWidth: 320, marginTop: space.m }} /> : null}
         </View>
       </Press>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.l, paddingBottom: space.s }}>

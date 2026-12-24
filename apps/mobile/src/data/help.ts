@@ -55,6 +55,19 @@ export const STARTER: Record<Problem, string> = {
 };
 export const PROBLEM_NAME = Object.fromEntries(PROBLEMS.map((p) => [p.key, p.title])) as Record<Problem, string>;
 
+/** A photo or PDF picked on the phone, before it is sent. */
+export interface Pick {
+  uri: string;
+  name: string;
+  type: string;
+}
+/** A file in a message, to show: a photo in the bubble, a PDF as a row. */
+export interface Shown {
+  url: string;
+  name: string;
+  image: boolean;
+}
+
 /** What was reported, and what was written since. The real app makes a support ticket of it. */
 export interface Report {
   id: string;
@@ -64,10 +77,12 @@ export interface Report {
   state: "sent" | "answered" | "closed";
   /** the last answer was read */
   seen: boolean;
-  messages: { me: boolean; text: string; at: number }[];
+  messages: { me: boolean; text: string; at: number; files?: Shown[] }[];
   /** the receipt number of the charge it is about */
   charge?: string;
   at: number;
+  /** the stars the driver gave when the chat ended */
+  rating?: number;
 }
 
 /** "Something else" says nothing without words. */

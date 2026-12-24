@@ -77,8 +77,8 @@ function paletteOf(scheme: Scheme, accent: Accent) {
     amberFill: dark ? "rgba(251,191,36,0.12)" : "rgba(178,106,0,0.10)",
     /** a charger in use: the soft warm yellow of a usage warning */
     inUse: "#E9B949",
-    /** a charger under maintenance: orange, a step past in use */
-    service: "#F59E0B",
+    /** a charger under maintenance: a calm blue, clearly not in use (yellow) and not offline (grey) */
+    service: "#5B9BF0",
     /** a charger out of service: red */
     fault: "#EF4444",
     red: dark ? "#FCA5A5" : "#B42318",

@@ -6,7 +6,7 @@ import { afterAdding, AUTO_OFF, spendable, type AutoPay } from "./autopay";
 import { canStart, clockText, holdEnd, kwhUntil, MIN, nextTaken, sampleTaken, upcoming, type Booking, type Span } from "./booking";
 import { CHARGERS, payPrice, type Charger } from "./chargers";
 import type { Why } from "./ending";
-import { SAMPLE_ANSWER, SAMPLE_FOLLOW_UP, type Problem, type Report } from "./help";
+import { SAMPLE_ANSWER, SAMPLE_FOLLOW_UP, type Pick, type Problem, type Report } from "./help";
 import { leftOf, NO_EXTRAS, NO_LIMITS, usedOf, type Limits } from "./limits";
 import { billedKwh, billOf } from "./money";
 import { ALL_ON, type Notice } from "./notices";
@@ -247,15 +247,20 @@ export function useSampleAccount() {
     setAsk({ step: how === "lost" ? "charging" : "done" });
   };
 
-  const addReport = async (problem: Problem, text: string, charge?: string): Promise<{ id: string; no: string } | { error: string }> => {
+  const shown = (files: Pick[]) => files.map((f) => ({ url: f.uri, name: f.name, image: f.type.startsWith("image/") }));
+  const addReport = async (problem: Problem, text: string, charge?: string, files: Pick[] = []): Promise<{ id: string; no: string } | { error: string }> => {
     const at = Date.now();
     const id = at.toString(36).slice(-6).toUpperCase();
-    setReports((x) => [{ id, no: id, problem, charge, at, state: "sent", seen: true, messages: text ? [{ me: true, text, at }] : [] }, ...x]);
+    setReports((x) => [{ id, no: id, problem, charge, at, state: "sent", seen: true, messages: text || files.length ? [{ me: true, text, at, files: shown(files) }] : [] }, ...x]);
     return { id, no: id };
   };
   const changeReport = (id: string, f: (r: Report) => Report) => setReports((x) => x.map((r) => (r.id === id ? f(r) : r)));
-  const writeReport = async (id: string, text: string): Promise<string | null> => {
-    changeReport(id, (r) => ({ ...r, state: "sent", messages: [...r.messages, { me: true, text, at: Date.now() }] }));
+  const writeReport = async (id: string, text: string, files: Pick[] = []): Promise<string | null> => {
+    changeReport(id, (r) => ({ ...r, state: "sent", messages: [...r.messages, { me: true, text, at: Date.now(), files: shown(files) }] }));
+    return null;
+  };
+  const rateReport = async (id: string, stars: number, _text?: string): Promise<string | null> => {
+    changeReport(id, (r) => ({ ...r, rating: stars }));
     return null;
   };
   const closeReport = async (id: string): Promise<string | null> => {
@@ -381,7 +386,7 @@ export function useSampleAccount() {
     // limits, and who else charges on this account (or on whose account this driver charges)
     limits, saveLimits, limitStops, setLimitStops, used, members, saveMember, removeMember, memberOf: null as { name: string; phone: string } | null, leaveFamily: async (): Promise<string | null> => null,
     // WayTara and this phone
-    reports, addReport, writeReport, closeReport, readReport, notices, setNotices, explained, setExplained, tap, setTap, ask, setAsk,
+    reports, addReport, writeReport, closeReport, readReport, rateReport, notices, setNotices, explained, setExplained, tap, setTap, ask, setAsk,
     /** asks for notifications; why not, or null */
     allowNotices: async (): Promise<string | null> => null,
     // design only
