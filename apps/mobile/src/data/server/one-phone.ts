@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { server } from "./client";
 import { ON_PHONE } from "./storage";
 
@@ -20,8 +21,9 @@ export async function claimPhone(): Promise<void> {
  * answer (no internet), so nothing changes. */
 export async function stillSignedIn(): Promise<boolean | null> {
   const c = server();
-  const { data } = await c.auth.getSession();
-  if (!data.session) return false;
+  const { data, error: renew } = await c.auth.getSession();
+  // a sign-in that could not be renewed for want of internet is no answer, not a sign-out
+  if (!data.session) return renew && isAuthRetryableFetchError(renew) ? null : false;
   const { error } = await c.auth.getUser();
   if (!error) return true;
   if (error.name === "AuthSessionMissingError" || error.status === 401 || error.status === 403) {

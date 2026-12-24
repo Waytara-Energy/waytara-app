@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.waytaraenergy.app",
+      "allowBackup": false,
       "intentFilters": [
         {
           "action": "VIEW",

@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import type { PostgrestError } from "@supabase/supabase-js";
 import type { Answer } from "../live/api";
 import type {
@@ -31,6 +32,14 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 const ok = (data: unknown, status = 200): Res => ({ ok: true, status, data: data as Res["data"] });
 const no = (error: string, status = 400, more: Data = {}): Res => ({ ok: false, status, data: { error, ...more } as Res["data"] });
 const OUT = () => no("Sign in first.", 401, { signedOut: true });
+
+/** The sign-in kept on this phone. With no internet an old sign-in cannot be renewed: that is no answer (caught below as "cannot be reached"),
+ * not a sign-out, so the app keeps the driver signed in and tries again when the phone is back online. */
+async function current() {
+  const { data, error } = await server().auth.getSession();
+  if (!data.session && error && isAuthRetryableFetchError(error)) throw error;
+  return data.session;
+}
 const LATER = "This is not connected on WayTara's new server yet.";
 
 /** What the database said, in words a driver can read: its own sentences, or a general one. */
@@ -58,8 +67,7 @@ const kmBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: numbe
 
 /** The payments function on WayTara's own Supabase (it holds the Cashfree keys): its answer as the app expects it. */
 async function payments(path: string, body?: Data): Promise<Res> {
-  const { data } = await server().auth.getSession();
-  const token = data.session?.access_token;
+  const token = (await current())?.access_token;
   if (!token) return OUT();
   const r = await fetch(`${SERVER_URL}/functions/v1/payments/${path}`, {
     method: body === undefined ? "GET" : "POST",
@@ -72,10 +80,10 @@ async function payments(path: string, body?: Data): Promise<Res> {
 
 /** Road distance from Ola Maps, through the distance function on WayTara's own Supabase (it holds the Ola key). */
 async function distance(body?: Data): Promise<Res> {
-  const { data } = await server().auth.getSession();
+  const session = await current().catch(() => null);
   const r = await fetch(`${SERVER_URL}/functions/v1/distance`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${data.session?.access_token ?? SERVER_KEY}`, apikey: SERVER_KEY, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${session?.access_token ?? SERVER_KEY}`, apikey: SERVER_KEY, "Content-Type": "application/json" },
     body: JSON.stringify(body ?? {}),
   }).catch(() => null);
   const d = ((await r?.json().catch(() => null)) ?? { roads: [] }) as Data;
@@ -84,10 +92,10 @@ async function distance(body?: Data): Promise<Res> {
 
 /** The road route to one charger from Ola Maps, through the route function on WayTara's own Supabase (it holds the Ola key). */
 async function route(body?: Data): Promise<Res> {
-  const { data } = await server().auth.getSession();
+  const session = await current().catch(() => null);
   const r = await fetch(`${SERVER_URL}/functions/v1/route`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${data.session?.access_token ?? SERVER_KEY}`, apikey: SERVER_KEY, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${session?.access_token ?? SERVER_KEY}`, apikey: SERVER_KEY, "Content-Type": "application/json" },
     body: JSON.stringify(body ?? {}),
   }).catch(() => null);
   const d = ((await r?.json().catch(() => null)) ?? { line: [] }) as Data;
@@ -96,8 +104,7 @@ async function route(body?: Data): Promise<Res> {
 
 /** Who is signed in, or null. */
 async function me() {
-  const { data } = await server().auth.getSession();
-  return data.session?.user ?? null;
+  return (await current())?.user ?? null;
 }
 
 // ---- chargers -----------------------------------------------------------------------------------------------------------------------------------

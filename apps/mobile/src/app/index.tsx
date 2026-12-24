@@ -244,9 +244,11 @@ export default function Home() {
   const known = React.useEffectEvent(() => {
     if (step === "ready" && !s.ask && !want) first();
   });
+  // with no internet when the app opens, who this is stays unknown: the sign-in is not asked for then (it is kept on the phone); the app goes on
+  // as soon as it is back online and the server has answered
   React.useEffect(() => {
-    if (LIVE && s.ready) known();
-  }, [s.ready]);
+    if (LIVE && s.ready && (s.signKnown || !s.trouble)) known();
+  }, [s.ready, s.signKnown, s.trouble]);
   // signed out, here or because the server forgot this browser
   const was = React.useRef(false);
   React.useEffect(() => {

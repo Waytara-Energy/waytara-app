@@ -1,5 +1,6 @@
 import * as React from "react";
 import { AppState, Platform } from "react-native";
+import { addNetworkStateListener } from "expo-network";
 import { say } from "@/ui/say";
 import type { Ask, Charge, Job, Member, Paid, PayKey, PayView } from "../account";
 import { AUTO_OFF } from "../autopay";
@@ -261,6 +262,17 @@ export function useLiveAccount(): Account {
     if (!__DEV__) void worker();
   });
   React.useEffect(() => first(), []);
+  // back online after the first load could not finish (no internet when the app opened): load again, so the app carries on by itself
+  const backOnline = React.useEffectEvent(() => {
+    if (trouble || session === "?") void reload();
+  });
+  React.useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = addNetworkStateListener((n) => {
+      if (n.isConnected && n.isInternetReachable !== false) backOnline();
+    });
+    return () => sub.remove();
+  }, []);
 
   // the nearest first, once it is known where this is, and again after some kilometres
   const asked = React.useRef<Here | null>(null);

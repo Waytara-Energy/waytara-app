@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Platform, ScrollView, Switch, View } from "react-native";
+import { Keyboard, Platform, ScrollView, Switch, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { ArrowLeft, ChevronRight, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +13,35 @@ import { bgAlpha, color, margin, pad, space, widest } from "./tokens";
 
 const MIDDLE = { width: "100%", maxWidth: widest.page, alignSelf: "center" } as const;
 
+/** Android draws the app under the keyboard (edge to edge), so a page does not shrink when it opens: the page gets room at the bottom for the
+ * keyboard, and the box being typed in is scrolled up above it. (iPhone does this itself: automaticallyAdjustKeyboardInsets.) */
+function useKeyboardRoom(scroller: React.RefObject<React.ComponentRef<typeof ScrollView> | null>, offset: React.RefObject<number>, headH: number) {
+  const [room, setRoom] = React.useState(0);
+  React.useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      const keyTop = e.endCoordinates.screenY;
+      setRoom(e.endCoordinates.height);
+      // after the room is there, bring the box in use between the header and the keyboard
+      setTimeout(() => {
+        const box = TextInput.State.currentlyFocusedInput() as unknown as { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
+        box?.measureInWindow?.((_x, y, _w, h) => {
+          const below = y + h + space.l - keyTop;
+          const above = headH + space.s - y;
+          if (below > 0) scroller.current?.scrollTo({ y: offset.current + below, animated: true });
+          else if (above > 0) scroller.current?.scrollTo({ y: Math.max(0, offset.current - above), animated: true });
+        });
+      }, 60);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setRoom(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [scroller, offset, headH]);
+  return room;
+}
+
 /** A page that is pushed over the map: back, a title, and what scrolls. `foot` stays at the bottom. */
 /** `back`: where Back goes when the page was opened by its address (nothing to go back to). */
 /** Like the map: the header and the buttons at the bottom float over the page, which scrolls under them and fades out at both ends. */
@@ -23,6 +52,12 @@ export function Page({ title, right, foot, head, back, plain, children }: { titl
   const top = Math.max(inset.top, margin);
   const [headH, setHeadH] = React.useState(top + 48 + space.s);
   const [footH, setFootH] = React.useState(0);
+  const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const offset = React.useRef(0);
+  const keyRoom = useKeyboardRoom(scroller, offset, headH);
+  const onScroll = React.useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = e.nativeEvent.contentOffset.y;
+  }, []);
   return (
     <View style={{ flex: 1, backgroundColor: color.bg }}>
       {plain ? (
@@ -30,7 +65,7 @@ export function Page({ title, right, foot, head, back, plain, children }: { titl
           <View style={{ flex: 1 }}>{children}</View>
         </PageRoom.Provider>
       ) : (
-        <ScrollView indicatorStyle={color.scheme === "dark" ? "white" : "black"} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ ...MIDDLE, padding: margin, paddingTop: headH + space.s, paddingBottom: foot ? footH + space.l : bottom, gap: pad }}>
+        <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} indicatorStyle={color.scheme === "dark" ? "white" : "black"} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ ...MIDDLE, padding: margin, paddingTop: headH + space.s, paddingBottom: (foot ? footH + space.l : bottom) + keyRoom, gap: pad }}>
           {children}
         </ScrollView>
       )}
