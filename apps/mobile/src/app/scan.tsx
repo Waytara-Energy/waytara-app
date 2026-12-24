@@ -5,7 +5,7 @@ import { CameraView, scanFromURLAsync, useCameraPermissions } from "expo-camera"
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
-import { ArrowLeft, Camera, CameraOff, Flashlight, FlashlightOff, Hash, Images, Nfc, PlugZap, ScanQrCode, SmartphoneNfc, ToggleRight, type LucideIcon } from "lucide-react-native";
+import { ArrowLeft, Camera, CameraOff, Flashlight, FlashlightOff, Hash, Images, Nfc, PlugZap, ScanQrCode, ToggleRight, type LucideIcon } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CHARGERS } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
@@ -208,7 +208,7 @@ function TapSteps({ onOpen, bottom, onHeight }: { onOpen: () => void; /** the sa
             </View>
           </View>
         ))}
-        <Button title="Turn on Tap to charge" icon={SmartphoneNfc} quiet onPress={onOpen} />
+        <Button title="Turn on Tap to charge" icon={Nfc} quiet onPress={onOpen} />
         </View>
       </Glass>
     </View>
