@@ -113,7 +113,12 @@ export type Site = {
   reviews: Review[];
   reports: Report[];
   team: TeamMember[];
+  /** drivers not on the list who asked to charge at a private charger (Request access), waiting for an answer */
+  joins?: Join[];
 };
+
+/** A driver who asked for access to a private charger: for how much, on which charger. */
+export type Join = { id: string; name: string; phone: string; charger: string; kwh: number; amount: number | null; note: string | null; at: number };
 
 /** Who is looking: their role and what they were given, per site. */
 export type Seat = { role: Role; chargers: string[] | null; unitId?: string };

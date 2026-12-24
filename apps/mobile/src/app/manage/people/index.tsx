@@ -1,19 +1,22 @@
 import * as React from "react";
 import { ScrollView } from "react-native";
 import { useRouter } from "expo-router";
-import { Plus, Search, UserRound, UsersRound } from "lucide-react-native";
+import { Lock, Plus, Search, UserRound, UsersRound } from "lucide-react-native";
+import { View } from "react-native";
 import { mayEdit, peopleOf, personText, phoneFor, unitOf } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
+import { T } from "@/ui/text";
 import { Button } from "@/ui/buttons";
 import { Field } from "@/ui/field";
 import { Empty, Group, Page, Row } from "@/ui/page";
 import { Chip } from "@/ui/parts";
-import { color, space } from "@/ui/tokens";
+import { color, pad, space } from "@/ui/tokens";
 
 /** The whitelist: who may charge here, on which chargers, at what price and how much. A unit admin sees only the unit's own people. */
 export default function People() {
   const router = useRouter();
-  const { site, seat } = useManage();
+  const { site, seat, answerJoin } = useManage();
+  const joins = site.joins ?? [];
   const [find, setFind] = React.useState("");
   const [only, setOnly] = React.useState<string>("all");
   const all = peopleOf(site, seat);
@@ -43,6 +46,38 @@ export default function People() {
         </ScrollView>
       }
     >
+      {joins.length ? (
+        <View style={{ gap: space.s, marginBottom: space.l }}>
+          <T s="footnote" c={color.text2} style={{ marginLeft: space.l }}>
+            ASKING FOR ACCESS
+          </T>
+          {joins.map((j) => (
+            <View key={j.id} style={{ borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line, padding: space.l, gap: space.s }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.s }}>
+                <Lock size={16} color={color.amber} strokeWidth={2} />
+                <T s="headline" style={{ flex: 1 }}>
+                  {j.name}
+                </T>
+                <T s="footnote" c={color.text3}>
+                  {phoneFor(j.phone, full)}
+                </T>
+              </View>
+              <T c={color.text2}>
+                {j.charger} · {j.amount ? `₹${j.amount} (about ${Math.round(j.kwh * 10) / 10} kWh)` : `${Math.round(j.kwh * 10) / 10} kWh`}
+              </T>
+              {j.note ? <T c={color.text2}>“{j.note}”</T> : null}
+              <View style={{ flexDirection: "row", gap: space.s, marginTop: space.xs }}>
+                <Chip title="Allow" on onPress={() => answerJoin(j.id, true, false)} />
+                <Chip title="Allow free" onPress={() => answerJoin(j.id, true, true)} />
+                <Chip title="No" onPress={() => answerJoin(j.id, false)} />
+              </View>
+            </View>
+          ))}
+          <T s="caption" c={color.text3} style={{ marginHorizontal: space.l }}>
+            Allow: they pay the charger's price. For 7 days, on that charger, for that many kWh. You can change it afterwards in the list.
+          </T>
+        </View>
+      ) : null}
       <Field label="Find a name or number" icon={Search} placeholder="Name or number" value={find} onChangeText={setFind} pill />
       {shown.length ? (
         <Group note={seat.role === "unit" ? "Only your own people are listed. They charge on your chargers, within your limits." : "Numbers not on this list pay the charger's price, where it is public."}>

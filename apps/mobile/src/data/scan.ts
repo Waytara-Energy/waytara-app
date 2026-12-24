@@ -3,7 +3,26 @@ import { CHARGERS, type Charger } from "./chargers";
 // Two kinds of codes lead here. On a charger: https://charge.waytaraenergy.com/c/<charger>, with a number under it for typing. For a whole site, from
 // the customer dashboard: https://charge.waytaraenergy.com/s/<site>, which shows every charger there.
 
-export type Scanned = { kind: "charger"; c: Charger } | { kind: "site"; list: Charger[] } | { kind: "unknown" } | { kind: "other" } | /** it may be one that only registered numbers see */ { kind: "signin" };
+export type Scanned =
+  | { kind: "charger"; c: Charger }
+  | { kind: "site"; list: Charger[] }
+  | { kind: "unknown" }
+  | { kind: "other" }
+  | /** it may be one that only registered numbers see */ { kind: "signin" }
+  | /** a private charger this number is not on the list of */ { kind: "private"; id: string };
+
+/** A private charger this driver may not use: just enough to say so and to ask the owner. */
+export type PrivateCharger = {
+  id: string;
+  name: string;
+  site: string;
+  area: string;
+  current: "ac" | "dc";
+  kw: number;
+  price: number;
+  /** asked already, waiting for the owner */
+  asked: { kwh: number; amount: number | null; at: number } | null;
+};
 
 const CODE = /^https:\/\/charge\.waytaraenergy\.com\/([cs])\/([\w-]+)\/?(?:[?#].*)?$/i;
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;

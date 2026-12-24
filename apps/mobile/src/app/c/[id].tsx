@@ -20,6 +20,7 @@ export default function Opened() {
   const [wrong, setWrong] = React.useState<"unknown" | "other" | "signin" | null>(null);
   const go = React.useEffectEvent(async () => {
     const r = await s.scan(`https://charge.waytaraenergy.com/c/${id}`);
+    if (r.kind === "private") return router.replace(`/private/${r.id}`);
     if (r.kind !== "charger") return setWrong(r.kind === "site" ? "unknown" : r.kind);
     s.setAsk({ charger: r.c.id, charge: !show, tap: via === "tap", order });
     if (router.canGoBack()) router.dismissTo("/");

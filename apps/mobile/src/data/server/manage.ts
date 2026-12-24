@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { PROBLEMS } from "../help";
-import type { Billing, Kind, MBooking, MCharger, Offer, Payment, Payout, Person, Persona, Report, Review, Role, Seat, Session, Site, Status, TeamMember, Unit } from "../manage";
+import type { Billing, Join, Kind, MBooking, MCharger, Offer, Payment, Payout, Person, Persona, Report, Review, Role, Seat, Session, Site, Status, TeamMember, Unit } from "../manage";
 import { say } from "@/ui/say";
 import { server } from "./client";
 
@@ -88,7 +88,7 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
   if (!ids.length) return { sites: [], seats, asks: new Map(), name: me?.name ?? "" };
 
   const month = new Date(monthStart(now)).toISOString();
-  const [sites, chargers, units, people, offers, bookings, sessions, team, payouts, reports, settings, reviews] = await Promise.all([
+  const [sites, chargers, units, people, offers, bookings, sessions, team, payouts, reports, settings, joins, reviews] = await Promise.all([
     db.from("sites").select("id, name, area, kind, seller_gstin").in("id", ids),
     db
       .from("chargers")
@@ -105,6 +105,7 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
     db.from("payouts").select("*").in("site_id", ids).order("period_to", { ascending: false }).limit(24),
     db.from("reports").select("id, problem, charger_id, status, created_at, report_messages(side, text, created_at)").order("created_at", { ascending: false }).limit(100),
     db.from("settings").select("platform_fee_pct, gateway_fee_pct").maybeSingle(),
+    db.from("access_asks").select("id, site_id, name, phone, kwh, amount, note, created_at, chargers(name)").in("site_id", ids).eq("status", "pending").order("created_at"),
     Promise.all(ids.map(async (id) => [id, seats[id].role === "unit" ? [] : (((await db.rpc("team_reviews", { p_site: id })).data as Row[]) ?? [])] as const)),
   ]);
   const failed = [sites, chargers, units, people, offers, bookings, sessions].find((r) => r.error);
@@ -244,6 +245,9 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
       team: teamRows
         .filter((t: Row) => t.active)
         .map((t: Row): TeamMember => ({ id: t.id, name: t.name, phone: tenOf(t.phone), role: ROLE[t.role] ?? "viewer", chargers: t.all_chargers ? null : (t.chargers ?? []), unitId: t.unit_id ?? undefined })),
+      joins: (joins.data ?? [])
+        .filter((j: Row) => j.site_id === s.id)
+        .map((j: Row): Join => ({ id: j.id, name: j.name, phone: tenOf(j.phone), charger: j.chargers?.name ?? "A charger", kwh: num(j.kwh) ?? 0, amount: num(j.amount), note: j.note ?? null, at: ms(j.created_at) })),
     };
   });
   out.sort((a, b) => a.name.localeCompare(b.name));
@@ -334,6 +338,11 @@ export function useServerManage() {
             }
             return say("No answer from the charger", "It did not answer within 15 seconds. Please try again.");
           },
+          answerJoin: (id: string, allow: boolean, free = false) =>
+            act(
+              () => db.rpc("answer_ask", { p_ask: id, p_approve: allow, p_free: free }),
+              allow ? () => say("Allowed", "The driver is told, and the charger now shows for their number for 7 days.") : undefined,
+            ),
           savePerson: (p: Person) => {
             const old = site.people.find((x) => x.id === p.id);
             const ask = data?.asks.get(p.id);

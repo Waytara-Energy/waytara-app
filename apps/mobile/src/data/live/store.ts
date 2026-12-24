@@ -10,7 +10,7 @@ import type { Problem } from "../help";
 import { kmBetween, kmTo, nearest, type Here } from "../here";
 import { leftOf, NO_LIMITS, type Limits } from "../limits";
 import { ALL_ON } from "../notices";
-import { readCode, type Scanned } from "../scan";
+import { readCode, type PrivateCharger, type Scanned } from "../scan";
 import type { Account } from "../store";
 import { TAP_OFF } from "../tap";
 import { carName, type Vehicle } from "../vehicles";
@@ -488,24 +488,41 @@ export function useLiveAccount(): Account {
     const now = Date.now();
     return known ? withView(known, r.data, now) : viewCharger(r.data, now, PHOTOS);
   };
+  /** A private charger this number may not use, read from the server. */
+  const privateCharger = async (id: string): Promise<PrivateCharger | null> => {
+    const r = await send<{ charger: (Omit<PrivateCharger, "asked"> & { allowed: boolean; asked: { kwh: number; amount: number | null; at: string } | null }) | null }>(`private?key=${encodeURIComponent(id)}`);
+    const c = r.ok ? r.data.charger : null;
+    if (!c || c.allowed) return null;
+    return { id: c.id, name: c.name, site: c.site, area: c.area, current: c.current, kw: Number(c.kw), price: Number(c.price), asked: c.asked ? { kwh: Number(c.asked.kwh), amount: c.asked.amount == null ? null : Number(c.asked.amount), at: Date.parse(c.asked.at) } : null };
+  };
+  const askAccess = async (id: string, kwh: number, amount: number | null, note: string): Promise<string | null> => {
+    const r = await send("ask", { id, kwh, amount, note });
+    return r.ok ? null : errorOf(r, "The request could not be sent. Try again.");
+  };
   const scan = async (text: string): Promise<Scanned> => {
     const code = readCode(text);
     if (!code) return { kind: "other" };
     const key = code.key.toLowerCase();
-    const no: Scanned = { kind: session === "in" ? "unknown" : "signin" };
+    const unknown: Scanned = { kind: session === "in" ? "unknown" : "signin" };
+    // not one this driver sees: a private charger they are not on the list of?
+    const no = async (): Promise<Scanned> => {
+      if (session !== "in") return unknown;
+      const p = await privateCharger(key);
+      return p ? { kind: "private", id: p.id } : unknown;
+    };
     if (code.site) {
       const list = chargers.filter((c) => c.siteId === key);
-      return list.length ? { kind: "site", list } : no;
+      return list.length ? { kind: "site", list } : no();
     }
     const c = chargers.find((x) => x.id === key || x.code === key);
     if (c) return { kind: "charger", c };
     if (UUID.test(key)) {
       const x = await look(key);
-      return typeof x === "string" ? no : { kind: "charger", c: x };
+      return typeof x === "string" ? no() : { kind: "charger", c: x };
     }
     const r = await call<{ chargers: WireFound[] }>(`find?q=${encodeURIComponent(key)}`);
     const w = r.ok ? r.data.chargers.find((x) => x.info?.code === key) : undefined;
-    if (!w) return no;
+    if (!w) return no();
     setFound((f) => ({ at: f?.at ?? Date.now(), list: [...(f?.list ?? []), w] }));
     return { kind: "charger", c: toCharger(w, Date.now(), PHOTOS) };
   };
@@ -572,6 +589,8 @@ export function useLiveAccount(): Account {
     },
     look,
     scan,
+    privateCharger,
+    askAccess,
     loadTimes: (id) => void loadTimes(id),
     loadReviews: (id) => {
       const site = chargers.find((c) => c.id === id)?.siteId;

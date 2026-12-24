@@ -289,6 +289,26 @@ async function here(body?: Data): Promise<Res> {
   return ok({});
 }
 
+/** A scanned code this driver cannot see: if it is a private charger, just enough to say so and to ask its owner. */
+async function privateOf(params: URLSearchParams): Promise<Res> {
+  if (!(await me())) return OUT();
+  const { data, error } = await server().rpc("private_charger", { p_key: params.get("key") ?? "" });
+  if (error) return no("WayTara cannot be reached. Try again.", 502);
+  return ok({ charger: data ?? null });
+}
+/** Asks a private charger's owner for access, for this many kWh. */
+async function ask(body?: Data): Promise<Res> {
+  if (!(await me())) return OUT();
+  const { error } = await server().rpc("ask_access", {
+    p_charger: String(body?.id ?? ""),
+    p_kwh: Number(body?.kwh),
+    p_amount: body?.amount == null ? null : Number(body.amount),
+    p_note: typeof body?.note === "string" ? body.note : null,
+  });
+  if (error) return no(error.code === "P0001" && error.message ? error.message : "The request could not be sent. Try again.");
+  return ok({});
+}
+
 async function view(id: string | null): Promise<Res> {
   const u = await me();
   if (!u) return OUT();
@@ -772,6 +792,10 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
         return await view(params.get("equipment"));
       case "here":
         return await here(b);
+      case "private":
+        return await privateOf(params);
+      case "ask":
+        return await ask(b);
       case "pay":
         return await pay(b ?? {});
       case "start":

@@ -58,6 +58,8 @@ function useManageState() {
       })),
     start: (id: string, who: string) => edit((s) => ({ ...s, chargers: s.chargers.map((c) => (c.id === id ? { ...c, status: "charging", note: undefined, session: { who, phone: "9999900099", car: "Plugged-in car", start: Date.now(), kw: Math.min(c.kw, 7.2), by: "Free", staff: true } } : c)) })),
     savePerson: (p: Person) => edit((s) => ({ ...s, people: put(s.people, p) })),
+    /** Answers a Request access: allow (the driver pays the charger's price), allow free, or no. */
+    answerJoin: (id: string, _allow: boolean, _free = false) => edit((s) => ({ ...s, joins: (s.joins ?? []).filter((j) => j.id !== id) })),
     removePerson: (id: string) => edit((s) => ({ ...s, people: s.people.filter((p) => p.id !== id) })),
     saveOffer: (o: Offer) => edit((s) => ({ ...s, offers: put(s.offers, o) })),
     removeOffer: (id: string) => edit((s) => ({ ...s, offers: s.offers.filter((o) => o.id !== id) })),
