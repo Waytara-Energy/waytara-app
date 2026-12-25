@@ -282,10 +282,12 @@ export function ChargeButton({ c, told, charging, onTell, onCharge, kind, price 
     const leadT = kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={dark} /> : <KindIcon kind={kindOf(c)} at={22} ink={dark} />) : undefined;
     // in use or under maintenance: the driver can ask to be told when it can be used again
     if (LIVE && (tone === "inUse" || (tone === "service" && c.state === "off")))
-      return <Button tone={tone} lead={leadT} title={[told ? "Alert on" : "Notify", kw].filter(Boolean).join(" · ")} label={told ? `${c.label}, ${word.toLowerCase()}. You will be told when it is free. Turn the alert off` : `${c.label}, ${word.toLowerCase()}. Tell me when it is free`} onPress={onTell} style={{ flex: 1 }} />;
+      // on the charger's own page the button is narrow: a bell stands for "Notify", so the price stays readable
+      return <Button tone={tone} lead={leadT} icon={priced ? (told ? BellRing : Bell) : undefined} title={priced ? kw || (told ? "Alert on" : "Notify") : [told ? "Alert on" : "Notify", kw].filter(Boolean).join(" · ")} label={told ? `${c.label}, ${word.toLowerCase()}. You will be told when it is free. Turn the alert off` : `${c.label}, ${word.toLowerCase()}. Tell me when it is free`} onPress={onTell} style={{ flex: 1 }} />;
     return <Button tone={tone} lead={kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={dark} /> : <KindIcon kind={kindOf(c)} at={22} ink={dark} />) : undefined} title={[word, kw].filter(Boolean).join(" · ")} label={`${c.label}, ${word.toLowerCase()}${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}`} disabled style={{ flex: 1 }} />;
   }
-  if (c.state === "free") return <Button lead={lead} title={["Available", priced ? `${rupees(c.price)}/kWh` : c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${priced ? `, ${rupees(c.price)} per kilowatt hour` : c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
+  // free: the green says it is available; on the charger's own page (narrow) only the price shows, so it can be read
+  if (c.state === "free") return <Button lead={lead} title={priced ? `${rupees(c.price)}/kWh` : ["Available", c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${priced ? `, ${rupees(c.price)} per kilowatt hour` : c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   // the server cannot tell anybody yet when a charger is free
   if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
   return <Button lead={lead} title={[stateText(c), kw].filter(Boolean).join(" · ")} disabled style={{ flex: 1 }} />;

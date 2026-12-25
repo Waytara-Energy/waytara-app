@@ -172,7 +172,7 @@ function PlugAbout({ x, told, onTell, onBook, onClose }: { x: Charger; told: boo
                   {x.plug || x.label}
                 </T>
                 <T s="footnote" c={color.text2} numberOfLines={1}>
-                  {[x.label !== x.plug ? x.label : null, x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
+                  {[x.label !== x.plug ? x.label : null, x.current && !x.label.split(" · ").includes(x.current) ? x.current : null, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
                 </T>
               </View>
               {/* its price per kWh */}
