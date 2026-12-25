@@ -250,6 +250,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offset = React.useRef(0);
   const [kb, setKb] = React.useState(0);
+  const [row, setRow] = React.useState(0);
   const kbNow = React.useRef(0);
   const box = React.useRef<React.ComponentRef<typeof View>>(null);
   const lift = React.useCallback(() => {
@@ -295,7 +296,8 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
 
         {place.length ? (
           <>
-            <View accessibilityLabel="Connectors here" style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s, marginTop: space.xl }}>
+            {/* four plugs a row, all the same width; a shorter last row stays in the middle */}
+            <View accessibilityLabel="Connectors here" onLayout={(e) => setRow(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: space.s, marginTop: space.xl }}>
               {place.map((x) => {
                 const on = x.id === c.id;
                 // the state in colour, on the dot and the border: green free, amber in use, blue maintenance, grey offline
@@ -304,13 +306,13 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
                 const tint = k === "inUse" ? "rgba(233,185,73,0.12)" : k === "service" ? "rgba(91,155,240,0.14)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? color.fill : color.greenFill;
                 return (
                   <Press key={x.id} label={`${x.label}, ${[x.plug, x.current, x.kw && `${x.kw} kilowatts`].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
-                    <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : color.well, borderWidth: on ? 1.5 : 1, borderColor: on ? tone : `${tone}66` }}>
+                    <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.xs, width: row ? (row - space.s * 3) / 4 : 80, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : color.well, borderWidth: on ? 1.5 : 1, borderColor: on ? tone : `${tone}66` }}>
                       <View style={{ position: "absolute", top: space.s, right: space.s, width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
-                      {x.plug && isPlug(x.plug) ? <PlugIcon plug={x.plug} at={44} /> : <KindIcon kind={kindOf(x)} at={44} ink={color.text} />}
-                      <T s="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
+                      {x.plug && isPlug(x.plug) ? <PlugIcon plug={x.plug} at={36} /> : <KindIcon kind={kindOf(x)} at={36} ink={color.text} />}
+                      <T s="footnote" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold" }}>
                         {x.plug || x.current}
                       </T>
-                      <T s="caption" c={color.text2} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+                      <T s="caption" c={color.text2} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>
                         {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
                       </T>
                     </View>
