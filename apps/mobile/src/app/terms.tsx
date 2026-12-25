@@ -28,7 +28,7 @@ export default function Terms() {
         <Row icon={MapIcon} title="© OpenStreetMap contributors" sub="Map by OpenFreeMap, © OpenMapTiles" onPress={() => void Linking.openURL("https://www.openstreetmap.org/copyright")} />
       </Group>
       <T s="footnote" c={color.text3} style={{ marginHorizontal: space.l }}>
-        {`${CONTACT.company}. Grievance Officer: ${CONTACT.grievance}`}
+        {`${CONTACT.company}. Grievance Officer: ${CONTACT.grievanceName}, ${CONTACT.grievance}`}
       </T>
     </Page>
   );

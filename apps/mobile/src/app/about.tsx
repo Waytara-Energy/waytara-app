@@ -27,7 +27,7 @@ export default function About() {
       <Group title="Contact">
         <Row icon={Phone} title="Office" sub={`${CONTACT.phone}, ${CONTACT.hours}`} onPress={() => void Linking.openURL(CONTACT.phoneHref)} />
         <Row icon={Mail} title="E-mail" sub={CONTACT.email} onPress={() => void Linking.openURL(CONTACT.emailHref)} />
-        <Row icon={ShieldCheck} title="Grievance Officer" sub={CONTACT.grievance} onPress={() => void Linking.openURL(`mailto:${CONTACT.grievance}`)} />
+        <Row icon={ShieldCheck} title="Grievance Officer" sub={`${CONTACT.grievanceName} · ${CONTACT.grievance}`} onPress={() => void Linking.openURL(`mailto:${CONTACT.grievance}`)} />
       </Group>
     </Page>
   );

@@ -77,7 +77,7 @@ export const DOCS = {
         h: "Complaints",
         p: [
           `Tell us under Support in the app, write to ${CONTACT.email} or call ${CONTACT.phone}.`,
-          `If you are not happy with the answer, write to our Grievance Officer at ${CONTACT.grievance}, or by post to ${CONTACT.company}, ${CONTACT.address}. We confirm your complaint within 48 hours and settle it within one month.`,
+          `If you are not happy with the answer, write to our Grievance Officer, ${CONTACT.grievanceName}, at ${CONTACT.grievance}, or by post to ${CONTACT.company}, ${CONTACT.address}. We confirm your complaint within 48 hours and settle it within one month.`,
         ],
       },
       {
@@ -126,7 +126,7 @@ export const DOCS = {
         ],
       },
       { h: "How long we keep it", p: ["As long as you have an account. When you delete it, your details are removed. Bills and payment records stay for as long as the tax rules ask."] },
-      { h: "Your rights", p: ["You can ask what we keep about you, have it corrected or deleted, take back a permission, and name someone to act for you.", `Write to ${CONTACT.privacy}. If we do not settle it, write to our Grievance Officer at ${CONTACT.grievance}. You can also complain to the Data Protection Board of India.`] },
+      { h: "Your rights", p: ["You can ask what we keep about you, have it corrected or deleted, take back a permission, and name someone to act for you.", `Write to ${CONTACT.privacy}. If we do not settle it, write to our Grievance Officer, ${CONTACT.grievanceName}, at ${CONTACT.grievance}. You can also complain to the Data Protection Board of India.`] },
     ],
   },
   owners: {
@@ -216,7 +216,7 @@ export const DOCS = {
         h: "Changes, complaints and law",
         p: [
           "If we change these terms in a way that matters to you, we tell you at least 30 days before it applies.",
-          `Write to ${CONTACT.partners}, or for a complaint to our Grievance Officer at ${CONTACT.grievance}.`,
+          `Write to ${CONTACT.partners}, or for a complaint to our Grievance Officer, ${CONTACT.grievanceName}, at ${CONTACT.grievance}.`,
           "The laws of India apply. The courts at Chennai are responsible.",
         ],
       },

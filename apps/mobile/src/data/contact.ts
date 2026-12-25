@@ -14,6 +14,8 @@ export const CONTACT = {
   emailHref: "mailto:support@waytaraenergy.com",
   billing: "billing@waytaraenergy.com",
   privacy: "privacy@waytaraenergy.com",
+  /** the Grievance Officer under the IT Rules and the DPDP Act, named by the user on 2026-12-25 */
+  grievanceName: "Devaansh Pujara",
   grievance: "grievance@waytaraenergy.com",
   security: "security@waytaraenergy.com",
   /** charger and site owners */
