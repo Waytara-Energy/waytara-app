@@ -22,7 +22,7 @@ import { useHeading } from "@/ui/heading";
 import { NeedleIcon } from "@/ui/needle";
 import { VehicleStep } from "@/screens/vehicle";
 import { BOOKINGS_MAX, MIN, upcoming } from "@/data/booking";
-import { type Charger, kwhFor, payPrice, placeText } from "@/data/chargers";
+import { type Charger, kmText, kwhFor, payPrice, placeText } from "@/data/chargers";
 import { gstPct, taxOf, withGst } from "@/data/money";
 import type { PrivateCharger } from "@/data/scan";
 import { AskWaitStep, asCharger, PrivateStep } from "@/screens/private";
@@ -633,6 +633,25 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey]);
   const roadNow = road && road.key === routeKey ? road.r : null;
+  // the booked place's card: how far it is by road and how long the drive takes (straight-line distance until the road is known)
+  const bookKey = step === "booking" && booking?.state === "booked" && s.here && onMap(booking.c) ? `${siteOf(booking.c)}@${s.here.lat.toFixed(3)},${s.here.lng.toFixed(3)}` : null;
+  const [bookRoad, setBookRoad] = React.useState<{ key: string; r: Road | null } | null>(null);
+  React.useEffect(() => {
+    if (!bookKey || !s.here || !booking || !LIVE) return;
+    if (roadsKept.current.has(bookKey)) return void setBookRoad({ key: bookKey, r: roadsKept.current.get(bookKey) ?? null });
+    let gone = false;
+    void call<{ line: [number, number][]; km?: number; m?: number; min?: number | null }>("route", { from: { lat: s.here.lat, lng: s.here.lng }, to: { lat: booking.c.lat as number, lng: booking.c.lng as number } }).then((r) => {
+      const got = r.ok && r.data.line?.length > 1 ? { line: r.data.line, km: r.data.km ?? 0, m: r.data.m ?? null, min: r.data.min ?? null } : null;
+      roadsKept.current.set(bookKey, got);
+      if (!gone) setBookRoad({ key: bookKey, r: got });
+    });
+    return () => {
+      gone = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookKey]);
+  const bookRoadNow = bookRoad && bookRoad.key === bookKey ? bookRoad.r : null;
+  const trip = !booking || !s.here || !onMap(booking.c) ? null : bookRoadNow ? { far: roadFar(bookRoadNow), min: bookRoadNow.min } : { far: kmText(kmBetween(s.here, booking.c)), min: null };
   // the drive time and length of that road, shown in turn with Start on the card's button; under 1 km in metres (rounded to 10 m), like Google Maps
   const roadTime = roadNow && roadNow.line.length > 1 ? { min: roadNow.min, far: roadFar(roadNow) } : null;
   // the my-location button, like Google Maps: only once the driver has moved the map away from the blue dot (or to turn the map with the phone when on it)
@@ -1101,6 +1120,7 @@ export default function Home() {
         return booking?.state === "booked" ? (
           <BookingStep
             b={booking}
+            trip={trip}
             onClose={() => setStep(home)}
             onStart={startBooking}
             onDirections={() => directions(booking.c)}

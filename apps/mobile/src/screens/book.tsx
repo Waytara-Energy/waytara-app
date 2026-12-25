@@ -18,7 +18,6 @@ import { Top } from "./amount";
 import { Progress } from "./charging";
 
 const WEEKDAY = new Intl.DateTimeFormat("en-IN", { weekday: "short" });
-const held = `Start within ${HOLD_MIN} min of your time.`;
 
 /** height of half an hour in the calendar */
 const HALF = 34;
@@ -326,6 +325,37 @@ export function BookedStep({ b, moved, onDirections, onDone }: { b: Booking; mov
   );
 }
 
+/** One figure of the row under a booking, with a thin line before it. */
+function Fig({ label, value, line }: { label: string; value: string; line?: boolean }) {
+  return (
+    <View accessible accessibilityLabel={`${label} ${value}`} style={{ flex: 1, alignItems: "center", paddingHorizontal: space.xs, borderLeftWidth: line ? 1 : 0, borderLeftColor: color.line }}>
+      <T s="headline" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
+        {value}
+      </T>
+      <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.3}>
+        {label}
+      </T>
+    </View>
+  );
+}
+/** 12 min, 1 h 5 min */
+const minText = (m: number) => (m < 60 ? `${Math.max(1, Math.round(m))} min` : `${Math.floor(m / 60)} h${Math.round(m % 60) ? ` ${Math.round(m % 60)} min` : ""}`);
+/** 1:42:10, 9:05: the time left, by the second */
+function clockLeft(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? (h >= 24 ? `${Math.floor(h / 24)} d ${h % 24} h` : `${h}:${String(m).padStart(2, "0")}:${ss}`) : `${m}:${ss}`;
+}
+/** When to leave to be there 15 minutes early, from the drive time; or the same advice without it. */
+function leaveText(b: Booking, drive: number | null, now: number) {
+  const arrive = b.start - EARLY_MIN * MIN;
+  if (drive == null) return `Reach ${EARLY_MIN} min early. You can start then if it is free.`;
+  const leave = arrive - Math.ceil(drive) * MIN;
+  return leave <= now ? `Leave now to be there ${EARLY_MIN} min early.` : `Leave by ${clockText(leave)} to be there ${EARLY_MIN} min early.`;
+}
+
 /** One short line with an ⓘ in front: what to know about a booking, nothing more. */
 const Note = ({ text, style }: { text: string; style?: object }) => (
   <View style={[{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: space.l }, style]}>
@@ -337,7 +367,7 @@ const Note = ({ text, style }: { text: string; style?: object }) => (
 );
 
 /** The booking until it starts, and then the minutes the charger is held. */
-export function BookingStep({ b, onClose, onStart, onDirections, onMove, onCancel }: { b: Booking; onClose: () => void; onStart: () => void; onDirections: () => void; onMove: () => void; onCancel: () => void }) {
+export function BookingStep({ b, trip, onClose, onStart, onDirections, onMove, onCancel }: { b: Booking; /** how far the place is from the driver and the drive in minutes, when known */ trip?: { far: string; min: number | null } | null; onClose: () => void; onStart: () => void; onDirections: () => void; onMove: () => void; onCancel: () => void }) {
   const now = useNow();
   const short = useShort();
   const [sure, setSure] = React.useState(false);
@@ -365,7 +395,7 @@ export function BookingStep({ b, onClose, onStart, onDirections, onMove, onCance
             {clockText(b.start)}
           </T>
           <T s="subhead" c={color.text2} center>
-            {dayName(b.start, now)}, until {clockText(b.end)} · {inText(b.start - now)}
+            {dayName(b.start, now)}, until {clockText(b.end)}
           </T>
         </View>
       )}
@@ -373,7 +403,15 @@ export function BookingStep({ b, onClose, onStart, onDirections, onMove, onCance
         {carName(b.car)}
         {b.car.plate ? <T s="subhead" c={color.text2}>{` · ${b.car.plate}`}</T> : null}
       </T>
-      <Note style={{ marginTop: space.s, minHeight: 24 }} text={sure ? "Cancel it? Nothing has been paid." : hold ? `Kept for you until ${clockText(holdEnd(b))}.` : `${held} Up to ${EARLY_MIN} min early if free.`} />
+      {hold || sure ? null : (
+        // like the figures while charging: how far, the drive, and the time left to the booking, counting down
+        <View style={{ flexDirection: "row", marginTop: space.l }}>
+          <Fig label="Away" value={trip?.far ?? "–"} />
+          <Fig label="Drive" value={trip?.min != null ? minText(trip.min) : "–"} line />
+          <Fig label="Starts in" value={clockLeft(b.start - now)} line />
+        </View>
+      )}
+      <Note style={{ marginTop: space.m, minHeight: 24 }} text={sure ? "Cancel it? Nothing has been paid." : hold ? `Kept for you until ${clockText(holdEnd(b))}.` : leaveText(b, trip?.min ?? null, now)} />
       <View style={{ flexDirection: "row", gap: space.m, marginTop: space.l, marginHorizontal: space.l - pad }}>
         {sure ? (
           <>
@@ -398,12 +436,6 @@ export function BookingStep({ b, onClose, onStart, onDirections, onMove, onCance
       <View style={{ height: space.s }} />
     </View>
   );
-}
-
-function inText(ms: number): string {
-  const min = Math.max(1, Math.ceil(ms / MIN));
-  const days = Math.floor(min / 1440);
-  return days ? `in ${days} ${days === 1 ? "day" : "days"}` : `in ${minutesText(min)}`;
 }
 
 /** The 10 minutes went by without a charge. */
