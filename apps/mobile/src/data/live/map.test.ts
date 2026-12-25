@@ -50,8 +50,8 @@ describe("whether it can be used", () => {
   it("is kept for a booking from 5 minutes before it", () => {
     expect(stateOf("offline", taken(4, 60), NOW)).toMatchObject({ state: "busy", why: "Booked until 12:30 pm" });
     expect(stateOf("free", taken(60, 120), NOW)).toMatchObject({ state: "free", update: "Booked from 12:30 pm" });
-    // a booking on another day says which day, and its hours
-    expect(stateOf("free", taken(24 * 60, 25 * 60), NOW).update).toMatch(/^Booked tomorrow \d/);
+    // a booking on another day is not shown on the card
+    expect(stateOf("free", taken(24 * 60, 25 * 60), NOW).update).toBeUndefined();
     expect(stateOf("free", taken(60, 120, { mine: true }), NOW).update).toBeUndefined();
     expect(stateOf("free", taken(-60, -1), NOW).taken).toBeUndefined();
   });

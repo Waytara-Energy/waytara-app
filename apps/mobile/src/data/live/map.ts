@@ -117,16 +117,6 @@ const backText = (iso: string | null, now: number) => {
   return `Back ${/^To/.test(when) ? when[0].toLowerCase() + when.slice(1) : `on ${when}`}`;
 };
 
-/** When the next booking is: "from 12:30 pm" today, "tomorrow 10:54 – 11:54 am", "Sat 9 – 10 am". */
-function aheadWhen(from: number, to: number, now: number) {
-  const day = dayName(from, now);
-  if (day === "Today") return `from ${clockText(from)}`;
-  const a = clockText(from);
-  const b = clockText(to);
-  const m = a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a;
-  return `${day === "Tomorrow" ? "tomorrow" : day} ${m} – ${b}`;
-}
-
 /** Whether it can be used now, and why not. */
 export function stateOf(
   a: Availability | undefined,
@@ -137,7 +127,8 @@ export function stateOf(
 ): Pick<Charger, "state" | "plugged" | "why" | "freeInMin" | "down" | "back" | "update" | "taken"> {
   const t = s?.taken && Date.parse(s.taken.to) > now ? s.taken : null;
   const taken = t ? { start: Date.parse(t.from), end: Date.parse(t.to), mine: t.mine } : undefined;
-  const ahead = t && !t.mine && !holds(t, now) ? `${t.block ? "Kept by the site" : "Booked"} ${aheadWhen(Date.parse(t.from), Date.parse(t.to), now)}` : "";
+  // only a booking later today: one on another day says nothing about now (the booking calendar shows those)
+  const ahead = t && !t.mine && !holds(t, now) && dayName(Date.parse(t.from), now) === "Today" ? `${t.block ? "Kept by the site" : "Booked"} from ${clockText(Date.parse(t.from))}` : "";
   const update = [s?.update, open ? "" : "The site is closed at this hour", ahead].filter(Boolean).join(" · ") || undefined;
   const none = { plugged: false, why: undefined, freeInMin: undefined, down: undefined, back: undefined, update, taken };
   if (a === "yours") return { ...none, state: "busy", why: "Your car is charging" };
