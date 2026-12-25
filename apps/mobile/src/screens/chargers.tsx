@@ -164,6 +164,8 @@ export function Price({ c, left }: { c: Charger; /** at the left edge, with room
 
 /** The one thing under the price, the most useful first: a notice about the place, an offer, the rating, what is there, the hours. */
 export function belowOf(c: Charger): "notice" | "offer" | "rating" | "facilities" | "hours" | null {
+  // in use: when it is free and how to hear about it, in place of everything else
+  if (toneOf(c) === "inUse") return "notice";
   if (c.update || (c.state === "off" && c.back) || (c.state === "busy" && c.freeInMin)) return "notice";
   if (c.allowance || c.offer || c.offers?.length) return "offer";
   if (c.rating && c.rating.count > 0) return "rating";
@@ -173,9 +175,21 @@ export function belowOf(c: Charger): "notice" | "offer" | "rating" | "facilities
 }
 
 /** The line under the price; nothing when there is nothing to say (the price then stands in the middle). */
-export function Extras({ c }: { c: Charger }) {
+export function Extras({ c, told }: { c: Charger; /** Notify is on for it */ told?: boolean }) {
   const what = belowOf(c);
   const row = { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, minHeight: 36 } as const;
+  if (what === "notice" && toneOf(c) === "inUse") {
+    const now = c.state === "busy" && c.freeInMin ? `Free in about ${c.freeInMin} min.` : c.plugged ? "A car is plugged in." : "In use now.";
+    const then = told ? "We will tell you when it is free." : "Turn on Notify to hear when it is free.";
+    return (
+      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.amberFill }}>
+        <Clock3 size={16} color={color.amber} />
+        <T s="footnote" c={color.amber} numberOfLines={2} style={{ flexShrink: 1, fontFamily: "Poppins_500Medium" }}>
+          {`${now} ${then}`}
+        </T>
+      </View>
+    );
+  }
   if (what === "notice") {
     // in use: the minutes until it is free, then the site's notice; under maintenance: when it is back. In the state's colour
     const busy = c.state === "busy" && !!c.freeInMin;
@@ -357,7 +371,7 @@ export function ChargersStep({ list, at, onAt, km, drive, width, onOpen, onCharg
                 {/* the price, and one line under it; with nothing to say the price stands in the middle of the same space */}
                 <View style={{ height: BODY, justifyContent: "center", gap: space.s }}>
                   <Price c={x} />
-                  {below ? <Extras c={x} /> : null}
+                  {below ? <Extras c={x} told={told.includes(x.id)} /> : null}
                 </View>
               </View>
             </Press>

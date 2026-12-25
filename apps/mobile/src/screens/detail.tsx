@@ -1,8 +1,9 @@
 import * as React from "react";
-import { Dimensions, Keyboard, ScrollView, TextInput, View } from "react-native";
+import { Dimensions, Keyboard, Modal, Pressable, ScrollView, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeOut, runOnJS, useSharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CalendarPlus, Clock, Heart, Info, LifeBuoy, MapPin, Navigation, SquarePen, Star, Tag, type LucideIcon } from "lucide-react-native";
 import { router } from "expo-router";
 import { clockText, DAY_NAME } from "@/data/manage";
@@ -11,7 +12,7 @@ import { hoursText, kmText, placeText, stateText, type Charger, type Review } fr
 import type { Charge } from "@/data/store";
 import { Button, Circle, Press } from "@/ui/buttons";
 import { T } from "@/ui/text";
-import { bgAlpha, color, pad, radius, size, space } from "@/ui/tokens";
+import { bgAlpha, color, edge, pad, radius, size, space, widest } from "@/ui/tokens";
 import { ChargeButton, Price, toneOf } from "./chargers";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
@@ -75,8 +76,12 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  */
 export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall, onRate, onReview }: Props) {
   const bookable = c.state !== "off" && c.bookable !== false;
+  // a plug that is not free, pressed: a card at the bottom about it, with Notify, Book and Close
+  const [about, setAbout] = React.useState<string | null>(null);
+  const shown = about ? (place.find((x) => x.id === about) ?? null) : null;
   return (
     <View style={{ flex: 1 }}>
+      {shown ? <PlugAbout x={shown} told={told && shown.id === c.id} onTell={onTell} onBook={shown.state !== "off" && shown.bookable !== false ? onBook : undefined} onClose={() => setAbout(null)} /> : null}
       {bare === undefined ? <GestureDetector gesture={drag(tall, onTall, onClose)}>
         <View style={{ paddingTop: space.s, paddingHorizontal: pad, paddingBottom: space.m }}>
           {bare === undefined ? (
@@ -105,7 +110,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
           </View>
         </View>
       </GestureDetector> : null}
-      <Sheet c={c} onRate={onRate} onReview={onReview} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={onPick} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
+      <Sheet c={c} onRate={onRate} onReview={onReview} bare={bare !== undefined} onScrolled={onScrolled} photos={photos} mins={mins} km={km} place={place} onPick={(x) => { onPick(x); if (toneOf(x) || x.state !== "free") setAbout(x.id); }} charges={charges} tall={tall} onDown={onClose} onUp={() => onTall(true)} room={bare === undefined ? space.l : 120 + bare} head={head ?? 0} />
       {bare === undefined ? (
         <View style={{ flexDirection: "row", gap: space.m, paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.l, borderTopWidth: 0.5, borderTopColor: color.line }}>
           <ChargeButton c={c} told={told} charging={charging} onTell={onTell} onCharge={onCharge} price />
@@ -123,6 +128,72 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
         </View>
       )}
     </View>
+  );
+}
+
+/** One plug that is not free: what it is, why it cannot be used now and when it can, with Notify, Book and Close. */
+function PlugAbout({ x, told, onTell, onBook, onClose }: { x: Charger; told: boolean; onTell: () => void; onBook?: () => void; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const k = toneOf(x) ?? (x.state === "busy" ? "inUse" : undefined);
+  const ink = k === "inUse" ? color.amber : k === "service" ? color.service : color.text3;
+  const now =
+    k === "inUse"
+      ? x.state === "busy" && x.freeInMin
+        ? `In use. Free in about ${x.freeInMin} min.`
+        : x.plugged
+          ? "A car is plugged in."
+          : "In use now."
+      : x.state === "off" && x.down === "maintenance"
+        ? `Under maintenance.${x.back ? ` ${x.back}.` : ""}`
+        : x.state === "off"
+          ? "Offline. It cannot be used right now."
+          : stateText(x);
+  const canTell = k === "inUse" || k === "service";
+  const when = k === "service" ? "it is working again" : "it is free";
+  const then = canTell ? (told ? `We will tell you when ${when}.` : `Turn on Notify to hear when ${when}.`) : "";
+  // after the card has gone, so what runs can open its own page
+  const then_ = (run: () => void) => () => {
+    onClose();
+    setTimeout(run, 120);
+  };
+  return (
+    <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+      <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", backgroundColor: color.scrim }}>
+        <Pressable accessibilityLabel="Close" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
+        <Animated.View entering={FadeInDown.duration(240)} accessibilityViewIsModal style={{ width: "100%", maxWidth: widest.card + edge * 2, paddingHorizontal: edge, paddingBottom: insets.bottom + edge }}>
+          <View style={{ padding: pad, paddingBottom: space.l, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 0.5, borderColor: color.line }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
+              <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", backgroundColor: color.well, borderWidth: 1.5, borderColor: ink }}>
+                {x.plug && isPlug(x.plug) ? <PlugIcon plug={x.plug} at={38} /> : <KindIcon kind={kindOf(x)} at={36} ink={color.text} />}
+              </View>
+              <View style={{ flex: 1 }}>
+                <T s="title3" accessibilityRole="header" numberOfLines={1}>
+                  {x.plug || x.label}
+                </T>
+                <T s="footnote" c={color.text2} numberOfLines={1}>
+                  {[x.label !== x.plug ? x.label : null, x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
+                </T>
+              </View>
+            </View>
+            <T s="headline" c={ink} style={{ marginTop: space.l }}>
+              {now}
+            </T>
+            {then ? (
+              <T s="subhead" c={color.text2} style={{ marginTop: space.xs }}>
+                {then}
+              </T>
+            ) : null}
+            <View style={{ gap: space.m, marginTop: space.xl }}>
+              {canTell ? <Button tone={k === "service" ? "service" : "inUse"} title={told ? "Turn the alert off" : "Notify me"} onPress={then_(onTell)} /> : null}
+              <View style={{ flexDirection: "row", gap: space.m }}>
+                {onBook ? <Button title="Book a time" icon={CalendarPlus} quiet onPress={then_(onBook)} style={{ flex: 1 }} /> : null}
+                <Button title="Close" quiet onPress={onClose} style={{ flex: 1 }} />
+              </View>
+            </View>
+          </View>
+        </Animated.View>
+      </Animated.View>
+    </Modal>
   );
 }
 
@@ -231,12 +302,6 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
                       <T s="caption" c={color.text2} numberOfLines={1} maxFontSizeMultiplier={1.2}>
                         {[x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
                       </T>
-                      {/* not free: when it frees up or comes back, in its colour */}
-                      {x.state === "free" && !k ? null : (
-                        <T s="caption" c={k === "inUse" ? color.amber : k === "service" ? color.service : color.text3} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_500Medium" }}>
-                          {k === "inUse" && x.freeInMin ? `Free in ${x.freeInMin} min` : k === "service" && x.back ? x.back : stateText(x)}
-                        </T>
-                      )}
                     </View>
                   </Press>
                 );
