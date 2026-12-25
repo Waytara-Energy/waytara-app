@@ -23,6 +23,8 @@ export interface Pin {
 }
 
 const TONE = { free: "#16a862", busy: "#f59e0b", off: "#7c8782" };
+/** A pin's colour: a free charger takes the app's colour (WayTara green, or sage). */
+const toneOf = (s: Pin["state"]) => (s === "free" && theme.accent === "sage" ? "#76B19F" : TONE[s]);
 const RANK = { free: 0, busy: 1, off: 2 };
 
 /** One mark on the map: a single place, or a bubble of places that would touch at this zoom. */
@@ -171,7 +173,7 @@ export default function ChargeMap({ scheme, accent, pins, quiet, selected, me, t
         }
         x.el.setAttribute("aria-label", p.label);
         x.el.style.width = x.el.style.height = "44px";
-        dot.style.background = TONE[p.state];
+        dot.style.background = toneOf(p.state);
         dot.style.transform = p.id === selected ? "scale(1.35)" : "scale(1)";
         // the chosen one is on top, then the ones that work
         x.el.style.zIndex = p.id === selected ? "4" : p.state === "free" ? "2" : p.state === "busy" ? "1" : "0";
@@ -180,8 +182,8 @@ export default function ChargeMap({ scheme, accent, pins, quiet, selected, me, t
         const at = Math.round(Math.min(56, 36 + Math.log2(g.chargers) * 4));
         x.el.style.width = x.el.style.height = `${at + 8}px`;
         dot.style.width = dot.style.height = `${at}px`;
-        dot.style.background = TONE[g.state];
-        dot.style.boxShadow = `0 0 0 6px ${TONE[g.state]}33,0 4px 14px rgba(0,0,0,.6)`;
+        dot.style.background = toneOf(g.state);
+        dot.style.boxShadow = `0 0 0 6px ${toneOf(g.state)}33,0 4px 14px rgba(0,0,0,.6)`;
         dot.textContent = String(g.chargers);
         x.el.setAttribute("aria-label", `${g.chargers} chargers at ${g.pins.length} places here. Zoom in`);
         x.el.style.zIndex = "3";
@@ -193,7 +195,7 @@ export default function ChargeMap({ scheme, accent, pins, quiet, selected, me, t
     spots.current = want;
   };
   const spots = React.useRef(new Map<string, Spot>());
-  React.useEffect(() => draw.current(), [pins, quiet, selected]);
+  React.useEffect(() => draw.current(), [pins, quiet, selected, accent]);
   // grouped again only when the zoom passes a whole level
   React.useEffect(() => {
     const m = map.current;

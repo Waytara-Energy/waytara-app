@@ -13,7 +13,7 @@ import { color, pad, radius, size, space, type } from "@/ui/tokens";
 import { carPicture } from "@/data/car-picture";
 import { payPrice } from "@/data/chargers";
 import { broke, WHY_TEXT } from "@/data/ending";
-import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
+import { billOf, kwh2, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { kmFor } from "@/data/vehicles";
 import { PAY_NAME, type Charge, type Live } from "@/data/store";
 import { Top } from "./amount";
@@ -117,7 +117,7 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
 /** Everything that was asked for is in the car. Meter readings come some seconds apart, so it can be a little more. */
 const isFull = (live: Live) => live.target !== null && live.kwh >= live.target;
 /** "0.2 of 0.5 kWh"; only "0.6 kWh" once it is full, never "0.6 of 0.5 kWh" */
-const soFar = (live: Live) => (live.target === null || isFull(live) ? kwhText(live.kwh) : `${live.kwh.toFixed(2)} of ${kwhText(live.target)}`);
+const soFar = (live: Live) => (live.target === null || isFull(live) ? kwhText(live.kwh) : `${kwh2(live.kwh)} of ${kwhText(live.target)}`);
 
 /** The person's own car, with a thin bar that fills toward the target, the kWh and the range added under it. */
 function CarCharging({ live, short }: { live: Live; short: boolean }) {

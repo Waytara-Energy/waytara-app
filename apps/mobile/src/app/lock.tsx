@@ -5,7 +5,7 @@ import { ArrowLeft, Zap } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { clockText, HOLD_MIN } from "@/data/booking";
 import { CHARGERS, payPrice } from "@/data/chargers";
-import { billOf, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
+import { billOf, kwh2, kwhText, minutesFor, minutesText, rupees } from "@/data/money";
 import { WORDING } from "@/data/notices";
 import { useStore } from "@/data/store";
 import { goBack } from "@/ui/back";
@@ -50,7 +50,7 @@ export default function Lock() {
         <View accessible accessibilityLabel={`Charging, ${left} left`} style={{ alignSelf: "center", height: 37, width: 232, borderRadius: 19, backgroundColor: "#000", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.m, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" }}>
           <Zap size={18} color={color.greenText} fill={color.greenText} />
           <T s="footnote" c={color.greenText} maxFontSizeMultiplier={1} style={{ fontFamily: "Poppins_600SemiBold", fontVariant: ["tabular-nums"] }}>
-            {run.kwh.toFixed(2)} kWh
+            {kwh2(run.kwh)} kWh
           </T>
         </View>
         <T s="headline" center c={color.text2} style={{ marginTop: space.l }}>
@@ -85,7 +85,7 @@ export default function Lock() {
           </View>
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: space.s }}>
             <T s="footnote" maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
-              {run.kwh.toFixed(2)} of {kwhText(target)}
+              {kwh2(run.kwh)} of {kwhText(target)}
             </T>
             <T s="footnote" c={color.text2} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"] }}>
               {cost} so far

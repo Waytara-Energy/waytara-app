@@ -9,7 +9,7 @@ import Svg, { Path } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
 import { Headset, ReceiptText, Share as ShareIcon } from "lucide-react-native";
 import { LIVE } from "@/data/live/on";
-import { gstIn, minutesFor, minutesText, rupees, taxOf } from "@/data/money";
+import { gstIn, kwhText, minutesFor, minutesText, rupees, taxOf } from "@/data/money";
 import { PAY_NAME, useStore, type Charge } from "@/data/store";
 import { carName } from "@/data/vehicles";
 import { Button, Circle } from "@/ui/buttons";
@@ -242,7 +242,7 @@ function Bill({ x }: { x: Charge }) {
             <View style={{ flexDirection: "row", marginTop: 12, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(22,32,27,0.45)" }}>
               <View accessible style={{ flex: 1, padding: 8 }}>
                 <Small t="Energy" />
-                <P t={`${x.kwh.toFixed(2)} kWh`} bold />
+                <P t={kwhText(x.kwh)} bold />
               </View>
               <View style={{ width: 1, borderLeftWidth: 1, borderStyle: "dashed", borderColor: "rgba(22,32,27,0.45)" }} />
               <View accessible style={{ flex: 1, padding: 8 }}>
@@ -253,7 +253,7 @@ function Bill({ x }: { x: Charge }) {
             {x.soc !== undefined ? <View style={{ marginTop: 8 }}><Row k="Battery at the end" v={`${x.soc}%`} /></View> : null}
             <Cut />
             {x.asked ? <Row k="Asked" v={`${x.asked.toFixed(2)} kWh`} /> : null}
-            <Row k="Delivered" v={`${x.kwh.toFixed(2)} kWh`} />
+            <Row k="Delivered" v={kwhText(x.kwh)} />
             {free ? null : <Row k="Billed" v={`${billed.toFixed(2)} kWh`} bold />}
             <Cut />
             {free ? (
