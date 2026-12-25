@@ -46,7 +46,7 @@ describe("a charger", () => {
     const later = new Date(Date.now() + 3600_000).toISOString();
     const s = t.statusOf({ ...charger, down: "broken", back_text: "Back on Monday" }, [{ starts_at: later, ends_at: later, kept_by_site: false, mine: false }]);
     expect(s.down).toBe("out_of_service");
-    expect(s.update).toBe("Back on Monday");
+    expect([s.back, s.update]).toEqual(["Back on Monday", null]);
     expect(s.taken).toEqual({ from: later, to: later, block: false, mine: false });
     expect(t.statusOf(charger, []).taken).toBeNull();
   });

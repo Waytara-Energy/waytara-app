@@ -108,8 +108,9 @@ function hoursOf(p: WirePlace | null | undefined): Pick<Charger, "open" | "weeke
 /** Nobody else can start from 5 minutes before a taken time. */
 const holds = (t: WireTaken | null | undefined, now: number) => !!t && !t.mine && Date.parse(t.from) <= now + 5 * MIN && Date.parse(t.to) > now;
 
-/** "Back tomorrow, 10 am"; nothing once that time has passed. */
+/** "Back tomorrow, 10 am"; nothing once that time has passed. A text the site wrote itself is shown as it is. */
 const backText = (iso: string | null, now: number) => {
+  if (iso && !/^\d{4}-\d\d-\d\d/.test(iso)) return iso;
   const t = iso ? Date.parse(iso) : NaN;
   if (!(t > now)) return undefined;
   const when = whenText(t, now);

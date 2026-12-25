@@ -117,6 +117,8 @@ export function useLiveAccount(): Account {
   const [typed, setTyped] = React.useState("");
   const [carAt, setCarAt] = React.useState(() => kept("car", ""));
   const [favs, setFavs] = React.useState<string[]>(() => kept("favs", []));
+  // "Notify me": the chargers this driver asked to be told about (kept on the server for 12 hours)
+  const [tell, setTell] = React.useState<string[]>([]);
   const [explained, setExplained] = React.useState(() => ({ rough: false, notify: false, ...kept("explained", {}), location: kept("explained", { location: false }).location, tap: true }));
   const [limitStops, setLimitStops] = React.useState(true);
   const [here, setHere] = React.useState<Here | null>(null);
@@ -292,6 +294,19 @@ export function useLiveAccount(): Account {
     if (session === "in" && was.current === "out") signedIn();
     was.current = session;
   }, [session]);
+  React.useEffect(() => {
+    if (session !== "in") return setTell([]);
+    void call<{ chargers: string[] }>("watch").then((r) => r.ok && setTell(r.data.chargers ?? []));
+  }, [session]);
+  const tellMe = (id: string) => {
+    const on = !tell.includes(id);
+    setTell((x) => (on ? [...x, id] : x.filter((y) => y !== id)));
+    void call<{ chargers: string[] }>("watch", { charger: id, on }).then((r) => {
+      if (r.ok) return setTell(r.data.chargers ?? []);
+      setTell((x) => (on ? x.filter((y) => y !== id) : [...x, id]));
+      say("The alert was not set", r.data.error ?? "Please try again.");
+    });
+  };
 
   useEvery(FAR, found !== null, "map", () => {
     void loadChargers();
@@ -665,8 +680,8 @@ export function useLiveAccount(): Account {
     },
     favs,
     fav: (id) => setFavs((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id])),
-    tell: [],
-    tellMe: none,
+    tell,
+    tellMe,
 
     // bookings
     bookings,

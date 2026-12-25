@@ -20,7 +20,13 @@ const minWords = (m: number) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)
 /** the space for the price and the line under it, the same on every place so the card does not jump */
 const BODY = 76 + 8 + 36 + 24;
 
-/** The chargers grouped by place, each place where its first (nearest) charger is in the list. Every group holds indexes into the list. */
+/** Where a charger stands at its place: free first, then in use, under maintenance, and offline last. */
+const rankOf = (c: Charger) => (c.state === "free" && !c.plugged ? 0 : c.state !== "off" ? 1 : c.down === "maintenance" ? 2 : 3);
+/** The order of a place's chargers: free ones first and the most powerful of them first, then the rest the same way, offline last. */
+export const byUse = (a: Charger, b: Charger) => rankOf(a) - rankOf(b) || (b.kw ?? 0) - (a.kw ?? 0);
+
+/** The chargers grouped by place, each place where its first (nearest) charger is in the list. Every group holds indexes into the list,
+ *  in the order of byUse. */
 export function places(list: Charger[]): number[][] {
   const by = new Map<string, number[]>();
   list.forEach((x, i) => {
@@ -29,7 +35,7 @@ export function places(list: Charger[]): number[][] {
     if (g) g.push(i);
     else by.set(k, [i]);
   });
-  return [...by.values()];
+  return [...by.values()].map((g) => g.sort((i, j) => byUse(list[i], list[j])));
 }
 
 /** The charger a place opens on: the first free one, otherwise the first. */
@@ -171,12 +177,17 @@ export function Extras({ c }: { c: Charger }) {
   const what = belowOf(c);
   const row = { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, minHeight: 36 } as const;
   if (what === "notice") {
-    const text = c.update ?? (c.state === "busy" ? `Free in about ${c.freeInMin} min` : c.back);
-    const warn = !!c.update || c.state === "off";
+    // in use: the minutes until it is free, then the site's notice; under maintenance: when it is back. In the state's colour
+    const busy = c.state === "busy" && !!c.freeInMin;
+    const fixing = c.state === "off" && c.down === "maintenance";
+    const first = busy ? `Free in about ${c.freeInMin} min` : c.state === "off" ? c.back : undefined;
+    const text = [first, c.update].filter(Boolean).join(" · ");
+    const ink = fixing ? color.service : color.amber;
+    const Icon = busy ? Clock3 : fixing ? Wrench : Info;
     return (
-      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: warn ? color.amberFill : color.well }}>
-        {c.state === "busy" && !c.update ? <Clock3 size={16} color={color.amber} /> : <Info size={16} color={color.amber} />}
-        <T s="footnote" c={color.amber} numberOfLines={2} style={{ flexShrink: 1, fontFamily: "Poppins_500Medium" }}>
+      <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: fixing ? "rgba(91,155,240,0.14)" : color.amberFill }}>
+        <Icon size={16} color={ink} />
+        <T s="footnote" c={ink} numberOfLines={2} style={{ flexShrink: 1, fontFamily: "Poppins_500Medium" }}>
           {text}
         </T>
       </View>
@@ -253,8 +264,12 @@ export function ChargeButton({ c, told, charging, onTell, onCharge, kind, price 
   // a car is in it, or it is turned off: its state in colour, and it cannot be pressed
   const tone = toneOf(c);
   if (tone) {
-    const dark = tone === "fault" ? "#FFFFFF" : tone === "service" ? "#1F1400" : "#061A36";
+    const dark = tone === "fault" ? "#FFFFFF" : tone === "service" ? "#061A36" : "#1F1400";
     const word = tone === "inUse" ? "In use" : tone === "service" ? "Maintenance" : "Offline";
+    const leadT = kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={dark} /> : <KindIcon kind={kindOf(c)} at={22} ink={dark} />) : undefined;
+    // in use or under maintenance: the driver can ask to be told when it can be used again
+    if (LIVE && (tone === "inUse" || (tone === "service" && c.state === "off")))
+      return <Button tone={tone} lead={leadT} title={[told ? "Alert on" : "Notify", kw].filter(Boolean).join(" · ")} label={told ? `${c.label}, ${word.toLowerCase()}. You will be told when it is free. Turn the alert off` : `${c.label}, ${word.toLowerCase()}. Tell me when it is free`} onPress={onTell} style={{ flex: 1 }} />;
     return <Button tone={tone} lead={kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={dark} /> : <KindIcon kind={kindOf(c)} at={22} ink={dark} />) : undefined} title={[word, kw].filter(Boolean).join(" · ")} label={`${c.label}, ${word.toLowerCase()}${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}`} disabled style={{ flex: 1 }} />;
   }
   if (c.state === "free") return <Button lead={lead} title={["Available", priced ? `${rupees(c.price)}/kWh` : c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${priced ? `, ${rupees(c.price)} per kilowatt hour` : c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;

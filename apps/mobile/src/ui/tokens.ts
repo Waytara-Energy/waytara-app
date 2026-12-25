@@ -75,10 +75,10 @@ function paletteOf(scheme: Scheme, accent: Accent) {
     me: dark ? "#4C9BFF" : "#2F7FE6",
     amber: dark ? "#FBBF24" : "#8F5400",
     amberFill: dark ? "rgba(251,191,36,0.12)" : "rgba(178,106,0,0.10)",
-    /** a charger in use: a calm blue (the user's choice, 2026-12-25) */
-    inUse: "#5B9BF0",
-    /** a charger under maintenance: the warm amber of a warning, clearly not in use (blue) and not offline (grey) */
-    service: "#E9B949",
+    /** a charger in use: the warm amber of a usage warning */
+    inUse: "#E9B949",
+    /** a charger under maintenance: blue, as status pages show planned maintenance; clearly not in use (amber) or offline (grey) */
+    service: "#5B9BF0",
     /** a charger out of service: red */
     fault: "#EF4444",
     red: dark ? "#FCA5A5" : "#B42318",

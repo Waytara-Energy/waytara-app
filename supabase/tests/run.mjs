@@ -38,6 +38,8 @@ const rows = async (who, sql, params) => {
   return r.rows;
 };
 const one = async (who, sql, params) => (await rows(who, sql, params))[0];
+/** rupees as whole paise, so a sum such as 957.16 + 100 compares equal */
+const paise = (x) => Math.round(Number(x) * 100);
 const count = async (who, sql, params) => Number((await one(who, `select count(*)::int n from (${sql}) x`, params)).n);
 /** must fail, and the message must contain text */
 const refused = async (who, sql, params, text) => {
@@ -517,19 +519,19 @@ await check("a charge paid by UPI before the change that never started goes into
   const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
   const [{ p }] = (await db.query("insert into public.payments (user_id, purpose, amount, charger_id, status, paid_at) values ($1, 'charge', 150, $2, 'paid', now() - interval '3 hours') returning id p", [sid("rahul"), sid("m1")])).rows;
   await db.query("select private.send_refunds()");
-  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 150);
+  eq(paise((await one("rahul", "select balance from public.my_wallet")).balance), paise(before + 150));
   eq(await count("service", "select * from public.refunds where payment_id = $1", [p]), 0, "nothing back to the bank:");
   await db.query("select private.send_refunds()"); // a second run adds nothing
-  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 150);
+  eq(paise((await one("rahul", "select balance from public.my_wallet")).balance), paise(before + 150));
 });
 await check("money taken out of the wallet goes back to the top-up, and returns to the wallet if the bank refuses it", async () => {
   const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
   await keep("rahul", "select public.withdraw(100)");
-  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before - 100);
+  eq(paise((await one("rahul", "select balance from public.my_wallet")).balance), paise(before - 100));
   const r = await one("service", "select id, amount, status from public.refunds where user_id = $1 and reason = 'Taken out of the wallet' order by created_at desc limit 1", [sid("rahul")]);
   eq([Number(r.amount), r.status], [100, "pending"]);
   await db.query("select public.refund_done($1, 'cf_x', null, false)", [r.id]);
-  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before, "back in the wallet:");
+  eq(paise((await one("rahul", "select balance from public.my_wallet")).balance), paise(before), "back in the wallet:");
   await refused("rahul", "select public.withdraw(100000)", [], "More than");
 });
 await check("AutoPay tops a low wallet up once, with the amounts the driver chose", async () => {
@@ -591,11 +593,11 @@ await check("a top-up adds to the wallet once, however often Cashfree says so", 
   await db.query("select public.payment_ordered($1::uuid, $2, true)", [p, p]);
   await db.query("select public.payment_paid($1, 'pay_t3', 'upi', 'UTR3', 'evt_t3', '{}')", [p]);
   await db.query("select public.payment_paid($1, 'pay_t3', 'upi', 'UTR3', 'evt_t3', '{}')", [p]);
-  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 200);
+  eq(paise((await one("rahul", "select balance from public.my_wallet")).balance), paise(before + 200));
   const [{ q }] = await keep("rahul", "select public.new_payment('topup', 300) q");
   await db.query("select public.payment_failed($1, 'evt_t4', '{}')", [q]);
   eq((await one("rahul", "select status from public.payments where id = $1", [q])).status, "failed");
-  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before + 200, "a failed payment adds nothing:");
+  eq(paise((await one("rahul", "select balance from public.my_wallet")).balance), paise(before + 200), "a failed payment adds nothing:");
 });
 await check("a start the charger refuses ends the charge and gives the money back", async () => {
   const [{ id }] = await keep("fathima", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 50) id", [sid("m4")]).catch(() => [{ id: null }]);
@@ -780,6 +782,53 @@ await check("a new phone replaces the old phone's address, sign-out forgets it, 
   await refused("anon", "select public.register_push('x', 'android')", []);
   await refused("rahul", "select * from private.push_live", []);
   await db.query("delete from public.push_tokens where user_id = $1", [sid("rahul")]);
+});
+
+group("Notify me and minutes until free");
+await check("a driver can ask to be told about a charger they may see, and only they see their asks", async () => {
+  await asSample(false);
+  eq((await keep("rahul", "select public.watch_charger($1) r", [sid("m1")]))[0].r, true, "turned on:");
+  eq((await rows("rahul", "select * from public.my_watches() w")).map((r) => r.w), [sid("m1")], "rahul's asks:");
+  eq(await count("fathima", "select * from public.my_watches()"), 0, "fathima sees none of rahul's:");
+  eq(await count("fathima", "select * from public.charger_watches"), 0, "nor in the table:");
+  await refused("anon", "select public.watch_charger($1)", [sid("m1")], "permission denied");
+  await refused("rahul", "insert into public.charger_watches (user_id, charger_id) values ($1, $2)", [sid("rahul"), sid("m2")], "permission denied");
+  eq((await keep("rahul", "select public.watch_charger($1, false) r", [sid("m1")]))[0].r, false, "turned off:");
+  eq(await count("rahul", "select * from public.my_watches()"), 0, "none left:");
+});
+await check("when the charger is available again everyone who asked gets one notification, and the asks end", async () => {
+  const q = (sql, p) => db.query(sql, p);
+  await q("update public.chargers set status = 'charging' where id = $1", [sid("m1")]);
+  await keep("rahul", "select public.watch_charger($1)", [sid("m1")]);
+  const told = async () => Number((await q("select count(*) n from public.notifications where user_id = $1 and kind = 'charger_free' and data->>'charger' = $2", [sid("rahul"), sid("m1")])).rows[0].n);
+  await q("update public.chargers set status = 'finishing' where id = $1", [sid("m1")]);
+  eq(await told(), 0, "not yet free:");
+  await q("update public.chargers set status = 'available' where id = $1", [sid("m1")]);
+  eq(await told(), 1, "told once:");
+  eq(Number((await q("select count(*) n from public.charger_watches where charger_id = $1", [sid("m1")])).rows[0].n), 0, "asks gone:");
+  await q("update public.chargers set status = 'charging' where id = $1", [sid("m1")]);
+  await q("update public.chargers set status = 'available' where id = $1", [sid("m1")]);
+  eq(await told(), 1, "not told again without a new ask:");
+  // maintenance: told when the site ends it
+  await q("update public.chargers set down = 'maintenance' where id = $1", [sid("m1")]);
+  await keep("rahul", "select public.watch_charger($1)", [sid("m1")]);
+  await q("update public.chargers set down = null where id = $1", [sid("m1")]);
+  eq(await told(), 2, "told when maintenance ends:");
+  await q("delete from public.notifications where user_id = $1 and kind = 'charger_free'", [sid("rahul")]);
+});
+await check("anyone who may see a charger in use gets about how many minutes until it is free, never who charges", async () => {
+  const q = (sql, p) => db.query(sql, p);
+  await asSample(false);
+  // the sample world has charges running here already: set aside while this one is looked at
+  const others = (await q("update public.sessions set status = 'stopping' where charger_id = $1 and status in ('starting', 'charging') returning id", [sid("m1")])).rows.map((r) => r.id);
+  const [{ id: se }] = (await q("insert into public.sessions (charger_id, connector_no, user_id, status, pay_method, price_per_kwh, prepaid, target_kwh, kwh, power_kw, started_at) values ($1, 9, $2, 'charging', 'upi', 17, 170, 10, 4, 7.2, now()) returning id", [sid("m1"), sid("rahul")])).rows;
+  const mins = async (who) => (await rows(who, "select * from public.chargers_free_in()")).filter((r) => r.charger_id === sid("m1")).map((r) => r.minutes);
+  eq(await mins("anon"), [50], "6 kWh left at 7.2 kW, for a visitor:");
+  eq(await mins("fathima"), [50], "for another driver:");
+  eq(Object.keys((await rows("anon", "select * from public.chargers_free_in()"))[0] ?? {}).sort(), ["charger_id", "minutes"], "only the charger and the minutes:");
+  await q("delete from public.sessions where id = $1", [se]);
+  eq(await mins("anon"), [], "nothing once no charge runs:");
+  await q("update public.sessions set status = 'charging' where id = any($1::uuid[])", [others]);
 });
 
 group("Removing the sample data");

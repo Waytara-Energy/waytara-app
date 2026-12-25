@@ -160,8 +160,9 @@ function statusOf(c: Row, taken: Taken[]): WireStatus {
   const t = taken.find((x) => Date.parse(x.ends_at) > Date.now());
   return {
     down: c.down === "maintenance" ? "maintenance" : c.down === "broken" ? "out_of_service" : null,
-    back: null,
-    update: [c.sites?.update_text, c.down ? c.back_text : null].filter(Boolean).join(" · ") || null,
+    // when it works again, as the site wrote it ("Back on Saturday, 10 am"), apart from the site's own notice
+    back: c.down ? (c.back_text ?? null) : null,
+    update: c.sites?.update_text ?? null,
     taken: t ? { from: t.starts_at, to: t.ends_at, block: t.kept_by_site, mine: t.mine } : null,
   };
 }
@@ -251,19 +252,22 @@ async function find(params: URLSearchParams): Promise<Res> {
   let read = server().from("chargers").select(CHARGER).is("retired_at", null);
   if (q) read = read.eq("code", q);
   // one call for the price and booked times of every charger this driver may see (was two calls per charger)
-  const [{ data, error }, stars, offers, open, quotes] = await Promise.all([
+  const [{ data, error }, stars, offers, open, quotes, waits] = await Promise.all([
     read,
     ratings(),
     u ? offerTitles() : Promise.resolve(new Map<string, string>()),
     myOpen(u?.id),
     u ? server().rpc("driver_quotes") : Promise.resolve({ data: null, error: null }),
+    // about how many minutes until each charger in use is free (only the minutes, never who charges)
+    server().rpc("chargers_free_in"),
   ]);
+  const wait = new Map(((waits.data as Row[] | null) ?? []).map((w) => [w.charger_id as string, num(w.minutes)]));
   if (error || quotes.error) return no("The chargers could not be read. Try again.", 502);
   // a team member also reads their site's private chargers; the driver map shows only those they may charge at
   const per = (quotes.data ?? null) as Record<string, { quote: Row | null; taken: Taken[] }> | null;
   const list = (data ?? [])
     .filter((c: Row) => !per || c.id in per)
-    .map((c: Row) => found(c, per?.[c.id]?.quote ?? null, offers, stars.get(c.id) ?? null, per?.[c.id]?.taken ?? [], open.some((s) => s.charger_id === c.id), at));
+    .map((c: Row) => ({ ...found(c, per?.[c.id]?.quote ?? null, offers, stars.get(c.id) ?? null, per?.[c.id]?.taken ?? [], open.some((s) => s.charger_id === c.id), at), free_in_min: wait.get(c.id) ?? null }));
   list.sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity));
   return ok({ chargers: list });
 }
@@ -625,6 +629,18 @@ async function walletEntries(body?: Data): Promise<Res> {
   return ok({ entries });
 }
 
+// ---- "Notify me": told when a charger in use or under maintenance can be used again ---------------------------------------------------------
+
+async function watches(body?: Data): Promise<Res> {
+  if (!(await me())) return OUT();
+  if (body?.charger) {
+    const { error } = await server().rpc("watch_charger", { p_charger: String(body.charger), p_on: body.on !== false });
+    if (error) return no(said(error, "The alert was not set. Try again."));
+  }
+  const { data } = await server().rpc("my_watches");
+  return ok({ chargers: ((data as Row[] | null) ?? []).map((r) => (typeof r === "string" ? r : (r.my_watches ?? r.charger_id))) });
+}
+
 // ---- reviews, bookings, cars, family, reports -------------------------------------------------------------------------------------------------------
 
 async function reviews(params: URLSearchParams, body?: Data): Promise<Res> {
@@ -915,6 +931,8 @@ export async function answer(path: string, body?: unknown, method?: "DELETE"): P
         return await walletEntries(b);
       case "reviews":
         return await reviews(params, b);
+      case "watch":
+        return await watches(b);
       case "bookings":
         return await bookings(params, b);
       case "cars":

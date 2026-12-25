@@ -9,7 +9,7 @@ import ChargeMap from "@/map/map";
 import { AllowanceStep, AmountStep, PaidStep } from "@/screens/amount";
 import { AskLocation, AskNotify } from "@/screens/ask";
 import { BookedStep, BookingPill, BookingStep, BookStep, MissedStep } from "@/screens/book";
-import { ChargersStep, firstOf, places } from "@/screens/chargers";
+import { byUse, ChargersStep, firstOf, places } from "@/screens/chargers";
 import { ChargingStep, DoneStep } from "@/screens/charging";
 import { DetailCard } from "@/screens/detail";
 import { FIRST, PayingStep, payingText, PayStep } from "@/screens/pay";
@@ -824,7 +824,7 @@ export default function Home() {
           mins={s.drive(list[at])}
           onScrolled={(away) => (fade.value = withTiming(away ? 1 : 0, { duration: 180 }))}
           c={list[at]}
-          place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site))}
+          place={list.filter((x) => (x.siteId ?? x.site) === (list[at].siteId ?? list[at].site)).sort(byUse)}
           onPick={(x) => setAt(Math.max(0, list.findIndex((y) => y.id === x.id)))}
           km={s.km(list[at])}
           fav={s.favs.includes(list[at].id)}
