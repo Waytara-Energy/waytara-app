@@ -10,9 +10,9 @@ import { phoneText } from "@/screens/sign-in";
 import { Avatar, usePicture } from "@/ui/avatar";
 import { goBack } from "@/ui/back";
 import { Button, Press } from "@/ui/buttons";
+import { CodeBoxes } from "@/ui/code-boxes";
 import { Field } from "@/ui/field";
 import { gated } from "@/ui/gate";
-import { haptic } from "@/ui/haptics";
 import { Page } from "@/ui/page";
 import { useSave } from "@/ui/save";
 import { T } from "@/ui/text";
@@ -26,77 +26,48 @@ function Details() {
   const [name, setName] = React.useState(s.name);
   const [email, setEmail] = React.useState(s.email);
   const [proved, setProved] = React.useState<string | null>(null);
-  // the code step: sent to this address, the code typed, busy, what went wrong
-  const [sentTo, setSentTo] = React.useState<string | null>(null);
-  const [code, setCode] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [wrong, setWrong] = React.useState<string | null>(null);
-  // a new number: typed, the code sent to it, the code typed, busy, what went wrong
-  const [newPhone, setNewPhone] = React.useState(s.phone);
-  const [phoneSent, setPhoneSent] = React.useState(false);
-  const [phoneCode, setPhoneCode] = React.useState("");
-  const [phoneBusy, setPhoneBusy] = React.useState(false);
+  const [phone, setPhone] = React.useState(s.phone);
+  // which one waits for its code, sending now, and what went wrong when sending
+  const [waiting, setWaiting] = React.useState<"phone" | "email" | null>(null);
+  const [sending, setSending] = React.useState<"phone" | "email" | null>(null);
   const [phoneWrong, setPhoneWrong] = React.useState<string | null>(null);
+  const [emailWrong, setEmailWrong] = React.useState<string | null>(null);
   const [saving, save] = useSave();
   React.useEffect(() => {
     void checkedEmail().then(setProved);
   }, []);
+  React.useEffect(() => setPhone(s.phone), [s.phone]);
+
   const clean = email.trim().toLowerCase();
-  const isProved = !!clean && proved === clean;
+  const emailProved = !!clean && proved === clean;
+  const phoneSame = phone === s.phone;
+  const phoneOk = phone.length === 10 && /^[6-9]/.test(phone);
   const ok = nameOk(name) && emailOk(email);
-  const send = async () => {
-    setBusy(true);
-    setWrong(null);
-    const w = await sendEmailCode(clean);
-    setBusy(false);
-    if (w) return setWrong(w);
-    setSentTo(clean);
-    setCode("");
-  };
-  const check = async () => {
-    setBusy(true);
-    setWrong(null);
-    const w = await checkEmailCode(clean, code);
-    if (!w) await s.saveYou(name.trim() || s.name, clean);
-    setBusy(false);
-    if (w) return setWrong(w);
-    haptic.good();
-    setProved(clean);
-    setSentTo(null);
-  };
+
   const sendPhone = async () => {
-    setPhoneBusy(true);
+    setSending("phone");
     setPhoneWrong(null);
-    const w = await sendPhoneChange(newPhone);
-    setPhoneBusy(false);
+    const w = await sendPhoneChange(phone);
+    setSending(null);
     if (w) return setPhoneWrong(w);
-    setPhoneSent(true);
-    setPhoneCode("");
+    setWaiting("phone");
   };
-  const checkPhone = async () => {
-    setPhoneBusy(true);
-    setPhoneWrong(null);
-    const w = await checkPhoneChange(newPhone, phoneCode);
-    if (!w) await s.phoneChanged(newPhone);
-    setPhoneBusy(false);
-    if (w) return setPhoneWrong(w);
-    haptic.good();
-    setPhoneSent(false);
+  const sendEmail = async () => {
+    setSending("email");
+    setEmailWrong(null);
+    const w = await sendEmailCode(clean);
+    setSending(null);
+    if (w) return setEmailWrong(w);
+    setWaiting("email");
   };
-  const stopPhone = () => {
-    setNewPhone(s.phone);
-    setPhoneSent(false);
-    setPhoneWrong(null);
-  };
-  const phoneSame = newPhone === s.phone;
-  const phoneOk = newPhone.length === 10 && /^[6-9]/.test(newPhone) && !phoneSame;
+
   return (
     <Page
       title="Your details"
       foot={
         <Button
           title={saving ? "Saving" : "Save"}
-          disabled={!ok || saving || (name === s.name && email === s.email)}
+          disabled={!ok || saving || !!waiting || (name === s.name && email === s.email)}
           onPress={() =>
             void save(
               () => s.saveYou(name.trim(), email.trim()),
@@ -116,104 +87,83 @@ function Details() {
           </View>
         </Press>
       </View>
-      <View style={{ gap: space.l }}>
+      <View style={{ gap: space.xl }}>
         <Labelled text="Name">
           <Field label="Name" placeholder="Name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" autoCapitalize="words" />
         </Labelled>
+
         <Labelled text="Mobile">
-          {!phoneSent ? (
-            <Field
-              label="Mobile number"
-              placeholder="Mobile number"
-              lead="+91"
-              value={phoneText(newPhone)}
-              onChangeText={(t) => {
-                setNewPhone(t.replace(/\D/g, "").slice(0, 10));
-                setPhoneWrong(null);
+          <Field
+            label="Mobile number"
+            placeholder="Mobile number"
+            lead="+91"
+            value={phoneText(phone)}
+            onChangeText={(t) => {
+              setPhone(t.replace(/\D/g, "").slice(0, 10));
+              setPhoneWrong(null);
+            }}
+            editable={waiting !== "phone"}
+            keyboardType="number-pad"
+            autoComplete="tel"
+            textContentType="telephoneNumber"
+            style={waiting === "phone" ? { color: color.text2 } : undefined}
+            tail={waiting === "phone" ? <View style={{ width: 10 }} /> : phoneSame ? <Verified /> : phoneOk ? <Act title="Verify" busy={sending === "phone"} onPress={() => void sendPhone()} /> : undefined}
+          />
+          {waiting === "phone" ? (
+            <CodeBoxes
+              to={`+91 ${phoneText(phone)}`}
+              check={async (c) => {
+                const w = await checkPhoneChange(phone, c);
+                if (!w) await s.phoneChanged(phone);
+                return w;
               }}
-              keyboardType="number-pad"
-              autoComplete="tel"
-              textContentType="telephoneNumber"
-              tail={
-                phoneSame ? (
-                  <View style={{ paddingHorizontal: 10 }}>
-                    <BadgeCheck size={18} strokeWidth={2} color={color.greenText} accessibilityLabel="Verified" />
-                  </View>
-                ) : phoneOk ? (
-                  <Act title="Send code" busy={phoneBusy} onPress={() => void sendPhone()} />
-                ) : undefined
-              }
+              resend={() => sendPhoneChange(phone)}
+              onCancel={() => {
+                setWaiting(null);
+                setPhone(s.phone);
+              }}
+              onDone={() => setWaiting(null)}
             />
-          ) : (
-            <Field
-              label={`Code sent to +91 ${phoneText(newPhone)}`}
-              placeholder="6-digit code"
-              value={phoneCode}
-              onChangeText={(t) => setPhoneCode(t.replace(/\D/g, "").slice(0, 6))}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
-              autoFocus
-              tail={<Act title="Verify" busy={phoneBusy} disabled={phoneCode.length !== 6} onPress={() => void checkPhone()} />}
-            />
-          )}
-          {phoneSent ? (
-            <Hint text={`Code sent to +91 ${phoneText(newPhone)}`} wrong={phoneWrong} again={() => void sendPhone()} onCancel={stopPhone} />
           ) : phoneWrong ? (
-            <T s="footnote" c={color.red}>
-              {phoneWrong}
-            </T>
+            <Wrong text={phoneWrong} />
           ) : null}
         </Labelled>
+
         <Labelled text="E-mail for invoices">
-          {sentTo === clean && !isProved ? (
-            <Field
-              label={`Code sent to ${clean}`}
-              placeholder="6-digit code"
-              value={code}
-              onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
-              autoFocus
-              tail={<Act title="Verify" busy={busy} disabled={code.length !== 6} onPress={() => void check()} />}
-            />
-          ) : (
-            <Field
-              label="Email"
-              placeholder="Email"
-              value={email}
-              onChangeText={(t) => {
-                setEmail(t);
-                setSentTo(null);
-                setWrong(null);
+          <Field
+            label="Email"
+            placeholder="Email"
+            value={email}
+            onChangeText={(t) => {
+              setEmail(t);
+              setEmailWrong(null);
+            }}
+            editable={waiting !== "email"}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="emailAddress"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={waiting === "email" ? { color: color.text2 } : undefined}
+            tail={waiting === "email" ? <View style={{ width: 10 }} /> : !clean || !emailOk(email) ? undefined : emailProved ? <Verified /> : <Act title="Verify" busy={sending === "email"} onPress={() => void sendEmail()} />}
+          />
+          {waiting === "email" ? (
+            <CodeBoxes
+              to={clean}
+              check={async (c) => {
+                const w = await checkEmailCode(clean, c);
+                if (!w) await s.saveYou(name.trim() || s.name, clean);
+                return w;
               }}
-              keyboardType="email-address"
-              autoComplete="email"
-              textContentType="emailAddress"
-              autoCapitalize="none"
-              autoCorrect={false}
-              tail={
-                !clean || !emailOk(email) ? undefined : isProved ? (
-                  <View style={{ paddingHorizontal: 10 }}>
-                    <BadgeCheck size={18} strokeWidth={2} color={color.greenText} accessibilityLabel="Verified" />
-                  </View>
-                ) : (
-                  <Act title="Verify" busy={busy} onPress={() => void send()} />
-                )
-              }
+              resend={() => sendEmailCode(clean)}
+              onCancel={() => setWaiting(null)}
+              onDone={() => {
+                setProved(clean);
+                setWaiting(null);
+              }}
             />
-          )}
-          {sentTo === clean && !isProved ? (
-            <Hint text={`Code sent to ${clean}`} wrong={wrong} again={() => void send()} onCancel={() => setSentTo(null)} />
-          ) : wrong ? (
-            <T s="footnote" c={color.red}>
-              {wrong}
-            </T>
-          ) : clean && emailOk(email) && !isProved ? (
-            <T s="footnote" c={color.text3}>
-              Not verified
-            </T>
+          ) : emailWrong ? (
+            <Wrong text={emailWrong} />
           ) : null}
         </Labelled>
       </View>
@@ -221,16 +171,25 @@ function Details() {
   );
 }
 
-/** A short green action inside a field: "Change", "Send code", "Verify". */
-function Act({ title, label, busy, disabled, onPress }: { title: string; label?: string; busy?: boolean; disabled?: boolean; onPress: () => void }) {
+/** Proved: a small green tick and the word, quiet. */
+const Verified = () => (
+  <View accessible accessibilityLabel="Verified" style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10 }}>
+    <BadgeCheck size={16} strokeWidth={2.25} color={color.greenText} />
+    <T s="footnote" c={color.greenText} style={{ fontFamily: "Poppins_600SemiBold" }}>
+      Verified
+    </T>
+  </View>
+);
+
+/** The one action inside a field: a green word, nothing around it. */
+function Act({ title, busy, onPress }: { title: string; busy?: boolean; onPress: () => void }) {
   return (
-    <Press label={label ?? title} disabled={disabled || busy} onPress={onPress}>
-      {/* drawn anew when it turns on: Android keeps the square corners if only the fill changes */}
-      <View key={disabled ? "off" : "on"} style={{ minHeight: 40, minWidth: 44, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", borderRadius: 20, borderCurve: "continuous", overflow: "hidden", backgroundColor: disabled ? "transparent" : color.greenFill }}>
+    <Press label={title} disabled={busy} onPress={onPress}>
+      <View style={{ minHeight: 44, minWidth: 64, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" }}>
         {busy ? (
           <ActivityIndicator size="small" color={color.greenText} />
         ) : (
-          <T s="footnote" c={disabled ? color.text3 : color.greenText} style={{ fontFamily: "Poppins_600SemiBold" }}>
+          <T s="subhead" c={color.greenText} style={{ fontFamily: "Poppins_600SemiBold" }}>
             {title}
           </T>
         )}
@@ -239,28 +198,11 @@ function Act({ title, label, busy, disabled, onPress }: { title: string; label?:
   );
 }
 
-/** One quiet line under a field: where the code went, what went wrong, Resend and Cancel. */
-function Hint({ text, wrong, again, onCancel }: { text?: string; wrong: string | null; again?: () => void; onCancel: () => void }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
-      <T s="footnote" c={wrong ? color.red : color.text3} style={{ flex: 1 }} numberOfLines={2}>
-        {wrong ?? text ?? ""}
-      </T>
-      {again ? (
-        <Press label="Send the code again" onPress={again}>
-          <T s="footnote" c={color.greenText} style={{ fontFamily: "Poppins_600SemiBold", paddingVertical: 6 }}>
-            Resend
-          </T>
-        </Press>
-      ) : null}
-      <Press label="Cancel" onPress={onCancel}>
-        <T s="footnote" c={color.text2} style={{ fontFamily: "Poppins_600SemiBold", paddingVertical: 6 }}>
-          Cancel
-        </T>
-      </Press>
-    </View>
-  );
-}
+const Wrong = ({ text }: { text: string }) => (
+  <T s="footnote" c={color.red} accessibilityLiveRegion="polite">
+    {text}
+  </T>
+);
 
 const Labelled = ({ text, children }: { text: string; children: React.ReactNode }) => (
   <View style={{ gap: space.s }}>

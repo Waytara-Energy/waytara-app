@@ -97,17 +97,17 @@ export async function sendPhoneChange(phone: string): Promise<string | null> {
   const { server } = await import("../server/client");
   const { error } = await server().auth.updateUser({ phone: `+91${phone}` });
   if (!error) return null;
-  if (/already|registered|exists/i.test(error.message)) return "This number is already used by another account.";
+  if (/already|registered|exists/i.test(error.message)) return "Used by another account.";
   if (error.status === 429) {
     const wait = /after (\d+) second/.exec(error.message)?.[1];
-    return wait ? `A code was sent a moment ago. Ask again in ${wait} seconds.` : "Too many tries. Wait a while and try again.";
+    return wait ? `Wait ${wait} s before asking again.` : "Too many tries. Wait a while.";
   }
-  return "The code could not be sent. Try again.";
+  return "Could not send. Try again.";
 }
 export async function checkPhoneChange(phone: string, code: string): Promise<string | null> {
   if (!SERVER) return null;
   const { server } = await import("../server/client");
   const { error } = await server().auth.verifyOtp({ phone: `+91${phone}`, token: code, type: "phone_change" });
   if (!error) return null;
-  return /expired|invalid/i.test(error.message) ? "That code is not right, or it is too old." : "The number could not be changed. Try again.";
+  return /expired|invalid/i.test(error.message) ? "Wrong or old code. Try again." : "Could not change it. Try again.";
 }

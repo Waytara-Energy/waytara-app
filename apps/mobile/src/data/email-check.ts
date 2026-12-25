@@ -21,22 +21,22 @@ export async function sendEmailCode(email: string): Promise<string | null> {
   const { server } = await import("./server/client");
   const { error } = await server().auth.updateUser({ email: email.trim().toLowerCase() });
   if (!error) return null;
-  if (error.status === 429) return "A code was sent a moment ago. Wait a minute, then ask for a new one.";
-  if (/already|registered|exists/i.test(error.message)) return "This e-mail is already used by another account.";
-  if (/smtp|mail|disabled|provider/i.test(error.message)) return "E-mail codes cannot be sent yet. Please try again later.";
-  return "The code could not be sent. Check the address and try again.";
+  if (error.status === 429) return "Wait a minute before asking again.";
+  if (/already|registered|exists/i.test(error.message)) return "Used by another account.";
+  if (/smtp|mail|disabled|provider/i.test(error.message)) return "E-mail codes are not on yet.";
+  return "Could not send. Try again.";
 }
 
 /** Checks the code that came by e-mail; what went wrong, or null. */
 export async function checkEmailCode(email: string, code: string): Promise<string | null> {
   const to = email.trim().toLowerCase();
   if (!SERVER) {
-    if (code !== SAMPLE_CODE) return "That code is not right. Check the e-mail and try again.";
+    if (code !== SAMPLE_CODE) return "Wrong code. Try again.";
     sampleChecked = to;
     return null;
   }
   const { server } = await import("./server/client");
   const { error } = await server().auth.verifyOtp({ email: to, token: code, type: "email_change" });
   if (!error) return null;
-  return /expired|invalid/i.test(error.message) ? "That code is not right, or it is too old. Check it, or send a new one." : "The code could not be checked. Try again.";
+  return /expired|invalid/i.test(error.message) ? "Wrong or old code. Try again." : "Could not check. Try again.";
 }
