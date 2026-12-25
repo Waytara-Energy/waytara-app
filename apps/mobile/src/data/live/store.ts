@@ -603,6 +603,8 @@ export function useLiveAccount(): Account {
     email: profile?.driver.email ?? "",
     setEmail: none,
     saveYou: (name, email) => saveProfile({ name, email }),
+    /** the number was changed and proved: load the profile again */
+    phoneChanged: async (_ten: string) => void (await loadMoney()),
     signOut,
     deleteAccount: async () => {
       const r = await saveReport({ problem: "other", text: "Please delete my account and everything you keep about me." });

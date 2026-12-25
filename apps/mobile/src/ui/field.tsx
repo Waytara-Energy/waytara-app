@@ -6,7 +6,7 @@ import { T } from "./text";
 import { color, radius, size, type } from "./tokens";
 
 /** One line of typing: a plain fill, a lead ("+91" or an icon), and a clear button once there is something in it. */
-export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { lead?: string; icon?: LucideIcon; label: string; pill?: boolean }>(function Field({ lead, icon: Icon, label, pill, value, onChangeText, style, ...p }, ref) {
+export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, TextInputProps & { lead?: string; icon?: LucideIcon; label: string; pill?: boolean; /** at the end, in place of the clear button: a short action or a badge */ tail?: React.ReactNode }>(function Field({ lead, icon: Icon, label, pill, tail, value, onChangeText, style, ...p }, ref) {
   const [focus, setFocus] = React.useState(false);
   return (
     <View
@@ -51,7 +51,9 @@ export const Field = React.forwardRef<React.ComponentRef<typeof TextInput>, Text
         // the browser's own focus ring is replaced by the green edge
         style={[{ flex: 1, minWidth: 0, height: size.field - 2, color: color.text, fontSize: type.body.fontSize, fontFamily: type.body.fontFamily, padding: 0 }, { outlineStyle: "none" } as object, style]}
       />
-      {value ? (
+      {tail ? (
+        <View style={{ paddingRight: 6 }}>{tail}</View>
+      ) : value ? (
         <Press label={`Clear ${label.toLowerCase()}`} onPress={() => onChangeText?.("")} buzz={false}>
           <View style={{ width: size.tap, height: size.tap, alignItems: "center", justifyContent: "center" }}>
             <X size={18} color={color.text3} />

@@ -89,3 +89,25 @@ export async function signIn(phone: string, code: string): Promise<string | null
   const r = await call("sign-in", proof);
   return r.ok ? null : errorOf(r, "You could not be signed in. Try again.");
 }
+
+/** Changing the signed-in number: Supabase sends a code to the new number; the old one stays on the account until the code is typed.
+ *  What went wrong, or null. Until SMS goes live only numbers with a test code get one. */
+export async function sendPhoneChange(phone: string): Promise<string | null> {
+  if (!SERVER) return null;
+  const { server } = await import("../server/client");
+  const { error } = await server().auth.updateUser({ phone: `+91${phone}` });
+  if (!error) return null;
+  if (/already|registered|exists/i.test(error.message)) return "This number is already used by another account.";
+  if (error.status === 429) {
+    const wait = /after (\d+) second/.exec(error.message)?.[1];
+    return wait ? `A code was sent a moment ago. Ask again in ${wait} seconds.` : "Too many tries. Wait a while and try again.";
+  }
+  return "The code could not be sent. Try again.";
+}
+export async function checkPhoneChange(phone: string, code: string): Promise<string | null> {
+  if (!SERVER) return null;
+  const { server } = await import("../server/client");
+  const { error } = await server().auth.verifyOtp({ phone: `+91${phone}`, token: code, type: "phone_change" });
+  if (!error) return null;
+  return /expired|invalid/i.test(error.message) ? "That code is not right, or it is too old." : "The number could not be changed. Try again.";
+}

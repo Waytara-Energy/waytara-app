@@ -305,6 +305,7 @@ export function useSampleAccount() {
     setAuto(AUTO_OFF);
     return null;
   };
+  const phoneChanged = async (ten: string) => setPhone(ten);
   const saveYou = async (n: string, e: string): Promise<string | null> => {
     setName(n);
     setEmail(e);
@@ -352,7 +353,7 @@ export function useSampleAccount() {
 
   return {
     // who it is
-    signedIn, signKnown: true, setSignedIn, phone, setPhone, sendCode: async (): Promise<string | null> => null, checkCode, name, setName, email, setEmail, saveYou, signOut,
+    signedIn, signKnown: true, setSignedIn, phone, setPhone, sendCode: async (): Promise<string | null> => null, checkCode, name, setName, email, setEmail, saveYou, phoneChanged, signOut,
     deleteAccount: async (): Promise<string | null> => {
       await signOut();
       return null;
