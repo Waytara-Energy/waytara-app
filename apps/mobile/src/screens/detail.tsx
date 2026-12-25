@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeInDown, FadeOut, runOnJS, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarPlus, Clock, Heart, Info, LifeBuoy, MapPin, Navigation, SquarePen, Star, Tag, type LucideIcon } from "lucide-react-native";
+import { Bell, BellOff, CalendarPlus, Clock, Heart, Info, LifeBuoy, MapPin, Navigation, SquarePen, Star, Tag, type LucideIcon } from "lucide-react-native";
 import { router } from "expo-router";
 import { clockText, DAY_NAME } from "@/data/manage";
 import { FACILITY } from "@/ui/facility";
@@ -184,7 +184,7 @@ function PlugAbout({ x, told, onTell, onBook, onClose }: { x: Charger; told: boo
               </T>
             ) : null}
             <View style={{ gap: space.m, marginTop: space.xl }}>
-              {canTell ? <Button tone={k === "service" ? "service" : "inUse"} title={told ? "Turn the alert off" : "Notify me"} onPress={then_(onTell)} /> : null}
+              {canTell ? <Button tone={k === "service" ? "service" : "inUse"} title={told ? "Turn the alert off" : "Notify me"} icon={told ? BellOff : Bell} onPress={then_(onTell)} /> : null}
               <View style={{ flexDirection: "row", gap: space.m }}>
                 {onBook ? <Button title="Book a time" icon={CalendarPlus} quiet onPress={then_(onBook)} style={{ flex: 1 }} /> : null}
                 <Button title="Close" quiet onPress={onClose} style={{ flex: 1 }} />
