@@ -3,6 +3,7 @@
 -- 12 Wh late. Two fixes, so the driver pays at most what the app showed:
 -- 1. the amount set aside for a kWh charge is the exact price with GST (to the paisa), not rounded up
 -- 2. a kWh charge bills at most the kWh asked for; the few Wh after it are not billed
+-- 3. billed kWh have two decimals, rounded down, so price × kWh on the receipt is its amount
 
 CREATE OR REPLACE FUNCTION private.start_charge(p_charger uuid, p_connector smallint DEFAULT 1, p_vehicle uuid DEFAULT NULL::uuid, p_method pay_method DEFAULT 'wallet'::pay_method, p_kwh numeric DEFAULT NULL::numeric, p_amount numeric DEFAULT NULL::numeric, p_payment uuid DEFAULT NULL::uuid, p_booking uuid DEFAULT NULL::uuid, p_source start_source DEFAULT 'app'::start_source)
  RETURNS uuid
@@ -89,6 +90,8 @@ begin
   v_priced := greatest(0, se.kwh - v_free);
   -- the charger stops a few seconds after the asked kWh: those few Wh are not billed, so the driver never pays more than the amount shown
   if se.target_kwh is not null and se.pay_method <> 'free' then v_priced := least(v_priced, greatest(0, se.target_kwh - v_free)); end if;
+  -- billed kWh have two decimals, rounded down: the receipt's price × kWh then gives its amount exactly
+  v_priced := floor(v_priced * 100) / 100;
   -- free with no kWh limit (a list price of "free" without limits, or a charge the site's team started)
   if se.pay_method = 'free' and (se.source = 'team' or (se.free_kwh = 0 and se.access_entry_id is not null)) then
     v_free := se.kwh; v_priced := 0;

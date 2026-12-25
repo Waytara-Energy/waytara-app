@@ -500,7 +500,7 @@ async function history(): Promise<Res> {
   if (!u) return OUT();
   const db = server();
   const [{ data: s }, { data: p }, { data: me1 }] = await Promise.all([
-    db.from("sessions").select("*, chargers(name, sites(name, seller_name, seller_gstin))").eq("user_id", u.id).order("created_at", { ascending: false }).limit(200),
+    db.from("sessions").select("*, chargers(name, code, sites(name, seller_name, seller_gstin)), vehicles(brand, model, plate)").eq("user_id", u.id).order("created_at", { ascending: false }).limit(200),
     db.from("payments").select("*").eq("user_id", u.id).order("created_at", { ascending: false }).limit(200),
     db.from("profiles").select("phone").eq("id", u.id).maybeSingle(),
   ]);
@@ -533,6 +533,14 @@ async function history(): Promise<Res> {
         gstin: x.chargers?.sites?.seller_gstin ?? null,
         seller_name: x.chargers?.sites?.seller_name ?? null,
         receipt_no: x.receipt_no ?? null,
+        list_price: num(x.list_price),
+        offer_amount: num(x.offer_amount),
+        soc: num(x.soc),
+        connection_lost: !!x.connection_lost,
+        car_name: x.vehicles ? [x.vehicles.brand, x.vehicles.model].filter(Boolean).join(" ") || null : null,
+        plate: x.vehicles?.plate ?? null,
+        charger_code: x.chargers?.code ?? null,
+        connector_no: num(x.connector_no),
       };
     });
   const payments: WirePayment[] = (p ?? [])

@@ -35,6 +35,22 @@ export interface Charge {
   seller?: string;
   /** test mode: nothing was collected */
   test?: boolean;
+  /** the kWh asked for (null: until the car is full) */
+  asked?: number | null;
+  /** an offer: the price per kWh before it, and the amount it took off */
+  list?: number;
+  offerAmt?: number;
+  /** battery % at the end, when the charger tells it (DC) */
+  soc?: number;
+  /** the charger lost its connection: billed by its last reading */
+  lost?: boolean;
+  /** the car and its number plate, the charger's code and the plug, as the server keeps them */
+  carText?: string;
+  plate?: string;
+  code?: string;
+  plug?: number;
+  /** the seller is not registered for GST: no GST on the receipt */
+  noGst?: boolean;
 }
 export interface Live {
   c: Charger;

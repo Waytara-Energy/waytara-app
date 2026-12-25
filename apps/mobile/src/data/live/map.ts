@@ -447,6 +447,16 @@ export interface WireCharge {
   seller_name?: string | null;
   /** the receipt's number as the server keeps it (also on the wallet line "Charge …") */
   receipt_no?: string | null;
+  /** for the receipt: the price before an offer and the offer's amount, the battery % at the end, a lost connection,
+   *  the car and its plate, the charger's code and the plug */
+  list_price?: number | null;
+  offer_amount?: number | null;
+  soc?: number | null;
+  connection_lost?: boolean | null;
+  car_name?: string | null;
+  plate?: string | null;
+  charger_code?: string | null;
+  connector_no?: number | null;
 }
 export interface WirePayment {
   id: string;
@@ -544,6 +554,15 @@ export function toCharges(h: WireHistory, list: Charger[], reviews: WireReview[]
         gst: x.gst_amount && x.gst_pct ? { pct: Number(x.gst_pct), amount: Number(x.gst_amount) } : null,
         seller: x.seller_name ? [x.seller_name, x.gstin && `GSTIN ${x.gstin}`].filter(Boolean).join(", ") : x.site,
         ...(test ? { test } : {}),
+        asked: num(p?.kwh_bought) ?? num(x.kwh_held),
+        ...(num(x.list_price) && num(x.offer_amount) ? { list: num(x.list_price)!, offerAmt: num(x.offer_amount)! } : {}),
+        ...(num(x.soc) !== null ? { soc: num(x.soc)! } : {}),
+        ...(x.connection_lost ? { lost: true } : {}),
+        ...(x.car_name ? { carText: x.car_name } : {}),
+        ...(x.plate ? { plate: x.plate } : {}),
+        ...(x.charger_code ? { code: x.charger_code } : {}),
+        ...(x.connector_no ? { plug: x.connector_no } : {}),
+        ...(x.gst_pct === 0 ? { noGst: true } : {}),
       };
     });
   // paid, but no charge came of it: the whole amount went back

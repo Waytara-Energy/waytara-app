@@ -66,6 +66,10 @@ function useManageState() {
       edit((s) => ({ ...s, info }));
       return null;
     },
+    saveSiteGst: async (gstin: string | null): Promise<string | null> => {
+      edit((s) => ({ ...s, gst: gstin, gstRate: gstin ? 18 : 0 }));
+      return null;
+    },
     setBands: async (id: string, bands: Band[]): Promise<string | null> => {
       edit((s) => ({ ...s, chargers: s.chargers.map((c) => (c.id === id ? { ...c, bands } : c)) }));
       return null;

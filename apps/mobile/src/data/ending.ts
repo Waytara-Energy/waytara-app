@@ -25,6 +25,7 @@ export const WHY_TEXT: Partial<Record<Why, string>> = {
   power: "The power at the site went off.",
   fault: "The charger had a fault and switched off to be safe.",
   unplugged: "The plug was taken out. If it was not you, look after your car.",
+  nostart: "No power went to the car within 3 minutes, so the charge was stopped. Nothing was taken.",
 };
 
 export const broke = (why?: Why) => !!why && BROKE.includes(why);

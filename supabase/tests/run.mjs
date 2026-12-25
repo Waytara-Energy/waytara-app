@@ -499,7 +499,7 @@ await check("a charge is paid from the wallet: GST goes on top of the price, it 
   await db.query("select public.hub_session_stop('SAMPLE-LV-AC3', $1, $2, now(), 'Remote')", [s.t, Number(s.m) + end - 300]);
   const f = await one("service", "select status, kwh, cost, gst_amount from public.sessions where id = $1", [id]);
   eq(f.status, "finished");
-  const base = Math.round(Number(f.kwh) * price * 100) / 100;
+  const base = Math.round((Math.floor(Number(f.kwh) * 100 + 1e-6) / 100) * price * 100) / 100;
   const gst = Math.round(base * rate) / 100;
   eq(Number(f.cost), Math.min(100, Math.round((base + gst) * 100) / 100), "cost with GST:");
   eq(Number(f.gst_amount), Number(f.cost) < 100 ? gst : Math.round((100 - 100 / (1 + rate / 100)) * 100) / 100, "GST:");

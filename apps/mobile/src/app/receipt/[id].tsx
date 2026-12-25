@@ -8,7 +8,6 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import Svg, { Path } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
 import { Headset, ReceiptText, Share as ShareIcon } from "lucide-react-native";
-import { broke, WHY } from "@/data/ending";
 import { LIVE } from "@/data/live/on";
 import { gstIn, minutesFor, minutesText, rupees, taxOf } from "@/data/money";
 import { PAY_NAME, useStore, type Charge } from "@/data/store";
@@ -159,19 +158,53 @@ const Row = ({ k, v, bold }: { k: string; v: string; bold?: boolean }) => (
 );
 const Cut = () => <View style={{ marginVertical: 10, borderTopWidth: 1, borderStyle: "dashed", borderColor: "rgba(22,32,27,0.45)" }} />;
 
+/** The line at the top: why the charge ended, in a few words. */
+function reasonOf(x: Charge): string {
+  if (x.lost) return "Connection lost, billed by last reading";
+  switch (x.why) {
+    case "paid":
+      return x.asked ? `Stopped at your ${x.asked.toFixed(2)} kWh` : "Stopped: amount used";
+    case "full":
+      return "Car full";
+    case "you":
+      return "You stopped it";
+    case "limit":
+      return "Your kWh limit is reached";
+    case "booking":
+      return "Stopped for the next booking";
+    case "unplugged":
+      return "Unplugged";
+    case "fault":
+      return "Charger fault, stopped early";
+    case "power":
+      return "Power cut, stopped early";
+    case "nostart":
+      return "Charge didn't start, nothing taken";
+    default:
+      return "Charge finished";
+  }
+}
+
 /** The paper with everything on it. This is what is shared, so it has to say all by itself. */
 function Bill({ x }: { x: Charge }) {
   const free = x.by === "free";
   const none = x.why === "nostart";
   // not given: 18 %. null: the seller charges none. The total is what was paid; the energy before tax and the GST in it, split CGST and SGST
-  const gst = x.gst === undefined ? { pct: 18, amount: gstIn(x.cost) } : x.gst;
+  const gst = x.noGst ? null : x.gst === undefined ? { pct: 18, amount: gstIn(x.cost) } : x.gst;
   const tax = taxOf(x.cost, gst ? gst.pct : 0);
   const base = gst ? Math.round((x.cost - gst.amount) * 100) / 100 : x.cost;
-  // the kWh paid for: what the amount bought at the price. The charger can stop a little after it; those kWh are not billed
+  // the kWh billed (two decimals, as the server bills them): price × kWh is the energy charge
   const billed = !free && x.c.price > 0 ? Math.round((base / x.c.price) * 100) / 100 : x.kwh;
   const extra = Math.round((x.kwh - billed) * 100) / 100 >= 0.01 ? Math.round((x.kwh - billed) * 100) / 100 : 0;
+  // an offer: the energy at the price before it, then what it took off (the two give the energy charge)
+  const energy = x.list ? Math.round(billed * x.list * 100) / 100 : base;
+  const offer = x.list ? Math.round((energy - base) * 100) / 100 : 0;
   const no = x.no ?? x.id;
   const toWallet = ["wallet", "family"].includes(x.by);
+  const back = toWallet && x.paid > x.cost && !x.test ? Math.round((x.paid - x.cost) * 100) / 100 : 0;
+  const cgst = gst ? Math.round((gst.amount / 2) * 100) / 100 : 0;
+  const car = x.carText ?? (x.car ? carName(x.car) : null);
+  const minutes = LIVE ? Math.max(1, Math.round((x.end - x.start) / 60_000)) : minutesFor(x.kwh, x.c.kw);
   const [w, setW] = React.useState(0);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
@@ -191,33 +224,50 @@ function Bill({ x }: { x: Charge }) {
             <Text maxFontSizeMultiplier={1.1} style={[MONO, BOLD, { textAlign: "right" }]}>
               {x.seller ?? x.c.site}
             </Text>
+            {x.noGst ? <Text maxFontSizeMultiplier={1.1} style={[MONO, { textAlign: "right" }]}>Not registered for GST</Text> : null}
           </View>
         </View>
         <Cut />
-        <Row k="Receipt no." v={no} />
-        <Row k="Paid with" v={free ? "Free allowance" : PAY_NAME[x.by]} />
-        <Row k={none ? "Tried" : "Started"} v={WHEN.format(x.start)} />
-        {none ? null : <Row k="Ended" v={WHEN.format(x.end)} />}
-        {x.car ? <Row k="Vehicle" v={carName(x.car)} /> : null}
-        <Row k="Charger" v={[x.c.current, x.c.kw && `${x.c.kw} kW`].filter(Boolean).join(" ") || x.c.label} />
-        {broke(x.why) && !none ? <Row k="Stopped early" v={WHY[x.why!]} /> : null}
-        {/* a wallet charge takes only what was used, so nothing to show; an older UPI charge: what was paid, and what came back */}
-        {free || !x.paid || !(x.back > 0) ? null : <Row k="Paid" v={rupees(x.paid)} />}
-        {x.back > 0 ? <Row k={toWallet ? "Back to your wallet" : "Refunded"} v={rupees(x.back)} bold /> : null}
-        <Cut />
-        {none ? (
-          <P t="Charging did not start" />
-        ) : (
+        {/* why it ended, and whether money was taken */}
+        <View accessible style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+          <Text maxFontSizeMultiplier={1.1} style={[MONO, BOLD, { flexShrink: 1 }]}>
+            {reasonOf(x)}
+          </Text>
+          <P t={x.test ? "Test" : none ? "Nothing taken" : free ? "Free" : "Paid"} bold />
+        </View>
+        <P t={WHEN.format(x.end)} />
+        {none ? null : (
           <>
-            <Row k="Energy" v={`${x.kwh.toFixed(2)} kWh`} />
-            {extra ? <Row k="Billed" v={`${billed.toFixed(2)} kWh`} /> : null}
-            <Row k="Time" v={minutesText(LIVE ? Math.max(1, Math.round((x.end - x.start) / 60_000)) : minutesFor(x.kwh, x.c.kw))} />
-            <Row k="Price" v={free ? "Your free kWh" : `${rupees(x.c.price)}/kWh`} />
-            {free || !gst ? null : (
+            {/* energy and time, side by side */}
+            <View style={{ flexDirection: "row", marginTop: 12, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(22,32,27,0.45)" }}>
+              <View accessible style={{ flex: 1, padding: 8 }}>
+                <Small t="Energy" />
+                <P t={`${x.kwh.toFixed(2)} kWh`} bold />
+              </View>
+              <View style={{ width: 1, borderLeftWidth: 1, borderStyle: "dashed", borderColor: "rgba(22,32,27,0.45)" }} />
+              <View accessible style={{ flex: 1, padding: 8 }}>
+                <Small t="Time" />
+                <P t={minutesText(minutes)} bold />
+              </View>
+            </View>
+            {x.soc !== undefined ? <View style={{ marginTop: 8 }}><Row k="Battery at the end" v={`${x.soc}%`} /></View> : null}
+            <Cut />
+            {x.asked ? <Row k="Asked" v={`${x.asked.toFixed(2)} kWh`} /> : null}
+            <Row k="Delivered" v={`${x.kwh.toFixed(2)} kWh`} />
+            {free ? null : <Row k="Billed" v={`${billed.toFixed(2)} kWh`} bold />}
+            <Cut />
+            {free ? (
+              <Row k="Price" v="Your free kWh" />
+            ) : (
               <>
-                <Row k="Energy charge" v={rupees(base)} />
-                <Row k={`CGST ${tax.half}%`} v={rupees(Math.round((gst.amount / 2) * 100) / 100)} />
-                <Row k={`SGST ${tax.half}%`} v={rupees(Math.round((gst.amount - Math.round((gst.amount / 2) * 100) / 100) * 100) / 100)} />
+                <Row k={`Energy ${rupees(x.list ?? x.c.price)} × ${billed.toFixed(2)} kWh`} v={rupees(energy)} />
+                {offer > 0 ? <Row k={`Offer −${rupees(Math.round(((x.list ?? 0) - x.c.price) * 100) / 100)} × ${billed.toFixed(2)} kWh`} v={`−${rupees(offer)}`} /> : null}
+                {gst ? (
+                  <>
+                    <Row k={`CGST ${tax.half}%`} v={rupees(cgst)} />
+                    <Row k={`SGST ${tax.half}%`} v={rupees(Math.round((gst.amount - cgst) * 100) / 100)} />
+                  </>
+                ) : null}
               </>
             )}
           </>
@@ -227,14 +277,27 @@ function Bill({ x }: { x: Charge }) {
           <P t="TOTAL" bold big />
           <P t={none ? "₹0" : free ? "Free" : rupees(x.cost)} bold big />
         </View>
+        {/* the wallet: what was set aside and what came back; an older UPI charge: what was paid, and what came back */}
+        {toWallet && x.paid > 0 && !x.test ? <Row k="Set aside" v={rupees(x.paid)} /> : null}
+        {back > 0 ? <Row k="Back to your wallet" v={rupees(back)} bold /> : null}
+        {!toWallet && !free && x.paid && x.back > 0 ? <Row k="Paid" v={rupees(x.paid)} /> : null}
+        {!toWallet && x.back > 0 ? <Row k="Refunded" v={rupees(x.back)} bold /> : null}
         {x.test ? <P t="TEST, NO MONEY WAS TAKEN" center bold /> : null}
+        <Cut />
+        <Row k="Receipt no." v={no} />
+        <Row k="Paid with" v={free ? "Free allowance" : PAY_NAME[x.by]} />
+        <Row k={none ? "Tried" : "Started"} v={WHEN.format(x.start)} />
+        {none ? null : <Row k="Ended" v={WHEN.format(x.end)} />}
+        {car ? <Row k="Car" v={[car, x.plate].filter(Boolean).join(" · ")} /> : null}
+        <Row k="Charger" v={[x.code, x.plug && `Plug ${x.plug}`, [x.c.current, x.c.kw && `${x.c.kw} kW`].filter(Boolean).join(" ")].filter(Boolean).join(" · ") || x.c.label} />
         <View style={{ marginTop: space.l }}>
           <P t="Thank you for charging" center bold />
           <P t="waytaraenergy.com" center />
         </View>
         <Cut />
         <Text maxFontSizeMultiplier={1.1} style={[MONO, { fontSize: 10.5, lineHeight: 15, textAlign: "center", opacity: 0.8 }]}>
-          {extra ? `${extra.toFixed(2)} kWh more went into your car after your amount was used, because the charger takes a moment to stop. It is not charged. ` : ""}
+          {extra && !free ? `${extra.toFixed(2)} kWh more went into your car, because the charger takes a moment to stop. It is not charged. ` : ""}
+          {x.lost ? "The charger lost its connection, so this is billed by the last reading it sent. " : ""}
           {toWallet ? "Only what you charged is taken from your wallet." : "Any amount not used goes back to your WayTara wallet by itself. If you do not see it within a day, check your wallet or contact support in the app."}
         </Text>
       </View>

@@ -95,7 +95,7 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
 
   const month = new Date(monthStart(now)).toISOString();
   const [sites, chargers, units, people, offers, bookings, sessions, team, payouts, reports, settings, joins, reviews] = await Promise.all([
-    db.from("sites").select("id, name, area, kind, seller_gstin, update_text, note, facilities, open_from, open_to, weekend_from, weekend_to").in("id", ids),
+    db.from("sites").select("id, name, area, kind, seller_gstin, gst_rate, update_text, note, facilities, open_from, open_to, weekend_from, weekend_to").in("id", ids),
     db
       .from("chargers")
       .select("id, site_id, name, power_kw, price_per_kwh, status, is_public, booking_enabled, open_from, open_to, down, down_note, back_text, error_code, last_heard_at, connectors(type), price_bands(days, hours_from, hours_to, price_per_kwh)")
@@ -215,6 +215,7 @@ export async function loadSites(now = Date.now()): Promise<{ sites: Site[]; seat
       area: s.area,
       kind,
       gst: s.seller_gstin ?? null,
+      gstRate: num(s.gst_rate) ?? 18,
       info: {
         notice: s.update_text ?? null,
         note: s.note ?? null,
@@ -401,6 +402,13 @@ export function useServerManage() {
                 weekend_to: info.weekend?.[1] ?? null,
               },
             });
+            if (error) return said(error);
+            await load();
+            return null;
+          },
+          /** registered for GST with this number (18 %), or not registered (null: no GST shown or collected) */
+          saveSiteGst: async (gstin: string | null): Promise<string | null> => {
+            const { error } = await db.rpc("set_site_gst", { p_site: site.id, p_gstin: gstin });
             if (error) return said(error);
             await load();
             return null;

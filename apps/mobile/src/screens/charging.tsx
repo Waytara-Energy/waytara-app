@@ -88,7 +88,7 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
         </T>
       ) : live.lost || sure ? (
       <T s="footnote" c={color.text2} center style={{ marginTop: space.l }}>
-        {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? "" : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "bill" ? `${rupees(cost)} is written on the bill of the site.` : live.by === "wallet" || live.by === "family" ? `Only ${rupees(cost)} is taken from ${live.by === "wallet" ? "your" : "the"} wallet.` : `${rupees(back)} goes back to where you paid from.`}
+        {live.lost ? "The charger has lost its connection. Your car charges on, and the numbers catch up. To stop now, unlock your car and take the plug out." : !sure ? "" : live.by === "free" ? "Only what you have charged counts towards your free kWh." : live.by === "bill" ? `${rupees(cost)} is written on the bill of the site.` : live.by === "wallet" || live.by === "family" ? `${rupees(live.paid)} set aside. Only what you charge is taken from ${live.by === "wallet" ? "your" : "the"} wallet.` : `${rupees(back)} goes back to where you paid from.`}
       </T>
       ) : null}
       {wrong ? (
@@ -233,7 +233,7 @@ export function DoneStep({ x, onRate, onReceipt, onReport, onDone }: { x: Charge
           <T s="title2"> kWh</T>
         </T>
         <T s="subhead" center c={color.text2}>
-          {x.test ? "A test: nothing was taken" : x.by === "free" ? "Free for you" : x.by === "bill" ? `${rupees(x.cost)} on the monthly bill of the site` : x.by === "wallet" || x.by === "family" ? `${rupees(x.cost)} from ${x.by === "wallet" ? "your" : "the family"} wallet` : `${rupees(x.cost)}, paid with ${PAY_NAME[x.by]}`}
+          {x.test ? "A test: nothing was taken" : x.by === "free" ? "Free for you" : x.by === "bill" ? `${rupees(x.cost)} on the monthly bill of the site` : x.by === "wallet" || x.by === "family" ? `${rupees(x.cost)} taken${x.paid > x.cost ? `, ${rupees(Math.round((x.paid - x.cost) * 100) / 100)} back` : ""}` : `${rupees(x.cost)}, paid with ${PAY_NAME[x.by]}`}
         </T>
         <T s="subhead" center c={color.text2} style={{ marginTop: 2 }}>
           About {kmFor(x.kwh, x.car)} km of range added

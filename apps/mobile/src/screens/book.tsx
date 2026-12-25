@@ -4,7 +4,7 @@ import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
 import { CalendarCheck, CalendarClock, CalendarX, ChevronRight, Info, Minus, Navigation, Plus, Trash2, X, Zap } from "lucide-react-native";
 import { BOOKINGS_MAX, canStart, clockText, countText, dayName, daysFrom, EARLY_MIN, HOLD_MIN, holdEnd, LENGTHS, LONG_MAX, MIN, minutesForUnits, phaseOf, startAt, startsOf, whenText, type Booking, type Span } from "@/data/booking";
 import { hoursOn, payPrice, type Charger } from "@/data/chargers";
-import { minutesText, rupees } from "@/data/money";
+import { gstPct, minutesText, rupees } from "@/data/money";
 import { carName, type Vehicle } from "@/data/vehicles";
 import { Button, Circle, Press } from "@/ui/buttons";
 import { Glass } from "@/ui/glass";
@@ -193,7 +193,7 @@ export function BookStep({ c, car, move, taken, own, full, busy, onCar, onClose,
                 {price}
               </T>
               <T s="caption" c={color.text2}>
-                {c.allowance ? `then ${rupees(c.price)}/kWh + GST` : `at ${rupees(c.price)}/kWh + GST`}
+                {`${c.allowance ? "then" : "at"} ${rupees(c.price)}/kWh${gstPct(c.gst) ? " + GST" : ""}`}
               </T>
             </View>
           </View>

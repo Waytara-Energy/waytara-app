@@ -31,7 +31,7 @@ function Wallet() {
           {rupees(s.balance)}
         </T>
         <T s="subhead" c={refused ? color.amber : color.text2} center>
-          {owed ? (refused ? "Your bank did not pay. Add money to use your wallet again." : "Your bank usually pays this tomorrow") : held ? `${rupees(held)} set aside for your charge` : last ? `≈ ${kwhFor(s.balance, last.c.price)} kWh at ${rupees(last.c.price)}/kWh` : "For every WayTara charger"}
+          {owed ? (refused ? "Your bank did not pay. Add money to use your wallet again." : "Your bank usually pays this tomorrow") : held ? `Available ${rupees(Math.round((s.balance - held) * 100) / 100)} · Set aside ${rupees(held)}` : last ? `≈ ${kwhFor(s.balance, last.c.price)} kWh at ${rupees(last.c.price)}/kWh` : "For every WayTara charger"}
         </T>
         <View style={{ flexDirection: "row", gap: space.m, marginTop: pad, marginHorizontal: space.l - pad }}>
           <Button title="Add money" icon={Plus} onPress={() => router.push("/money?way=add")} style={{ flex: 1 }} />

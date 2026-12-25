@@ -110,6 +110,8 @@ export type Site = {
   area: string;
   kind: Kind;
   gst: string | null;
+  /** the GST added to its prices, in %: 18 registered, 0 not registered. Not given: 18 */
+  gstRate?: number;
   /** what drivers see about the site, set by its owner or manager */
   info?: SiteInfo;
   chargers: MCharger[];
