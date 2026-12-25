@@ -219,7 +219,7 @@ const Sheet = React.memo(function Sheet({ c, bare, onScrolled, photos, mins, km,
                 // the state is in the colour only: green free, amber in use (a car in it), grey off
                 const k = toneOf(x) ?? (x.state === "busy" ? "inUse" : undefined);
                 const tone = k === "inUse" ? color.inUse : k === "service" ? color.service : k === "fault" ? color.fault : x.state === "off" ? color.text3 : color.greenText;
-                const tint = k === "inUse" ? "rgba(233,185,73,0.12)" : k === "service" ? "rgba(91,155,240,0.14)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? color.fill : color.greenFill;
+                const tint = k === "inUse" ? "rgba(91,155,240,0.14)" : k === "service" ? "rgba(233,185,73,0.12)" : k === "fault" ? "rgba(239,68,68,0.12)" : x.state === "off" ? color.fill : color.greenFill;
                 return (
                   <Press key={x.id} label={`${x.label}, ${[x.plug, x.current, x.kw && `${x.kw} kilowatts`].filter(Boolean).join(", ")}, ${stateText(x)}`} selected={on} onPress={() => onPick(x)}>
                     <View style={{ alignItems: "center", gap: space.xs, paddingVertical: space.m, paddingHorizontal: space.s, minWidth: 104, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: on ? tint : color.well, borderWidth: 1, borderColor: on ? tone : "transparent" }}>
@@ -452,7 +452,7 @@ function Reviews({ c, list, mine, onRate, onReview, box, onWrite }: { /** the bo
               onFocus={() => setTimeout(() => onWrite?.(), 350)}
               value={writing}
               onChangeText={setWriting}
-              placeholder={list.length ? "How was charging here?" : "Be the first to say how charging here was"}
+              placeholder="How was charging here?"
               placeholderTextColor={color.text3}
               multiline
               maxLength={500}

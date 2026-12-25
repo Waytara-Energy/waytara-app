@@ -282,8 +282,8 @@ export function DoneStep({ x, onRate, onReceipt, onReport, onDone }: { x: Charge
       {writing ? (
         <>
           <TextInput
-            accessibilityLabel="Write about this charger, not needed"
-            placeholder="Write something for other drivers (optional)"
+            accessibilityLabel="Write a review of this charger"
+            placeholder="How was charging here?"
             placeholderTextColor={color.text3}
             selectionColor={color.greenText}
             keyboardAppearance="dark"

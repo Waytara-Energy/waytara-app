@@ -5,10 +5,9 @@ import { LinearGradient } from "expo-linear-gradient";
 import { printToFileAsync } from "expo-print";
 import { isAvailableAsync, shareAsync } from "expo-sharing";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
-import Svg, { Path, Rect } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { captureRef } from "react-native-view-shot";
 import { Headset, ReceiptText, Share as ShareIcon } from "lucide-react-native";
-import { code39 } from "@/data/barcode";
 import { broke, WHY } from "@/data/ending";
 import { LIVE } from "@/data/live/on";
 import { gstIn, minutesFor, minutesText, rupees, taxOf } from "@/data/money";
@@ -169,23 +168,39 @@ function Bill({ x }: { x: Charge }) {
   const tax = taxOf(x.cost, gst ? gst.pct : 0);
   const base = gst ? Math.round((x.cost - gst.amount) * 100) / 100 : x.cost;
   const no = x.no ?? x.id;
+  const toWallet = ["wallet", "family"].includes(x.by);
   const [w, setW] = React.useState(0);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <View style={{ paddingHorizontal: 20, paddingTop: 34, paddingBottom: 14 }}>
         {/* eslint-disable-next-line @typescript-eslint/no-require-imports */}
-        <Image source={require("../../../assets/logo.png")} tintColor={INK} resizeMode="contain" accessibilityLabel="WayTara" style={{ width: 133, height: 28, alignSelf: "center", marginBottom: 6 }} />
-        <P t={`${x.c.site}, ${x.c.label}`} center bold />
-        <P t={x.c.area} center />
+        <Image source={require("../../../assets/logo.png")} tintColor={INK} resizeMode="contain" accessibilityLabel="WayTara Energy" style={{ width: 152, height: 32, alignSelf: "center", marginBottom: 14 }} />
+        {/* the station on the left, who sold the charging on the right */}
+        <View style={{ flexDirection: "row", gap: 16 }}>
+          <View accessible style={{ flex: 1 }}>
+            <Small t="Station" />
+            <P t={x.c.site} bold />
+            <P t={x.c.label} />
+            {x.c.area ? <P t={x.c.area} /> : null}
+          </View>
+          <View accessible style={{ flex: 1, alignItems: "flex-end" }}>
+            <Small t="Sold by" right />
+            <Text maxFontSizeMultiplier={1.1} style={[MONO, BOLD, { textAlign: "right" }]}>
+              {x.seller ?? x.c.site}
+            </Text>
+          </View>
+        </View>
         <Cut />
         <Row k="Receipt no." v={no} />
-        <Row k="Sold by" v={x.seller ?? x.c.site} />
         <Row k="Paid with" v={free ? "Free allowance" : PAY_NAME[x.by]} />
         <Row k={none ? "Tried" : "Started"} v={WHEN.format(x.start)} />
         {none ? null : <Row k="Ended" v={WHEN.format(x.end)} />}
         {x.car ? <Row k="Vehicle" v={carName(x.car)} /> : null}
         <Row k="Charger" v={[x.c.current, x.c.kw && `${x.c.kw} kW`].filter(Boolean).join(" ") || x.c.label} />
         {broke(x.why) && !none ? <Row k="Stopped early" v={WHY[x.why!]} /> : null}
+        {/* what was set aside for the charge, and what came back */}
+        {free || !x.paid ? null : <Row k="Booked" v={rupees(x.paid)} />}
+        {x.back > 0 ? <Row k={toWallet ? "Back to your wallet" : "Refunded"} v={rupees(x.back)} bold /> : null}
         <Cut />
         {none ? (
           <P t="Charging did not start" />
@@ -208,37 +223,27 @@ function Bill({ x }: { x: Charge }) {
           <P t="TOTAL" bold big />
           <P t={none ? "₹0" : free ? "Free" : rupees(x.cost)} bold big />
         </View>
-        <Cut />
-        {free || ["wallet", "family", "bill"].includes(x.by) ? null : <Row k="Paid" v={rupees(x.paid)} />}
-        {!["wallet", "family"].includes(x.by) && x.back > 0 ? <Row k="Back to you" v={rupees(x.back)} bold /> : null}
         {x.test ? <P t="TEST, NO MONEY WAS TAKEN" center bold /> : null}
-        <View style={{ alignItems: "center", marginTop: space.l }}>
-          <Barcode id={no} />
+        <View style={{ marginTop: space.l }}>
+          <P t="Thank you for charging" center bold />
+          <P t="waytaraenergy.com" center />
         </View>
-        <P t="Thank you for charging" center />
-        <P t="waytaraenergy.com" center />
+        <Cut />
+        <Text maxFontSizeMultiplier={1.1} style={[MONO, { fontSize: 10.5, lineHeight: 15, textAlign: "center", opacity: 0.8 }]}>
+          Any amount not used goes back to your WayTara wallet by itself. If you do not see it within a day, check your wallet or contact support in the app.
+        </Text>
       </View>
       {w ? <Torn w={w} /> : null}
     </View>
   );
 }
 
-/** The receipt number for a scanner. */
-function Barcode({ id }: { id: string }) {
-  const bars = code39(id);
-  const all = bars.reduce((a, b) => a + b, 0);
-  const at = 200 / all;
-  let x = 0;
-  return (
-    <Svg width={200} height={44} style={{ marginBottom: 6 }}>
-      {bars.map((b, i) => {
-        const from = x;
-        x += b * at;
-        return i % 2 ? null : <Rect key={i} x={from} y={0} width={b * at} height={44} fill={INK} />;
-      })}
-    </Svg>
-  );
-}
+/** a small grey heading over a block of the receipt */
+const Small = ({ t, right }: { t: string; right?: boolean }) => (
+  <Text maxFontSizeMultiplier={1.1} style={[MONO, { fontSize: 10, lineHeight: 14, letterSpacing: 0.6, opacity: 0.6, textTransform: "uppercase" }, right && { textAlign: "right" }]}>
+    {t}
+  </Text>
+);
 
 /** Where the paper was torn off: teeth in the colour of the page. */
 function Torn({ w }: { w: number }) {

@@ -22,7 +22,7 @@ export interface Pin {
   count?: number;
 }
 
-const TONE = { free: "#16a862", busy: "#f59e0b", off: "#7c8782" };
+const TONE = { free: "#16a862", busy: "#5B9BF0", off: "#7c8782" };
 const RANK = { free: 0, busy: 1, off: 2 };
 
 /** One mark on the map: a single place, or a bubble of places that would touch at this zoom. */

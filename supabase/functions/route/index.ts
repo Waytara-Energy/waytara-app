@@ -50,7 +50,8 @@ Deno.serve(async (req) => {
   const key = env("OLA_MAPS_KEY");
   if (!key) return json({ line: [] });
 
-  const url = new URL("https://api.olamaps.io/routing/v1/directions/basic");
+  // the full directions, not /directions/basic: basic gave far too long a time (1 h 48 min for 18 km in Chennai, Google 38 min, full 41 min)
+  const url = new URL("https://api.olamaps.io/routing/v1/directions");
   url.searchParams.set("origin", at(body.from));
   url.searchParams.set("destination", at(body.to));
   url.searchParams.set("api_key", key);

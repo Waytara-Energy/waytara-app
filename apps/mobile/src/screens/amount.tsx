@@ -5,7 +5,7 @@ import { Button, Circle, Link, Press } from "@/ui/buttons";
 import { Keypad, useShort } from "@/ui/keypad";
 import { Bar, CarLine, PlugIn } from "@/ui/parts";
 import { T } from "@/ui/text";
-import { color, pad, radius, space } from "@/ui/tokens";
+import { color, pad, space } from "@/ui/tokens";
 import { type Charger, freeLeft, kwhFor } from "@/data/chargers";
 import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
@@ -31,17 +31,10 @@ export const TEST = "Test mode: no money is taken.";
 
 /** The plug chosen, small, for the top right of a step: its drawing, its name, AC or DC and the power. */
 export function PlugTag({ c }: { c: Charger }) {
+  // only the plug, in a round badge like the icon buttons; it cannot be pressed (the charger's page tells the rest)
   return (
-    <View accessible accessibilityLabel={[c.plug, c.current, c.kw && `${c.kw} kilowatts`].filter(Boolean).join(", ")} style={{ flexDirection: "row", alignItems: "center", gap: space.s, paddingLeft: space.s, paddingRight: space.m, paddingVertical: 6, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.well, borderWidth: 0.5, borderColor: color.line }}>
-      {c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={28} /> : <KindIcon kind={kindOf(c)} at={26} ink={color.text} />}
-      <View>
-        <T s="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontFamily: "Poppins_600SemiBold", lineHeight: 18 }}>
-          {c.plug || c.current}
-        </T>
-        <T s="caption" c={color.text2} numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ lineHeight: 15 }}>
-          {[c.current, c.kw && `${c.kw} kW`].filter(Boolean).join(" · ")}
-        </T>
-      </View>
+    <View accessible accessibilityLabel={[c.plug, c.current, c.kw && `${c.kw} kilowatts`].filter(Boolean).join(", ")} style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: color.fill, borderWidth: 0.5, borderColor: color.line }}>
+      {c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={26} /> : <KindIcon kind={kindOf(c)} at={24} ink={color.text} />}
     </View>
   );
 }
@@ -111,7 +104,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
           </T>
         )}
         <T s="subhead" center c={color.text2}>
-          {!typed ? `Enter at least ${mode === "rs" ? `₹${LEAST.rs}` : mode === "kwh" ? `${LEAST.kwh} kWh` : `${LEAST.pct}%`}` : mode === "pct" ? `of the battery ≈ ${kwh} kWh = ${rupees(amount)}` : byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
+          {!typed ? (mode === "pct" ? "of the battery" : `at ${rupees(c.price)}/kWh`) : mode === "pct" ? `of the battery ≈ ${kwh} kWh = ${rupees(amount)}` : byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
         </T>
         {typed && low ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
@@ -162,8 +155,8 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
           </View>
         </Press>
         {ask ? (
-          <Button title={ask.busy ? "Sending" : low ? leastText : tooMuch ? mostText : "Send request"} disabled={ask.busy || low || tooMuch} onPress={onNext} style={{ flex: 1 }} />
-        ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : low ? <Button title={leastText} disabled style={{ flex: 1 }} /> : tooMuch ? <Button title={mostText} disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(total)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
+          <Button title={ask.busy ? "Sending" : !typed ? "Send request" : low ? leastText : tooMuch ? mostText : "Send request"} disabled={ask.busy || low || tooMuch} onPress={onNext} style={{ flex: 1 }} />
+        ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : !typed && plugged ? <Button title="Pay" disabled style={{ flex: 1 }} /> : low && typed ? <Button title={leastText} disabled style={{ flex: 1 }} /> : low ? <PlugIn /> : tooMuch ? <Button title={mostText} disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(total)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
       </View>
     </View>
   );

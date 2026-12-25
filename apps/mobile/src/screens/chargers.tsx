@@ -195,16 +195,21 @@ export function Extras({ c }: { c: Charger }) {
     );
   }
   if (what === "rating" && c.rating) {
+    // one calm pill: the score in a small badge, a word for it and how many drivers rated the place
     const avg = c.rating.avg;
+    const n = c.rating.count;
+    const word = avg >= 4.5 ? "Excellent" : avg >= 4 ? "Very good" : avg >= 3.5 ? "Good" : avg >= 2.5 ? "Okay" : "Poor";
     return (
-      <View accessible accessibilityLabel={`Rated ${avg.toFixed(1)} of 5`} style={row}>
-        <View style={{ flexDirection: "row", gap: 2 }}>
-          {[1, 2, 3, 4, 5].map((k) => (
-            <Star key={k} size={15} color={color.amber} fill={avg >= k - 0.25 ? color.amber : "none"} strokeWidth={1.8} />
-          ))}
+      <View accessible accessibilityLabel={`Rated ${avg.toFixed(1)} of 5, ${word.toLowerCase()}, by ${n} ${n === 1 ? "driver" : "drivers"}`} style={{ ...row, alignSelf: "center", paddingLeft: 6, paddingRight: space.m, paddingVertical: 6, borderRadius: 999, backgroundColor: color.well, borderWidth: 0.5, borderColor: color.line }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: color.amberFill }}>
+          <Star size={13} color={color.amber} fill={color.amber} strokeWidth={1.8} />
+          <T s="footnote" c={color.amber} style={{ fontFamily: "Poppins_700Bold", lineHeight: 18 }}>
+            {avg.toFixed(1)}
+          </T>
         </View>
-        <T s="subhead" style={{ fontFamily: "Poppins_600SemiBold" }}>
-          {avg.toFixed(1)}
+        <T s="footnote" numberOfLines={1} style={{ flexShrink: 1, fontFamily: "Poppins_600SemiBold" }}>
+          {word}
+          <T s="footnote" c={color.text2} style={{ fontFamily: "Poppins_400Regular" }}>{` · ${n} ${n === 1 ? "rating" : "ratings"}`}</T>
         </T>
       </View>
     );
@@ -242,15 +247,16 @@ export function ChargeButton({ c, told, charging, onTell, onCharge, kind, price 
   // the plug it has, which is what a driver checks; the charger drawing when the plug is not known
   const ink = c.state === "free" ? color.text : color.text3;
   const lead = kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={ink} /> : <KindIcon kind={kindOf(c)} at={22} ink={ink} />) : undefined;
-  const kw = c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`;
+  // on the charger's own page the price stands in place of the power, whatever the state
+  const priced = price && !c.allowance && !c.noPrice;
+  const kw = priced ? `${rupees(c.price)}/kWh` : c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`;
   // a car is in it, or it is turned off: its state in colour, and it cannot be pressed
   const tone = toneOf(c);
   if (tone) {
-    const dark = tone === "fault" ? "#FFFFFF" : tone === "service" ? "#061A36" : "#1F1400";
+    const dark = tone === "fault" ? "#FFFFFF" : tone === "service" ? "#1F1400" : "#061A36";
     const word = tone === "inUse" ? "In use" : tone === "service" ? "Maintenance" : "Offline";
     return <Button tone={tone} lead={kind ? (c.plug && isPlug(c.plug) ? <PlugIcon plug={c.plug} at={24} ink={dark} /> : <KindIcon kind={kindOf(c)} at={22} ink={dark} />) : undefined} title={[word, kw].filter(Boolean).join(" · ")} label={`${c.label}, ${word.toLowerCase()}${c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}`} disabled style={{ flex: 1 }} />;
   }
-  const priced = price && !c.allowance && !c.noPrice;
   if (c.state === "free") return <Button lead={lead} title={["Available", priced ? `${rupees(c.price)}/kWh` : c.kw && `${kind && c.current ? `${c.current} ` : ""}${c.kw} kW`].filter(Boolean).join(" · ")} label={`${c.label}, available${priced ? `, ${rupees(c.price)} per kilowatt hour` : c.kw ? `, ${c.current} ${c.kw} kilowatts` : ""}. Charge here`} onPress={onCharge} style={{ flex: 1 }} />;
   // the server cannot tell anybody yet when a charger is free
   if (c.state === "busy" && !LIVE) return <Button title={told ? "Alert is on" : "Notify me"} icon={told ? BellRing : Bell} quiet onPress={onTell} style={{ flex: 1 }} />;
