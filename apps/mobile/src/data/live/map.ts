@@ -138,7 +138,8 @@ export function stateOf(
     if (t && holds(t, now)) return { ...none, state: "busy", why: `${t.block ? "Reserved" : "Booked"} until ${clockText(Date.parse(t.to))}` };
     return { ...none, state: "off", down: "offline" };
   }
-  return { ...none, state: "free", plugged: a === "plugged" };
+  // a car plugged in: free for the one whose car it is; the server may say when it leaves (the sample world does)
+  return { ...none, state: "free", plugged: a === "plugged", freeInMin: a === "plugged" ? (freeIn ?? undefined) : undefined };
 }
 
 /** A charger from the list. `photos`: the address of the folder with the pictures of the stations. */
@@ -349,7 +350,7 @@ export function withView(c: Charger, v: WireView, now: number): Charger {
               : "You cannot pay at this charger yet.";
   return {
     ...c,
-    ...stateOf(v.availability, v.status, now, c.state === "busy" ? c.freeInMin : undefined, v.place?.open_now ?? true),
+    ...stateOf(v.availability, v.status, now, c.state === "busy" || c.plugged ? c.freeInMin : undefined, v.place?.open_now ?? true),
     price: price ?? c.price,
     was: price !== null && full !== null && full > price && num(v.charger.discount_pct) ? full : undefined,
     noPrice: price === null,

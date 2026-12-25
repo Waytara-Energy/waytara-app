@@ -10,7 +10,7 @@ import { Button, Press, type Tone } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
-import { hoursText, kmText, placeText, rupees, stateText, type Charger, type Down } from "@/data/chargers";
+import { hoursText, kmText, placeText, rupees, stateText, waitText, type Charger, type Down } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
 
 // getters: read when drawn, so they follow the look
@@ -179,7 +179,7 @@ export function Extras({ c, told }: { c: Charger; /** Notify is on for it */ tol
   const what = belowOf(c);
   const row = { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.s, minHeight: 36 } as const;
   if (what === "notice" && toneOf(c) === "inUse") {
-    const now = c.state === "busy" && c.freeInMin ? `Free in about ${c.freeInMin} min.` : c.plugged ? "A car is plugged in." : "In use now.";
+    const now = c.freeInMin ? `Free in about ${waitText(c.freeInMin)}.` : c.plugged ? "A car is plugged in." : "In use now.";
     const then = told ? "We will tell you when it is free." : "Turn on Notify to hear when it is free.";
     return (
       <View style={{ ...row, paddingHorizontal: space.m, paddingVertical: 8, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.amberFill }}>
@@ -194,7 +194,7 @@ export function Extras({ c, told }: { c: Charger; /** Notify is on for it */ tol
     // in use: the minutes until it is free, then the site's notice; under maintenance: when it is back. In the state's colour
     const busy = c.state === "busy" && !!c.freeInMin;
     const fixing = c.state === "off" && c.down === "maintenance";
-    const first = busy ? `Free in about ${c.freeInMin} min` : c.state === "off" ? c.back : undefined;
+    const first = busy ? `Free in about ${waitText(c.freeInMin!)}` : c.state === "off" ? c.back : undefined;
     const text = [first, c.update].filter(Boolean).join(" · ");
     const ink = fixing ? color.service : color.amber;
     const Icon = busy ? Clock3 : fixing ? Wrench : Info;

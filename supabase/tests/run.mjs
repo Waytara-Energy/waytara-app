@@ -831,6 +831,16 @@ await check("anyone who may see a charger in use gets about how many minutes unt
   await q("update public.sessions set status = 'charging' where id = any($1::uuid[])", [others]);
 });
 
+await check("in the sample world a pretend car plugged in shows minutes until free (5 to 120), only to those who see samples", async () => {
+  await asSample(true);
+  await tick();
+  const [{ id }] = (await db.query("select id from public.chargers where ocpp_id = 'SAMPLE-TN-CH-EA-1'")).rows;
+  const m = (await rows("test", "select * from public.chargers_free_in()")).find((r) => r.charger_id === id)?.minutes;
+  if (!(m >= 5 && m <= 120)) throw new Error(`minutes were ${m}`);
+  eq((await rows("anon", "select * from public.chargers_free_in()")).some((r) => r.charger_id === id), false, "a visitor does not see the sample world:");
+  await asSample(false);
+});
+
 group("Removing the sample data");
 await check("leaves nothing behind", async () => {
   await asSample(true);

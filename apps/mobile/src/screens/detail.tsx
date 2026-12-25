@@ -8,7 +8,7 @@ import { Bell, BellOff, CalendarPlus, Clock, Heart, Info, LifeBuoy, MapPin, Navi
 import { router } from "expo-router";
 import { clockText, DAY_NAME } from "@/data/manage";
 import { FACILITY } from "@/ui/facility";
-import { hoursText, kmText, placeText, stateText, type Charger, type Review } from "@/data/chargers";
+import { hoursText, kmText, placeText, rupees, stateText, waitText, type Charger, type Review } from "@/data/chargers";
 import type { Charge } from "@/data/store";
 import { Button, Circle, Press } from "@/ui/buttons";
 import { T } from "@/ui/text";
@@ -75,13 +75,14 @@ const drag = (tall: boolean, onTall: (t: boolean) => void, onClose: () => void) 
  * makes it small again.
  */
 export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onPick, km, fav, onFav, onClose, onCharge, onBook, told, onTell, charging, onDirections, charges, tall, onTall, onRate, onReview }: Props) {
-  const bookable = c.state !== "off" && c.bookable !== false;
+  // only when the owner turned booking on for this charger
+  const bookable = c.state !== "off" && c.bookable === true;
   // a plug that is not free, pressed: a card at the bottom about it, with Notify, Book and Close
   const [about, setAbout] = React.useState<string | null>(null);
   const shown = about ? (place.find((x) => x.id === about) ?? null) : null;
   return (
     <View style={{ flex: 1 }}>
-      {shown ? <PlugAbout x={shown} told={told && shown.id === c.id} onTell={onTell} onBook={shown.state !== "off" && shown.bookable !== false ? onBook : undefined} onClose={() => setAbout(null)} /> : null}
+      {shown ? <PlugAbout x={shown} told={told && shown.id === c.id} onTell={onTell} onBook={shown.state !== "off" && shown.bookable === true ? onBook : undefined} onClose={() => setAbout(null)} /> : null}
       {bare === undefined ? <GestureDetector gesture={drag(tall, onTall, onClose)}>
         <View style={{ paddingTop: space.s, paddingHorizontal: pad, paddingBottom: space.m }}>
           {bare === undefined ? (
@@ -138,8 +139,8 @@ function PlugAbout({ x, told, onTell, onBook, onClose }: { x: Charger; told: boo
   const ink = k === "inUse" ? color.amber : k === "service" ? color.service : color.text3;
   const now =
     k === "inUse"
-      ? x.state === "busy" && x.freeInMin
-        ? `In use. Free in about ${x.freeInMin} min.`
+      ? x.freeInMin
+        ? `In use. Free in about ${waitText(x.freeInMin)}.`
         : x.plugged
           ? "A car is plugged in."
           : "In use now."
@@ -174,6 +175,15 @@ function PlugAbout({ x, told, onTell, onBook, onClose }: { x: Charger; told: boo
                   {[x.label !== x.plug ? x.label : null, x.current, x.kw && `${x.kw} kW`].filter(Boolean).join(" · ")}
                 </T>
               </View>
+              {/* its price per kWh */}
+              {x.noPrice ? null : x.allowance ? (
+                <T s="footnote" c={color.greenText} style={{ fontFamily: "Poppins_600SemiBold" }}>Free</T>
+              ) : (
+                <View accessible accessibilityLabel={`${rupees(x.price)} per kilowatt hour`} style={{ flexDirection: "row", alignItems: "baseline", gap: 2 }}>
+                  <T s="title2" style={{ fontFamily: "Poppins_700Bold", fontVariant: ["tabular-nums"] }}>{rupees(x.price)}</T>
+                  <T s="footnote" c={color.text2}>/kWh</T>
+                </View>
+              )}
             </View>
             <T s="headline" c={ink} style={{ marginTop: space.l }}>
               {now}
@@ -183,9 +193,10 @@ function PlugAbout({ x, told, onTell, onBook, onClose }: { x: Charger; told: boo
                 {then}
               </T>
             ) : null}
-            <View style={{ gap: space.m, marginTop: space.xl }}>
-              {canTell ? <Button tone={k === "service" ? "service" : "inUse"} title={told ? "Turn the alert off" : "Notify me"} icon={told ? BellOff : Bell} onPress={then_(onTell)} /> : null}
-              <View style={{ flexDirection: "row", gap: space.m }}>
+            {/* two buttons side by side; with three, Notify on its own line over Book and Close */}
+            <View style={{ flexDirection: canTell && onBook ? "column" : "row", gap: space.m, marginTop: space.xl }}>
+              {canTell ? <Button tone={k === "service" ? "service" : "inUse"} title={told ? (onBook ? "Turn the alert off" : "Alert off") : onBook ? "Notify me" : "Notify"} icon={told ? BellOff : Bell} onPress={then_(onTell)} style={canTell && onBook ? undefined : { flex: 1 }} /> : null}
+              <View style={{ flexDirection: "row", gap: space.m, flex: canTell && onBook ? undefined : 1 }}>
                 {onBook ? <Button title="Book a time" icon={CalendarPlus} quiet onPress={then_(onBook)} style={{ flex: 1 }} /> : null}
                 <Button title="Close" quiet onPress={onClose} style={{ flex: 1 }} />
               </View>
