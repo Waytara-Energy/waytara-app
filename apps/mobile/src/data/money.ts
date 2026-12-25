@@ -35,7 +35,7 @@ export function minutesText(min: number): string {
   if (min < 60) return `${min} min`;
   return min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`;
 }
-export const kwhText = (kwh: number) => `${kwh.toFixed(1)} kWh`;
+export const kwhText = (kwh: number) => `${kwh.toFixed(2)} kWh`;
 
 /** The kWh that are billed: two decimals, down. The receipt prints these, so price times kWh gives the amount on it. */
 export const billedKwh = (kwh: number) => Math.floor(kwh * 100 + 1e-6) / 100;

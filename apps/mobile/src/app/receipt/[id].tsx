@@ -167,6 +167,9 @@ function Bill({ x }: { x: Charge }) {
   const gst = x.gst === undefined ? { pct: 18, amount: gstIn(x.cost) } : x.gst;
   const tax = taxOf(x.cost, gst ? gst.pct : 0);
   const base = gst ? Math.round((x.cost - gst.amount) * 100) / 100 : x.cost;
+  // the kWh paid for: what the amount bought at the price. The charger can stop a little after it; those kWh are not billed
+  const billed = !free && x.c.price > 0 ? Math.round((base / x.c.price) * 100) / 100 : x.kwh;
+  const extra = Math.round((x.kwh - billed) * 100) / 100 >= 0.01 ? Math.round((x.kwh - billed) * 100) / 100 : 0;
   const no = x.no ?? x.id;
   const toWallet = ["wallet", "family"].includes(x.by);
   const [w, setW] = React.useState(0);
@@ -207,8 +210,9 @@ function Bill({ x }: { x: Charge }) {
         ) : (
           <>
             <Row k="Energy" v={`${x.kwh.toFixed(2)} kWh`} />
+            {extra ? <Row k="Billed" v={`${billed.toFixed(2)} kWh`} /> : null}
             <Row k="Time" v={minutesText(LIVE ? Math.max(1, Math.round((x.end - x.start) / 60_000)) : minutesFor(x.kwh, x.c.kw))} />
-            <Row k="Price" v={free ? "Your free kWh" : `${rupees(LIVE && x.kwh ? Math.round((base / x.kwh) * 100) / 100 : x.c.price)}/kWh`} />
+            <Row k="Price" v={free ? "Your free kWh" : `${rupees(x.c.price)}/kWh`} />
             {free || !gst ? null : (
               <>
                 <Row k="Energy charge" v={rupees(base)} />
@@ -230,7 +234,8 @@ function Bill({ x }: { x: Charge }) {
         </View>
         <Cut />
         <Text maxFontSizeMultiplier={1.1} style={[MONO, { fontSize: 10.5, lineHeight: 15, textAlign: "center", opacity: 0.8 }]}>
-          Any amount not used goes back to your WayTara wallet by itself. If you do not see it within a day, check your wallet or contact support in the app.
+          {extra ? `${extra.toFixed(2)} kWh more went into your car after your amount was used, because the charger takes a moment to stop. It is not charged. ` : ""}
+          {toWallet ? "Only what you charged is taken from your wallet." : "Any amount not used goes back to your WayTara wallet by itself. If you do not see it within a day, check your wallet or contact support in the app."}
         </Text>
       </View>
       {w ? <Torn w={w} /> : null}

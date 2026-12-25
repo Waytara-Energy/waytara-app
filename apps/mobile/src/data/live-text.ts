@@ -40,7 +40,7 @@ export function liveText(x: LiveInfo): LiveText {
   const money = x.free ? "Free" : rupees(cost);
   const parts = x.lost ? [money, "Charger offline, the numbers catch up"] : [money, x.kw ? `${x.kw.toFixed(1)} kW` : null, x.site];
   return {
-    title: target ? `Charging · ${kwh.toFixed(1)} of ${kwhText(target)}` : `Charging · ${kwhText(kwh)}`,
+    title: target ? `Charging · ${kwh.toFixed(2)} of ${kwhText(target)}` : `Charging · ${kwhText(kwh)}`,
     text: parts.filter(Boolean).join(" · "),
     chip: kwhText(kwh),
     progress: target ? Math.round(Math.min(1, kwh / target) * 100) : -1,

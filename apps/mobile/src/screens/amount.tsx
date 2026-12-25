@@ -11,7 +11,7 @@ import { isPlug, PlugIcon } from "@/ui/plug-face";
 import { KindIcon, kindOf } from "@/ui/charger-kind";
 import type { Why } from "@/data/ending";
 import { LIVE } from "@/data/live/on";
-import { gstPct, rupees, withGst } from "@/data/money";
+import { rupees } from "@/data/money";
 import { carName, type Vehicle } from "@/data/vehicles";
 
 /** Why this charge cannot go on as long as the money lasts. */
@@ -69,7 +69,6 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
   const gap = useShort() ? space.m : space.xl;
   // what is typed is the energy before tax; the wallet pays it with the GST on top
   const amount = Number(text) || 0;
-  const total = withGst(amount, gstPct(c.gst));
   const kwh = kwhFor(amount, c.price);
   const typed = byKwh ? Number(units) || 0 : amount;
   const least = LEAST[mode];
@@ -104,7 +103,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
           </T>
         )}
         <T s="subhead" center c={color.text2}>
-          {!typed ? (mode === "pct" ? "of the battery" : `at ${rupees(c.price)}/kWh`) : mode === "pct" ? `of the battery ≈ ${kwh} kWh = ${rupees(amount)}` : byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh} kWh at ${rupees(c.price)}/kWh`}
+          {!typed ? (mode === "pct" ? "of the battery" : `at ${rupees(c.price)}/kWh`) : mode === "pct" ? `of the battery ≈ ${kwh.toFixed(2)} kWh = ${rupees(amount)}` : byKwh ? `= ${rupees(amount)} at ${rupees(c.price)}/kWh` : `≈ ${kwh.toFixed(2)} kWh at ${rupees(c.price)}/kWh`}
         </T>
         {typed && low ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
@@ -156,7 +155,7 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
         </Press>
         {ask ? (
           <Button title={ask.busy ? "Sending" : !typed ? "Send request" : low ? leastText : tooMuch ? mostText : "Send request"} disabled={ask.busy || low || tooMuch} onPress={onNext} style={{ flex: 1 }} />
-        ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : !typed && plugged ? <Button title="Pay" disabled style={{ flex: 1 }} /> : low && typed ? <Button title={leastText} disabled style={{ flex: 1 }} /> : low ? <PlugIn /> : tooMuch ? <Button title={mostText} disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(total)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
+        ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : !typed && plugged ? <Button title="Charge" disabled style={{ flex: 1 }} /> : low && typed ? <Button title={leastText} disabled style={{ flex: 1 }} /> : low ? <PlugIn /> : tooMuch ? <Button title={mostText} disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Charge ${mode === "rs" ? rupees(amount) : mode === "kwh" ? `${units} kWh` : `${units}%`}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
       </View>
     </View>
   );
@@ -169,7 +168,7 @@ export function PaidStep({ c, plugged, onClose, onStart }: { c: Charger; plugged
       <Top c={c} />
       <View accessible style={{ marginVertical: space.xl }}>
         <T s="hero" center>
-          {c.waiting?.kwh.toFixed(1)}
+          {c.waiting?.kwh.toFixed(2)}
           <T s="title2"> kWh</T>
         </T>
         <T s="subhead" center c={color.text2}>

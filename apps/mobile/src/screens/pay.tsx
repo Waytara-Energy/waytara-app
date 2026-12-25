@@ -80,7 +80,7 @@ function Summary({ bill, amount }: { bill: Bill; amount: number }) {
   );
   return (
     <View style={{ marginTop: short ? space.s : space.l, paddingHorizontal: space.l, paddingVertical: short ? space.s : space.l, gap: short ? 2 : 6, borderRadius: radius.inner, borderCurve: "continuous", backgroundColor: color.fill }}>
-      {line(`${kwh.toFixed(1)} kWh at ${rupees(c.was ?? c.price)}/kWh`, rupees(full))}
+      {line(`${kwh.toFixed(2)} kWh at ${rupees(c.was ?? c.price)}/kWh`, rupees(full))}
       {c.was ? line("Discount of this site", `-${rupees(Math.round((full - tax.base) * 100) / 100)}`, color.greenText) : null}
       {pct ? line(`CGST ${tax.half}%`, rupees(tax.cgst)) : null}
       {pct ? line(`SGST ${tax.half}%`, rupees(tax.sgst)) : null}

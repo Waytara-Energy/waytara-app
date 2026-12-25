@@ -15,8 +15,8 @@ import { code39 } from "./barcode";
 
 describe("amount", () => {
   it("gives the kWh for the rupees, never rounded up", () => {
-    expect(kwhFor(500, 15)).toBe(33.3);
-    expect(kwhFor(100, 16.2)).toBe(6.1);
+    expect(kwhFor(500, 15)).toBe(33.33);
+    expect(kwhFor(100, 16.2)).toBe(6.17);
     expect(kwhFor(45, 15)).toBe(3);
   });
   it("types like a calculator with two decimals and a ceiling", () => {

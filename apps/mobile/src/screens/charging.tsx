@@ -68,7 +68,7 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
       <View accessible accessibilityLabel={soFar(live)} style={{ width: at, height: at, alignSelf: "center", alignItems: "center", justifyContent: "center", marginTop: short ? space.m : space.l, marginBottom: short ? space.m : space.l }}>
         <Progress at={at} share={target === null ? 1 : Math.min(1, live.kwh / target)} />
         <T s="hero" maxFontSizeMultiplier={1} style={{ fontSize: 56, lineHeight: 64, fontVariant: ["tabular-nums"] }}>
-          {live.kwh.toFixed(1)}
+          {live.kwh.toFixed(2)}
         </T>
         <T s="subhead" c={color.text2} maxFontSizeMultiplier={1.2}>
           {target === null || isFull(live) ? "kWh" : `of ${kwhText(target)}`}
@@ -117,7 +117,7 @@ export function ChargingStep({ live, onStop }: { live: Live; onStop: () => Promi
 /** Everything that was asked for is in the car. Meter readings come some seconds apart, so it can be a little more. */
 const isFull = (live: Live) => live.target !== null && live.kwh >= live.target;
 /** "0.2 of 0.5 kWh"; only "0.6 kWh" once it is full, never "0.6 of 0.5 kWh" */
-const soFar = (live: Live) => (live.target === null || isFull(live) ? kwhText(live.kwh) : `${live.kwh.toFixed(1)} of ${kwhText(live.target)}`);
+const soFar = (live: Live) => (live.target === null || isFull(live) ? kwhText(live.kwh) : `${live.kwh.toFixed(2)} of ${kwhText(live.target)}`);
 
 /** The person's own car, with a thin bar that fills toward the target, the kWh and the range added under it. */
 function CarCharging({ live, short }: { live: Live; short: boolean }) {
@@ -229,7 +229,7 @@ export function DoneStep({ x, onRate, onReceipt, onReport, onDone }: { x: Charge
           {x.c.site}, {x.c.label}
         </T>
         <T s="hero" center style={{ marginTop: space.m }}>
-          {x.kwh.toFixed(1)}
+          {x.kwh.toFixed(2)}
           <T s="title2"> kWh</T>
         </T>
         <T s="subhead" center c={color.text2}>

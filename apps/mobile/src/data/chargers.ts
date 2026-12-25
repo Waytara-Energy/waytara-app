@@ -166,7 +166,7 @@ export const stateText = (c: Charger) => (c.state === "off" ? (c.why ?? DOWN[c.d
 export const payPrice = (c: Pick<Charger, "price" | "gst">) => c.price * (1 + gstPct(c.gst) / 100);
 
 /** kWh for an amount at a price, rounded down to one decimal so the driver is never promised more than they get. */
-export const kwhFor = (amount: number, price: number) => Math.floor((amount / price) * 10 + 1e-9) / 10;
+export const kwhFor = (amount: number, price: number) => Math.floor((amount / price) * 100 + 1e-9) / 100;
 
 /** The amount after a key of the keypad: whole rupees and up to two decimals, at most ₹10,000. */
 export function typeKey(now: string, key: string): string {
