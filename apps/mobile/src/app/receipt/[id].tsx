@@ -198,8 +198,8 @@ function Bill({ x }: { x: Charge }) {
         {x.car ? <Row k="Vehicle" v={carName(x.car)} /> : null}
         <Row k="Charger" v={[x.c.current, x.c.kw && `${x.c.kw} kW`].filter(Boolean).join(" ") || x.c.label} />
         {broke(x.why) && !none ? <Row k="Stopped early" v={WHY[x.why!]} /> : null}
-        {/* what was set aside for the charge, and what came back */}
-        {free || !x.paid ? null : <Row k="Booked" v={rupees(x.paid)} />}
+        {/* a wallet charge takes only what was used, so nothing to show; an older UPI charge: what was paid, and what came back */}
+        {free || !x.paid || !(x.back > 0) ? null : <Row k="Paid" v={rupees(x.paid)} />}
         {x.back > 0 ? <Row k={toWallet ? "Back to your wallet" : "Refunded"} v={rupees(x.back)} bold /> : null}
         <Cut />
         {none ? (

@@ -509,6 +509,25 @@ await check("a charge is paid from the wallet: GST goes on top of the price, it 
   eq(Number(w.spendable), Number(w.balance), "nothing set aside any more:");
   await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
 });
+await check("a kWh charge sets aside the exact price with GST and never bills more than the kWh asked for", async () => {
+  await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
+  // the car of the charge before has gone: the plug is free again
+  await db.query("update public.connectors set status = 'available' where charger_id = $1", [sid("m3")]);
+  const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
+  const [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'wallet', 1, null) id", [sid("m3")]);
+  await tick();
+  const s = await one("service", "select ocpp_transaction_id t, meter_start_wh m, price_per_kwh p, gst_rate g, prepaid from public.sessions where id = $1", [id]);
+  const shown = Math.round(Number(s.p) * (1 + Number(s.g) / 100) * 100) / 100;
+  eq(Number(s.prepaid), shown, "set aside, to the paisa:");
+  // the charger stops 12 Wh late, as in the test charge of 25 Dec
+  await db.query("select public.hub_sample('SAMPLE-LV-AC3', $1, now(), $2, 3.3, 50::smallint)", [s.t, Number(s.m) + 1012]);
+  await db.query("select public.hub_session_stop('SAMPLE-LV-AC3', $1, $2, now(), 'Remote')", [s.t, Number(s.m) + 1012]);
+  const f = await one("service", "select kwh, cost from public.sessions where id = $1", [id]);
+  eq(Number(f.kwh), 1.012, "kWh measured:");
+  eq(Number(f.cost), shown, "billed what was shown, not the 12 Wh after:");
+  eq(Math.round(Number((await one("rahul", "select balance from public.my_wallet")).balance) * 100), Math.round((before - shown) * 100), "balance:");
+  await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
+});
 await check("a charge cannot be paid by UPI or card any more, only from the wallet", async () => {
   await refused("rahul", "select public.new_payment('charge', 150, $1)", [sid("m1")], "wallet");
   await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
