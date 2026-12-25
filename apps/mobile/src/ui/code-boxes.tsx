@@ -7,10 +7,10 @@ import { color, radius, space } from "./tokens";
 
 /**
  * A code that was sent to a new number or e-mail: six boxes, checked as soon as the sixth digit is in, a shake when it is wrong, and one quiet
- * line under it: where it went, Resend (after 30 s) and Cancel. The same boxes as at sign-in.
+ * line under it: Resend (after 30 s), or what went wrong. Where it went shows in the field above; its X cancels. The same boxes as at sign-in.
  * `check`: what is wrong, or null; `resend`: what is wrong, or null.
  */
-export function CodeBoxes({ to, check, resend, onCancel, onDone }: { to: string; check: (code: string) => Promise<string | null>; resend: () => Promise<string | null>; onCancel: () => void; onDone: () => void }) {
+export function CodeBoxes({ to, check, resend, onDone }: { to: string; check: (code: string) => Promise<string | null>; resend: () => Promise<string | null>; onDone: () => void }) {
   const [code, setCode] = React.useState("");
   const [bad, setBad] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -97,16 +97,11 @@ export function CodeBoxes({ to, check, resend, onCancel, onDone }: { to: string;
       </Pressable>
       <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: space.l, minHeight: 32 }}>
         <T s="footnote" c={bad ? color.red : color.text3} style={{ flex: 1 }} numberOfLines={2}>
-          {bad || (busy ? "Checking…" : `Sent to ${to}`)}
+          {bad || (busy ? "Checking…" : "")}
         </T>
         <Pressable accessibilityRole="button" accessibilityLabel={wait ? `Send a new code in ${wait} seconds` : "Send a new code"} disabled={wait > 0 || busy} onPress={() => void again()} hitSlop={8}>
           <T s="footnote" c={wait ? color.text3 : color.greenText} style={{ fontFamily: "Poppins_600SemiBold", fontVariant: ["tabular-nums"] }}>
             {wait ? `Resend in ${wait}s` : "Resend"}
-          </T>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} hitSlop={8}>
-          <T s="footnote" c={color.text2} style={{ fontFamily: "Poppins_600SemiBold" }}>
-            Cancel
           </T>
         </Pressable>
       </View>

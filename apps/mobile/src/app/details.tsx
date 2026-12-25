@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ActivityIndicator, View } from "react-native";
 import { useRouter } from "expo-router";
-import { BadgeCheck, Camera as CameraIcon } from "lucide-react-native";
+import { BadgeCheck, Camera as CameraIcon, X } from "lucide-react-native";
 import { checkedEmail, checkEmailCode, sendEmailCode } from "@/data/email-check";
 import { checkPhoneChange, sendPhoneChange } from "@/data/live/phone";
 import { emailOk, nameOk } from "@/data/person";
@@ -107,7 +107,7 @@ function Details() {
             autoComplete="tel"
             textContentType="telephoneNumber"
             style={waiting === "phone" ? { color: color.text2 } : undefined}
-            tail={waiting === "phone" ? <View style={{ width: 10 }} /> : phoneSame ? <Verified /> : phoneOk ? <Act title="Verify" busy={sending === "phone"} onPress={() => void sendPhone()} /> : undefined}
+            tail={waiting === "phone" ? <Stop label="Cancel the new number" onPress={() => { setWaiting(null); setPhone(s.phone); }} /> : phoneSame ? <Verified /> : phoneOk ? <Act title="Verify" busy={sending === "phone"} onPress={() => void sendPhone()} /> : undefined}
           />
           {waiting === "phone" ? (
             <CodeBoxes
@@ -118,10 +118,6 @@ function Details() {
                 return w;
               }}
               resend={() => sendPhoneChange(phone)}
-              onCancel={() => {
-                setWaiting(null);
-                setPhone(s.phone);
-              }}
               onDone={() => setWaiting(null)}
             />
           ) : phoneWrong ? (
@@ -145,7 +141,7 @@ function Details() {
             autoCapitalize="none"
             autoCorrect={false}
             style={waiting === "email" ? { color: color.text2 } : undefined}
-            tail={waiting === "email" ? <View style={{ width: 10 }} /> : !clean || !emailOk(email) ? undefined : emailProved ? <Verified /> : <Act title="Verify" busy={sending === "email"} onPress={() => void sendEmail()} />}
+            tail={waiting === "email" ? <Stop label="Cancel the code" onPress={() => setWaiting(null)} /> : !clean || !emailOk(email) ? undefined : emailProved ? <Verified /> : <Act title="Verify" busy={sending === "email"} onPress={() => void sendEmail()} />}
           />
           {waiting === "email" ? (
             <CodeBoxes
@@ -156,7 +152,6 @@ function Details() {
                 return w;
               }}
               resend={() => sendEmailCode(clean)}
-              onCancel={() => setWaiting(null)}
               onDone={() => {
                 setProved(clean);
                 setWaiting(null);
@@ -170,6 +165,15 @@ function Details() {
     </Page>
   );
 }
+
+/** The X at the end of a field that waits for its code: stops waiting, the same X as the clear button of Name. */
+const Stop = ({ label, onPress }: { label: string; onPress: () => void }) => (
+  <Press label={label} onPress={onPress} buzz={false}>
+    <View style={{ width: 40, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <X size={18} color={color.text3} />
+    </View>
+  </Press>
+);
 
 /** Proved: a small green tick and the word, quiet. */
 const Verified = () => (
