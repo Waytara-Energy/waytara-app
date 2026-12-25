@@ -528,6 +528,78 @@ await check("a kWh charge sets aside the exact price with GST and never bills mo
   eq(Math.round(Number((await one("rahul", "select balance from public.my_wallet")).balance) * 100), Math.round((before - shown) * 100), "balance:");
   await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
 });
+await check("the hub's start request says where to stop, and the hub's reasons for stopping reach the receipt", async () => {
+  await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);
+  const free = () => db.query("update public.connectors set status = 'available' where charger_id = $1", [sid("m3")]);
+  const take = async () => (await db.query("select params from public.hub_take_commands('SAMPLE-LV-AC3') where kind = 'start'")).rows[0]?.params;
+  const sess = (id) => one("service", "select ocpp_transaction_id t, meter_start_wh m, price_per_kwh p, gst_rate g, status, stop_reason, kwh, cost from public.sessions where id = $1", [id]);
+  // 1. a kWh charge: stop at the kWh asked for; stopped by the hub on its stop point
+  await free();
+  let [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'wallet', 2, null) id", [sid("m3")]);
+  eq(Number((await take()).stop_kwh), 2, "stop point of a 2 kWh charge:");
+  await tick();
+  let s = await sess(id);
+  await db.query("select public.hub_session_stop('SAMPLE-LV-AC3', $1, $2, now(), 'target')", [s.t, Number(s.m) + 2000]);
+  s = await sess(id);
+  eq([s.status, s.stop_reason, Number(s.kwh)], ["finished", "paid_used", 2], "hub's target stop:");
+  // 2. a ₹ charge: stop at what the money set aside buys; the car became full
+  await free();
+  [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'wallet', null, 100) id", [sid("m3")]);
+  const params = await take();
+  await tick();
+  s = await sess(id);
+  eq(Number(params.stop_kwh), Math.round((100 / (Number(s.p) * (1 + Number(s.g) / 100))) * 1000) / 1000, "stop point of a ₹100 charge:");
+  await db.query("select public.hub_session_stop('SAMPLE-LV-AC3', $1, $2, now(), 'full')", [s.t, Number(s.m) + 1500]);
+  eq((await sess(id)).stop_reason, "full", "car full:");
+  // 3. no energy after the start: nothing taken
+  await free();
+  const before = Number((await one("rahul", "select balance from public.my_wallet")).balance);
+  [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'wallet', 1, null) id", [sid("m3")]);
+  await tick();
+  s = await sess(id);
+  await db.query("select public.hub_session_stop('SAMPLE-LV-AC3', $1, $2, now(), 'no_start')", [s.t, Number(s.m)]);
+  s = await sess(id);
+  eq([s.stop_reason, Number(s.cost)], ["no_start", 0], "never started:");
+  eq(Number((await one("rahul", "select balance from public.my_wallet")).balance), before, "nothing taken:");
+  await db.query("update public.sites set test_mode = true where id = $1", [site("lakeview")]);
+});
+await check("a charger silent for 2 hours during a charge: the charge is billed by its last reading", async () => {
+  await db.query("update public.connectors set status = 'available' where charger_id = $1", [sid("m3")]);
+  const [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'wallet', 5, null) id", [sid("m3")]);
+  await tick();
+  const s = await one("service", "select ocpp_transaction_id t, meter_start_wh m from public.sessions where id = $1", [id]);
+  await db.query("select public.hub_sample('SAMPLE-LV-AC3', $1, now(), $2, 7.2, null)", [s.t, Number(s.m) + 1234]);
+  // silent for 1 hour: still waiting for the charger's own record
+  await db.query("update public.chargers set last_heard_at = now() - interval '1 hour' where id = $1", [sid("m3")]);
+  await db.query("update public.sessions set connection_lost = true where id = $1", [id]);
+  await db.query("select private.settle_due()");
+  eq((await one("service", "select status from public.sessions where id = $1", [id])).status, "charging", "after 1 hour:");
+  await db.query("update public.chargers set last_heard_at = now() - interval '3 hours' where id = $1", [sid("m3")]);
+  await db.query("select private.settle_due()");
+  const f = await one("service", "select status, stop_reason, kwh, settled_at is not null settled from public.sessions where id = $1", [id]);
+  eq([f.status, f.stop_reason, Number(f.kwh), f.settled], ["finished", "power", 1.234, true], "after 3 hours:");
+  await db.query("update public.chargers set last_heard_at = now() where id = $1", [sid("m3")]);
+});
+await check("the owner says whether a site is registered for GST: not registered means no GST", async () => {
+  await refused("rahul", "select public.set_site_gst($1, null)", [site("lakeview")], "owner or manager");
+  await refused("sanjay", "select public.set_site_gst($1, 'ABC')", [site("lakeview")], "GST number");
+  await keep("sanjay", "select public.set_site_gst($1, null)", [site("lakeview")]);
+  eq(await one("service", "select gst_rate::float g, seller_gstin from public.sites where id = $1", [site("lakeview")]), { g: 0, seller_gstin: null }, "not registered:");
+  eq(Number((await db.query("select private.quote($1, $2) ->> 'gst_rate' g", [sid("m3"), sid("rahul")])).rows[0].g), 0, "quote:");
+  await keep("sanjay", "select public.set_site_gst($1, '33aaaaa0000a1z5')", [site("lakeview")]);
+  eq(await one("service", "select gst_rate::float g, seller_gstin from public.sites where id = $1", [site("lakeview")]), { g: 18, seller_gstin: "33AAAAA0000A1Z5" }, "registered:");
+});
+await check("the pretend charger never runs past the stop point", async () => {
+  await db.query("update public.connectors set status = 'available' where charger_id = $1", [sid("m3")]);
+  const [{ id }] = await keep("rahul", "select public.start_charge($1, 1::smallint, null, 'wallet', 1, null) id", [sid("m3")]);
+  await tick();
+  // an hour of pretend charging at 17.6 kW would be 17.6 kWh
+  await db.query("update public.session_samples set at = at - interval '1 hour' where session_id = $1", [id]);
+  await tick();
+  await tick();
+  const f = await one("service", "select status, kwh from public.sessions where id = $1", [id]);
+  eq([f.status, Number(f.kwh)], ["finished", 1], "stopped on 1 kWh:");
+});
 await check("a charge cannot be paid by UPI or card any more, only from the wallet", async () => {
   await refused("rahul", "select public.new_payment('charge', 150, $1)", [sid("m1")], "wallet");
   await db.query("update public.sites set test_mode = false where id = $1", [site("lakeview")]);

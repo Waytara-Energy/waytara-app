@@ -457,7 +457,7 @@ insert into public.charger_events (charger_id, at, kind, detail, by_user) values
 -- the pretend hub: only a few chargers have a car in them (one or two a place); the rest are free
 create or replace function private.sample_hub_tick() returns void
 language plpgsql security definer set search_path = '' as $$
-declare c record; se record; n record; t integer; m bigint; e numeric; last_at timestamptz;
+declare c record; se record; n record; t integer; m bigint; e numeric; soc integer; last_at timestamptz;
   plugged_ids text[] := array['SAMPLE-LV-DC1', 'SAMPLE-LV-AC4', 'SAMPLE-MH-BAY2', 'SAMPLE-PC-DC', 'SAMPLE-LV-SK1', 'SAMPLE-TN-CH-EA-1', 'SAMPLE-TN-CH-ECR-2', 'SAMPLE-TN-CH-PORUR-2', 'SAMPLE-TN-TRY-CBS-1', 'SAMPLE-TN-TRY-CHATHIRAM-1', 'SAMPLE-TN-TNJ-TEMPLE-1', 'SAMPLE-TN-TVR-2', 'SAMPLE-TN-NGP-2', 'SAMPLE-TN-CUD-1', 'SAMPLE-TN-VPM-2', 'SAMPLE-TN-KKR-3', 'SAMPLE-TN-TVM-3', 'SAMPLE-TN-VLR-CMC-2', 'SAMPLE-TN-VLR-FORT-2', 'SAMPLE-TN-PDK-3', 'SAMPLE-TN-CBE-BROOKEFIELDS-1', 'SAMPLE-TN-SLM-MALL-1', 'SAMPLE-TN-NMK-2', 'SAMPLE-TN-DPI-2', 'SAMPLE-TN-DPI-3', 'SAMPLE-TN-TVL-BUS-1', 'SAMPLE-TN-VNR-2', 'SAMPLE-TN-HW-AMBUR-1'];
 begin
   for c in select ch.id, ch.ocpp_id from public.chargers ch where ch.ocpp_id like 'SAMPLE-%' and ch.ocpp_id <> 'SAMPLE-LV-AC6' and ch.ocpp_id not like '%-OFF' and ch.retired_at is null loop
@@ -503,10 +503,17 @@ begin
   for se in select s.*, ch.ocpp_id, ch.power_kw max_kw from public.sessions s join public.chargers ch on ch.id = s.charger_id
              where s.status = 'charging' and ch.ocpp_id like 'SAMPLE-%' loop
     last_at := coalesce((select max(at) from public.session_samples where session_id = se.id), se.started_at);
-    e := se.kwh + coalesce(se.power_kw, se.max_kw * 0.8) * extract(epoch from now() - last_at) / 3600;
+    -- like a real charger with the hub's stop on time: it never runs past the stop point
+    e := least(se.kwh + coalesce(se.power_kw, se.max_kw * 0.8) * extract(epoch from now() - last_at) / 3600,
+               coalesce(private.stop_kwh(se.id), 1e9));
+    -- the battery climbs 1% every 30 s, however often the tick runs
+    soc := least(100, greatest(coalesce(se.soc, 30), 30 + floor(extract(epoch from now() - se.started_at) / 30)::integer));
     perform public.hub_sample(se.ocpp_id, se.ocpp_transaction_id, now(), se.meter_start_wh + (e * 1000)::bigint,
-                              coalesce(se.power_kw, round(se.max_kw * 0.8, 1)), least(100, coalesce(se.soc, 30) + 1)::smallint);
-    if coalesce(se.soc, 30) + 1 >= 100 then
+                              coalesce(se.power_kw, round(se.max_kw * 0.8, 1)), soc::smallint);
+    if e >= coalesce(private.stop_kwh(se.id), 1e9) then
+      perform public.hub_session_stop(se.ocpp_id, se.ocpp_transaction_id, se.meter_start_wh + (e * 1000)::bigint, now(), 'target');
+      perform public.hub_status(se.ocpp_id, se.connector_no, case when se.ocpp_id = any(plugged_ids) then 'preparing' else 'available' end::public.charger_status);
+    elsif soc >= 100 then
       perform public.hub_session_stop(se.ocpp_id, se.ocpp_transaction_id, se.meter_start_wh + (e * 1000)::bigint, now(), 'EVDisconnected');
       perform public.hub_status(se.ocpp_id, se.connector_no, case when se.ocpp_id = any(plugged_ids) then 'preparing' else 'available' end::public.charger_status);
     end if;
@@ -527,7 +534,7 @@ on conflict do nothing;
 
 do $outer$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.schedule('charge-sample-hub', '30 seconds', $$select private.sample_hub_tick()$$);
+    perform cron.schedule('charge-sample-hub', '5 seconds', $$select private.sample_hub_tick()$$);
   end if;
 end $outer$;
 
