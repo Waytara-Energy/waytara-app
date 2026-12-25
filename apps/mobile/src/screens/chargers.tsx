@@ -10,7 +10,7 @@ import { Button, Press, type Tone } from "@/ui/buttons";
 import { Pager } from "@/ui/pager";
 import { T } from "@/ui/text";
 import { color, pad, radius, size, space } from "@/ui/tokens";
-import { hoursText, kmText, placeText, rupees, stateText, waitText, type Charger, type Down } from "@/data/chargers";
+import { byUse, hoursText, kmText, placeText, rupees, stateText, waitText, type Charger, type Down } from "@/data/chargers";
 import { LIVE } from "@/data/live/on";
 
 // getters: read when drawn, so they follow the look
@@ -21,9 +21,7 @@ const minWords = (m: number) => (m < 60 ? `${m} minutes` : `${Math.floor(m / 60)
 const BODY = 76 + 8 + 36 + 24;
 
 /** Where a charger stands at its place: free first, then in use, under maintenance, and offline last. */
-const rankOf = (c: Charger) => (c.state === "free" && !c.plugged ? 0 : c.state !== "off" ? 1 : c.down === "maintenance" ? 2 : 3);
-/** The order of a place's chargers: free ones first and the most powerful of them first, then the rest the same way, offline last. */
-export const byUse = (a: Charger, b: Charger) => rankOf(a) - rankOf(b) || (b.kw ?? 0) - (a.kw ?? 0);
+export { byUse };
 
 /** The chargers grouped by place, each place where its first (nearest) charger is in the list. Every group holds indexes into the list,
  *  in the order of byUse. */
@@ -53,8 +51,9 @@ const countText = (g: Charger[]) => {
  */
 function Buttons({ g, list, at, onAt, width, told, onTell, onCharge }: { g: number[]; list: Charger[]; at: number; onAt: (i: number) => void; width: number; told: string[]; onTell: (id: string) => void; onCharge: (i: number) => void }) {
   const one = g.length === 1;
-  // the next button shows at the edge, so it is clear that the row slides
+  // the chosen button sits in the middle and the ones next to it show equally at both edges, so it is clear that the row slides
   const w = one ? width - space.l * 2 : width - space.l * 2 - 56;
+  const side = (width - w) / 2;
   const step = w + space.m;
   const start = Math.max(0, g.indexOf(at));
   if (one) {
@@ -73,7 +72,7 @@ function Buttons({ g, list, at, onAt, width, told, onTell, onCharge }: { g: numb
       snapToInterval={step}
       decelerationRate="fast"
       contentOffset={{ x: start * step, y: 0 }}
-      contentContainerStyle={{ gap: space.m, paddingHorizontal: space.l }}
+      contentContainerStyle={{ gap: space.m, paddingHorizontal: side }}
       onMomentumScrollEnd={(e) => {
         const k = Math.min(g.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / step)));
         if (g[k] !== at) onAt(g[k]);

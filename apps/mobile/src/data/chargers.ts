@@ -144,6 +144,15 @@ export function freeLeft(f: NonNullable<Charger["free"]>): number | null {
 export const placeText = (c: Charger) => [c.label, c.area].filter(Boolean).join(", ");
 export const kmText = (km: number) => (!Number.isFinite(km) ? "" : km < 0.95 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : km < 100 ? `${km.toFixed(1)} km` : `${Math.round(km).toLocaleString("en-IN")} km`);
 const DOWN: Record<Down, string> = { offline: "Offline", maintenance: "Under maintenance", broken: "Offline" };
+const rankOf = (c: Charger) => (c.state === "free" && !c.plugged ? 0 : c.state !== "off" ? 1 : c.down === "maintenance" ? 2 : 3);
+/** The order of a place's chargers: free ones first and the most powerful of them first, then the rest the same way, offline last. */
+export const byUse = (a: Charger, b: Charger) => rankOf(a) - rankOf(b) || (b.kw ?? 0) - (a.kw ?? 0);
+/** The charger to show first at the place nearest to `i`: all chargers of a place share one pin, so the nearest one is just any of them. */
+export const bestAt = (list: Charger[], i: number) => {
+  const k = list[i].siteId ?? list[i].site;
+  return list.filter((c) => (c.siteId ?? c.site) === k).sort(byUse)[0];
+};
+
 /** "1 min", "25 min", "1 hr 5 min", "2 hrs" */
 export const waitText = (m: number) => {
   if (m < 60) return `${m} min`;

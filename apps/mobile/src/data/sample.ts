@@ -4,7 +4,7 @@ import type { Ask, Charge, Entry, Job, Live, Member, Paid, PayKey, PayView } fro
 import { PAY_NAME } from "./account";
 import { afterAdding, AUTO_OFF, spendable, type AutoPay } from "./autopay";
 import { canStart, clockText, holdEnd, kwhUntil, MIN, nextTaken, sampleTaken, upcoming, type Booking, type Span } from "./booking";
-import { CHARGERS, payPrice, type Charger } from "./chargers";
+import { bestAt, CHARGERS, payPrice, type Charger } from "./chargers";
 import type { Why } from "./ending";
 import { SAMPLE_ANSWER, SAMPLE_FOLLOW_UP, type Pick, type Problem, type Report } from "./help";
 import { leftOf, NO_EXTRAS, NO_LIMITS, usedOf, type Limits } from "./limits";
@@ -361,7 +361,7 @@ export function useSampleAccount() {
     // the chargers: the sample ones are always there
     ready: true as boolean, trouble: false as boolean, chargers: CHARGERS, reload: async (): Promise<void> => undefined,
     /** Here is the phone: the charger that is nearest to it. */
-    near: (h: Here): string => CHARGERS[nearest(h, CHARGERS)].id,
+    near: (h: Here): string => bestAt(CHARGERS, nearest(h, CHARGERS)).id,
     /** A charger with what this driver has there now, or what is wrong. */
     look: async (id: string): Promise<Charger | string> => CHARGERS.find((x) => x.id === id) ?? "We do not know this charger.",
     scan: async (text: string): Promise<Scanned> => readScan(text),

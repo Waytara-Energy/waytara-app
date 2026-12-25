@@ -5,7 +5,7 @@ import { say } from "@/ui/say";
 import type { Ask, Charge, Job, Member, Paid, PayKey, PayView } from "../account";
 import { AUTO_OFF } from "../autopay";
 import { clockText, holdEnd, kwhUntil, nextTaken, upcoming, type Booking, type Span } from "../booking";
-import type { Charger, Review } from "../chargers";
+import { bestAt, type Charger, type Review } from "../chargers";
 import type { Why } from "../ending";
 import type { Pick, Problem } from "../help";
 import { kmBetween, kmTo, nearest, type Here } from "../here";
@@ -643,7 +643,7 @@ export function useLiveAccount(): Account {
     reload,
     near: (h) => {
       const list = chargers.filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng));
-      return list.length ? list[nearest(h, list)].id : "";
+      return list.length ? bestAt(list, nearest(h, list)).id : "";
     },
     look,
     scan,
