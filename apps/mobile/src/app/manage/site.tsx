@@ -1,12 +1,13 @@
 import * as React from "react";
 import { View } from "react-native";
-import { useRouter } from "expo-router";
+import { usePreventRemove, useRouter } from "expo-router";
 import { Store } from "lucide-react-native";
 import type { Facility } from "@/data/chargers";
 import { can, NO_INFO, type SiteInfo } from "@/data/manage";
 import { useManage } from "@/data/manage-store";
 import { goBack } from "@/ui/back";
 import { Button, Press } from "@/ui/buttons";
+import { ask } from "@/ui/dialog";
 import { FACILITY } from "@/ui/facility";
 import { Field } from "@/ui/field";
 import { haptic } from "@/ui/haptics";
@@ -30,6 +31,29 @@ export default function SiteDetails() {
   const [hours, setHours] = React.useState<[number, number] | null>(old.hours);
   const [weekend, setWeekend] = React.useState<[number, number] | null>(old.weekend);
   const [busy, setBusy] = React.useState(false);
+  // leaving with changes that are not saved asks first (the back button, the phone's back, a swipe)
+  const [leaving, setLeaving] = React.useState(false);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const changed =
+    notice !== (old.notice ?? "") || note !== (old.note ?? "") || !same(fac, old.facilities.slice(0, MOST)) || !same(hours, old.hours) || !same(weekend, old.weekend);
+  usePreventRemove(changed && !leaving, ({ repeat }) =>
+    ask({
+      title: "Discard your changes?",
+      text: "What you changed here is not saved yet.",
+      tone: "warn",
+      ways: [
+        { text: "Keep editing", kind: "cancel" },
+        {
+          text: "Discard",
+          kind: "danger",
+          run: () => {
+            setLeaving(true);
+            setTimeout(repeat, 30);
+          },
+        },
+      ],
+    }),
+  );
   if (!can(seat, "price"))
     return (
       <Page back="/manage" title="Site details">
@@ -49,7 +73,8 @@ export default function SiteDetails() {
     setBusy(false);
     if (wrong) return say("Not saved", wrong);
     haptic.good();
-    goBack(router, "/manage");
+    setLeaving(true);
+    setTimeout(() => goBack(router, "/manage"), 30);
   };
   return (
     <Page back="/manage" title="Site details" foot={<Button title={busy ? "Saving" : "Save"} disabled={busy} onPress={() => void save()} />}>

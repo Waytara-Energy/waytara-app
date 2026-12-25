@@ -113,7 +113,7 @@ export function DetailCard({ bare, head, photos, mins, onScrolled, c, place, onP
         </View>
       ) : (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
-          <LinearGradient pointerEvents="none" colors={[bgAlpha(0), bgAlpha(0.85), color.bg]} locations={[0, 0.45, 1]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+          <LinearGradient pointerEvents="none" colors={[bgAlpha(0), bgAlpha(0.92), color.bg, color.bg]} locations={[0, 0.3, 0.5, 1]} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.m, paddingHorizontal: pad, paddingTop: space.xxl, paddingBottom: bare + space.m }}>
             <Circle icon={Heart} label={fav ? "Remove from favourites" : "Add to favourites"} on={fav} tint={fav ? "#FB7185" : undefined} onPress={onFav} at={52} />
             {bookable ? <Circle icon={CalendarPlus} label="Book a time" onPress={onBook} at={52} /> : null}
@@ -462,7 +462,7 @@ function Reviews({ c, list, mine, onRate, onReview, box, onWrite }: { /** the bo
           </>
         ) : null}
         <View style={{ flexDirection: "row", gap: space.m }}>
-          <Choice icon={SquarePen} title="Write a Review" disabled={sent} onPress={() => setOpen(true)} />
+          {open && !sent ? null : <Choice icon={SquarePen} title="Write a Review" disabled={sent} onPress={() => setOpen(true)} />}
           <Choice icon={LifeBuoy} title="Support" onPress={() => router.push("/help")} />
         </View>
       </View>

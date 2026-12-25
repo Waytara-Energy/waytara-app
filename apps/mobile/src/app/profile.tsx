@@ -53,7 +53,7 @@ function Profile() {
       <View style={{ padding: space.l, borderRadius: pad, borderCurve: "continuous", backgroundColor: color.solid, borderWidth: 1, borderColor: color.line }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.m }}>
           <View style={{ flex: 1 }}>
-            <T s="headline" numberOfLines={1}>
+            <T s="headline" numberOfLines={2}>
               {s.car ? carName(s.car) : "No vehicle yet"}
             </T>
             <T s="footnote" c={color.text2} numberOfLines={1}>

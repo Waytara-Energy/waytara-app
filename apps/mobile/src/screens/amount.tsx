@@ -12,7 +12,7 @@ import { KindIcon, kindOf } from "@/ui/charger-kind";
 import type { Why } from "@/data/ending";
 import { LIVE } from "@/data/live/on";
 import { gstPct, rupees, withGst } from "@/data/money";
-import type { Vehicle } from "@/data/vehicles";
+import { carName, type Vehicle } from "@/data/vehicles";
 
 /** Why this charge cannot go on as long as the money lasts. */
 export interface Cap {
@@ -91,6 +91,10 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
   };
   // the server ends a charge for a booking, but not one that is paid by UPI for the own limit: more than the limit cannot be paid
   const over = LIVE && cap?.why === "limit" && kwh > cap.kwh;
+  // not more than the car's battery holds; 200 kWh when its size is not known
+  const most = car?.kwh ? Math.ceil(car.kwh) : 200;
+  const tooMuch = kwh > most;
+  const mostText = `At most ${most} kWh`;
   return (
     <View style={{ padding: pad, paddingBottom: space.l }}>
       <Top c={c} below={car ? <CarLine car={car} onPress={onCar} /> : null} />
@@ -112,6 +116,10 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
         {typed && low ? (
           <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
             {leastText}
+          </T>
+        ) : tooMuch ? (
+          <T s="footnote" center c={color.amber} style={{ marginTop: space.xs }}>
+            {car?.kwh ? `The ${carName(car)} holds about ${most} kWh` : mostText}
           </T>
         ) : null}
         {ask?.error ? (
@@ -154,8 +162,8 @@ export function AmountStep({ c, car, cap, onCar, text, setText, plugged, onClose
           </View>
         </Press>
         {ask ? (
-          <Button title={ask.busy ? "Sending" : low ? leastText : kwh > 200 ? "At most 200 kWh" : "Send request"} disabled={ask.busy || low || kwh > 200} onPress={onNext} style={{ flex: 1 }} />
-        ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : low ? <Button title={leastText} disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(total)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
+          <Button title={ask.busy ? "Sending" : low ? leastText : tooMuch ? mostText : "Send request"} disabled={ask.busy || low || tooMuch} onPress={onNext} style={{ flex: 1 }} />
+        ) : cap && cap.kwh < MIN_KWH ? <Button title="Not possible now" disabled style={{ flex: 1 }} /> : over ? <Button title="More than your limit" disabled style={{ flex: 1 }} /> : low ? <Button title={leastText} disabled style={{ flex: 1 }} /> : tooMuch ? <Button title={mostText} disabled style={{ flex: 1 }} /> : plugged ? <Button title={`Pay ${rupees(total)}`} onPress={onNext} style={{ flex: 1 }} /> : <PlugIn />}
       </View>
     </View>
   );

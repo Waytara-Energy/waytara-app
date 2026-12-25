@@ -3,7 +3,7 @@
     "name": "WayTara",
     "slug": "waytara-charge",
     "owner": "waytara-energy",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "scheme": "waytaracharge",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",

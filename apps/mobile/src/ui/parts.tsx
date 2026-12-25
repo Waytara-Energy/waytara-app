@@ -48,7 +48,7 @@ export function CarLine({ car, onPress }: { car: Vehicle; onPress: () => void })
         <View>
           <Car size={16} color={color.greenText} />
         </View>
-        <T s="footnote" c={color.greenText} numberOfLines={1} style={{ flexShrink: 1 }}>
+        <T s="footnote" c={color.greenText} numberOfLines={2} style={{ flexShrink: 1 }}>
           {carName(car)}
         </T>
         <View>
