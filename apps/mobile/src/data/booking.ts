@@ -22,6 +22,15 @@ export interface Booking extends Span {
   c: Charger;
   car: Vehicle;
   state: "booked" | "used" | "missed" | "cancelled";
+  /** when it was booked */
+  bookedAt?: number;
+  /** which plug of the charger */
+  plug?: number;
+  /** a cancelled one: by the driver, moved to another time, or by the site */
+  why?: "you" | "moved" | "site";
+  /** the charge it led to (the receipt), and its units */
+  charge?: string;
+  kwh?: number;
 }
 
 export const holdEnd = (b: Span) => b.start + HOLD_MIN * MIN;

@@ -667,7 +667,7 @@ const BOOKING_STATE: Record<string, WireBooking["state"]> = { booked: "booked", 
 async function myBookings(uid: string): Promise<WireBooking[]> {
   const { data } = await server()
     .from("bookings")
-    .select("id, charger_id, vehicle_id, starts_at, ends_at, status, chargers(name, sites(name)), vehicles(brand, model, variant)")
+    .select("id, charger_id, connector_no, vehicle_id, starts_at, ends_at, status, created_at, cancelled_by, cancel_reason, session_id, chargers(name, sites(name)), vehicles(brand, model, variant, plate), session:sessions!bookings_session_fk(kwh)")
     .eq("user_id", uid)
     .eq("kind", "driver")
     .order("starts_at", { ascending: false })
@@ -682,6 +682,12 @@ async function myBookings(uid: string): Promise<WireBooking[]> {
     start_at: b.starts_at,
     end_at: b.ends_at,
     state: BOOKING_STATE[b.status] ?? "booked",
+    booked_at: b.created_at ?? null,
+    connector_no: b.connector_no ?? null,
+    plate: b.vehicles?.plate ?? null,
+    why: b.status !== "cancelled" ? null : b.cancel_reason === "moved" ? "moved" : b.cancelled_by === uid ? "you" : "site",
+    session_id: b.session_id ?? null,
+    kwh: b.session?.kwh == null ? null : Number(b.session.kwh),
   }));
 }
 async function bookings(params: URLSearchParams, body?: Data): Promise<Res> {

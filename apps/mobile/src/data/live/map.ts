@@ -678,15 +678,27 @@ export interface WireBooking {
   start_at: string;
   end_at: string;
   state: Booking["state"];
+  booked_at?: string | null;
+  connector_no?: number | null;
+  plate?: string | null;
+  why?: Booking["why"] | null;
+  session_id?: string | null;
+  kwh?: number | null;
 }
 export const toBooking = (b: WireBooking, list: Charger[], cars: Vehicle[]): Booking => ({
   id: b.id,
   c: list.find((c) => c.id === b.equipment_id) ?? onlyNames(b.equipment_id, b.site, b.charger),
-  car: cars.find((v) => v.id === b.vehicle_id) ?? toCar({ id: b.vehicle_id ?? "", name: b.car ?? "Your car", battery_kwh: null }),
+  car: withPlate(cars.find((v) => v.id === b.vehicle_id) ?? toCar({ id: b.vehicle_id ?? "", name: b.car ?? "Your car", battery_kwh: null }), b.plate),
   start: Date.parse(b.start_at),
   end: Date.parse(b.end_at),
   state: b.state,
+  bookedAt: b.booked_at ? Date.parse(b.booked_at) : undefined,
+  plug: b.connector_no ?? undefined,
+  why: b.why ?? undefined,
+  charge: b.session_id ?? undefined,
+  kwh: b.kwh ?? undefined,
 });
+const withPlate = (v: Vehicle, plate?: string | null): Vehicle => (v.plate || !plate ? v : { ...v, plate });
 
 export interface WireReport {
   id: string;
